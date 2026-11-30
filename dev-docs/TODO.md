@@ -31,7 +31,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **`popCheck` の二重実行** - `snoozeLogic.ts:561-584` で `isRestoring` の確認とセットの間に `await getStorageV2()` がある。起動時の `setTimeout` 経由の `popCheck` とアラームが重なると期限切れタブが 2 回開く。対応: 最初の await より前にフラグを立てる (branch: fix/popcheck-double-run)
 - [ ] ⚠️ 🐛 [S] **起動時にアラームを再作成していない** - `serviceWorker.ts:25-40`。`onStartup` で `popCheck` アラームの存在を確認せず、`onInstalled` でも `initStorage()` の後に作成するため、`initStorage` が throw すると復元が一切動かなくなる。対応: 両リスナーで `initStorage` より前に `alarms.get` → 無ければ作成
 - [ ] ⚠️ 🐛 [S] **復元先ウィンドウの種類を絞っていない** - `snoozeLogic.ts:653` の `windows.getLastFocused()` に `windowTypes` 指定が無い。最後にフォーカスしたのが popup / devtools ウィンドウだと `tabs.create` が 3 回とも失敗し、5 分ごとの再スケジュール＋通知が続く。対応: `{windowTypes: ['normal']}` を渡し、失敗時は `windows.create` にフォールバック
 - [ ] ⚠️ 🐛 [M] **リカバリーが破損後にスヌーズしたタブを消す** - `snoozeLogic.ts:393` と `recoverFromBackup`（:330）。検証エラー時に現データを捨てて最新バックアップで全置換するため、破損後にスヌーズしたタブ（既に閉じている）が失われる。破損の入口の一つは :737 で、復元中に削除された item の ID を schedule に push する。対応: 現データを優先して修復する。ただし sanitize（`validation.ts:143-169`）は item を schedule と独立に残し、壊れた schedule バケットを捨てるので、「item が残った」だけで採用すると `popCheck` から見えない item ができる。各 item が有限な `popTime` の正規キーのバケットにちょうど 1 回だけ載っていることを検証する（`"NaN"` のような不正キーのバケットは sanitize を通るが、`popCheck` の `parseInt` で選ばれない）。この検証は起動時に、構造検証（`validateSnoozedTabsV2`）が通った場合も必ず行う。構造検証はバケットの形と item 参照しか見ず、`initStorage` は構造検証が落ちた時しかリカバリーに入らないため（`validation.ts:109-123`、`snoozeLogic.ts:391-397`）。載っていない・不正キーにしか無い item は自身の `popTime` から schedule を再構築し、現データから正しい schedule を作れない item だけバックアップを参照する。:737 に `if (v2Data.items[tab.id])` を追加。受入条件に「item は正しいが schedule バケットが壊れている」「item が不正なタイムスタンプキーのバケットにだけ載っていて、他に破損が無い」ケースを含める
@@ -65,3 +64,7 @@
 - [ ] 💡 🔧 [S] **オプション画面の細かい不整合** - `Options.tsx:231` のインポート確認文だけ日本語、:243 で `result.addedCount` が "undefined" と表示されうる。Inbox は `openOptionsPage`（既存タブを再利用）だが Settings は `tabs.create` で毎回新しいタブが開き、開いているページは後からの hash 変更を無視する（`Options.tsx:63-67`）
 - [ ] 💡 🔧 [S] **dead code・古いコメントの削除** - 未使用の `createTabsInWindow` / `createTab`（`snoozeLogic.ts:771-788`）、ChromeApi の `tabs.update` / `alarms.clear` / `notifications.clear`（`alarms.get` はアラーム再作成で使う）、`Popup.tsx` の `date` state、非推奨の `substr`。`timeUtils.ts:35-45` の「+3 hours」コメントは実態と不一致
 - [ ] 💡 🧪 [M] **テストの穴** - 復元中の通知失敗、`popCheck` の同時実行、起動時のアラーム再作成、NaN の `popTime`、制限 URL を含む正しい V2 インポート、ポップアップの全失敗 / 部分失敗時の close、二重送信、修飾キー、設定ロード前のショートカット、カレンダーの過去日、`useUndoDelete` の sonner 一時停止とタブ close。URL のテストは固定文字列でなく manifest / ビルド配置と突き合わせる
+
+### Resolved / Invalid
+
+- ~~⚠️ 🐛 `popCheck` の二重実行~~ — RESOLVED: #154 で `isRestoring = true` が最初の await より前に移り、二重実行の窓は無くなった
