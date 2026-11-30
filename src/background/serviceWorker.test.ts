@@ -42,6 +42,7 @@ describe('serviceWorker notification click handler', () => {
       alarms: {
         onAlarm: { addListener: vi.fn() },
         create: vi.fn(),
+        get: vi.fn().mockResolvedValue(undefined),
       },
       notifications: {
         onClicked: {
@@ -129,7 +130,7 @@ describe('serviceWorker notification click handler', () => {
 });
 
 describe('serviceWorker onInstalled event', () => {
-  let installedHandler: (() => void) | null;
+  let installedHandler: (() => Promise<void>) | null;
   let alarmsCreateMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -144,7 +145,7 @@ describe('serviceWorker onInstalled event', () => {
     globalThis.chrome = {
       runtime: {
         onInstalled: {
-          addListener: vi.fn((handler: () => void) => {
+          addListener: vi.fn((handler: () => Promise<void>) => {
             installedHandler = handler;
           }),
         },
@@ -155,6 +156,7 @@ describe('serviceWorker onInstalled event', () => {
       alarms: {
         onAlarm: { addListener: vi.fn() },
         create: alarmsCreateMock,
+        get: vi.fn().mockResolvedValue(undefined),
       },
       notifications: {
         onClicked: { addListener: vi.fn() },
@@ -209,6 +211,36 @@ describe('serviceWorker onInstalled event', () => {
     await installedHandler!();
 
     expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+  });
+
+  it('creates popCheck alarm even when initStorage throws', async () => {
+    const { initStorage } = await import('./snoozeLogic');
+    vi.mocked(initStorage).mockRejectedValueOnce(new Error('storage broken'));
+
+    await importServiceWorker();
+
+    await expect(installedHandler!()).rejects.toThrow('storage broken');
+    // Lookup by name, then create, all before storage init
+    const getMock = vi.mocked(globalThis.chrome.alarms.get);
+    const createMock = vi.mocked(alarmsCreateMock);
+    expect(getMock).toHaveBeenCalledOnce();
+    expect(getMock).toHaveBeenCalledWith('popCheck');
+    expect(createMock).toHaveBeenCalledOnce();
+    expect(createMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(getMock.mock.invocationCallOrder[0]).toBeLessThan(createMock.mock.invocationCallOrder[0]);
+    expect(createMock.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
+  });
+
+  it('keeps an existing popCheck alarm instead of recreating it', async () => {
+    (globalThis.chrome.alarms.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      name: 'popCheck', scheduledTime: Date.now() + 30_000, periodInMinutes: 1,
+    });
+
+    await importServiceWorker();
+    await installedHandler!();
+
+    expect(alarmsCreateMock).not.toHaveBeenCalled();
   });
 
   it('calls popCheck after 1 second delay', async () => {
@@ -429,7 +461,7 @@ describe('serviceWorker onInstalled event', () => {
 });
 
 describe('serviceWorker onStartup event', () => {
-  let startupHandler: (() => void) | null;
+  let startupHandler: (() => Promise<void>) | null;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -443,7 +475,7 @@ describe('serviceWorker onStartup event', () => {
       runtime: {
         onInstalled: { addListener: vi.fn() },
         onStartup: {
-          addListener: vi.fn((handler: () => void) => {
+          addListener: vi.fn((handler: () => Promise<void>) => {
             startupHandler = handler;
           }),
         },
@@ -453,6 +485,7 @@ describe('serviceWorker onStartup event', () => {
       alarms: {
         onAlarm: { addListener: vi.fn() },
         create: vi.fn(),
+        get: vi.fn().mockResolvedValue(undefined),
       },
       notifications: {
         onClicked: { addListener: vi.fn() },
@@ -496,6 +529,78 @@ describe('serviceWorker onStartup event', () => {
     await startupHandler!();
 
     expect(initStorage).toHaveBeenCalledOnce();
+  });
+
+  it('recreates the popCheck alarm when it is missing', async () => {
+    await importServiceWorker();
+    await startupHandler!();
+
+    expect(globalThis.chrome.alarms.get).toHaveBeenCalledWith('popCheck');
+    expect(globalThis.chrome.alarms.create).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+  });
+
+  it('recreates the popCheck alarm even when initStorage throws', async () => {
+    const { initStorage } = await import('./snoozeLogic');
+    vi.mocked(initStorage).mockRejectedValueOnce(new Error('storage broken'));
+
+    await importServiceWorker();
+
+    await expect(startupHandler!()).rejects.toThrow('storage broken');
+    // Lookup by name, then create, all before storage init
+    const getMock = vi.mocked(globalThis.chrome.alarms.get);
+    const createMock = vi.mocked(globalThis.chrome.alarms.create);
+    expect(getMock).toHaveBeenCalledOnce();
+    expect(getMock).toHaveBeenCalledWith('popCheck');
+    expect(createMock).toHaveBeenCalledOnce();
+    expect(createMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(getMock.mock.invocationCallOrder[0]).toBeLessThan(createMock.mock.invocationCallOrder[0]);
+    expect(createMock.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
+  });
+
+  it('continues startup when alarm creation fails', async () => {
+    const { initStorage, popCheck } = await import('./snoozeLogic');
+    (globalThis.chrome.alarms.create as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('alarms down'));
+    const sessionGetMock = vi.fn().mockResolvedValue({});
+    (globalThis.chrome.storage.session.get as ReturnType<typeof vi.fn>) = sessionGetMock;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await importServiceWorker();
+    await startupHandler!();
+    await vi.runAllTimersAsync();
+
+    expect(initStorage).toHaveBeenCalledOnce();
+    expect(popCheck).toHaveBeenCalledOnce();
+    expect(sessionGetMock).toHaveBeenCalledWith(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);
+  });
+
+  it('creates the alarm and continues startup when the alarm lookup fails', async () => {
+    const { initStorage, popCheck } = await import('./snoozeLogic');
+    (globalThis.chrome.alarms.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('lookup failed'));
+    const sessionGetMock = vi.fn().mockResolvedValue({});
+    (globalThis.chrome.storage.session.get as ReturnType<typeof vi.fn>) = sessionGetMock;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await importServiceWorker();
+    await startupHandler!();
+    await vi.runAllTimersAsync();
+
+    expect(globalThis.chrome.alarms.create).toHaveBeenCalledOnce();
+    expect(globalThis.chrome.alarms.create).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(initStorage).toHaveBeenCalledOnce();
+    expect(popCheck).toHaveBeenCalledOnce();
+    expect(sessionGetMock).toHaveBeenCalledWith(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);
+  });
+
+  it('keeps an existing popCheck alarm on startup', async () => {
+    (globalThis.chrome.alarms.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      name: 'popCheck', scheduledTime: Date.now() + 30_000, periodInMinutes: 1,
+    });
+
+    await importServiceWorker();
+    await startupHandler!();
+
+    expect(globalThis.chrome.alarms.create).not.toHaveBeenCalled();
   });
 
   it('calls popCheck after 1 second delay', async () => {
