@@ -6,7 +6,7 @@
 
 import type { SnoozedItemV2, StorageV2, Settings, RecoveryResult } from '../types';
 import { generateUUID } from '../utils/uuid';
-import { storage, tabs, windows, notifications } from '../utils/ChromeApi';
+import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults } from '../utils/settingsHelper';
@@ -52,7 +52,7 @@ export async function checkStorageSize(): Promise<void> {
       if (shouldNotify) {
         await notifications.create('storage-warning', {
           type: 'basic',
-          iconUrl: NOTIFICATION_ICON_URL,
+          iconUrl: runtime.getURL(NOTIFICATION_ICON_URL),
           title: 'Snooooze storage is almost full',
           message: 'Open Snoozed list to delete or restore old tabs.',
           priority: 1
@@ -762,7 +762,7 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   const tabWord = tabCount === 1 ? 'tab' : 'tabs';
   await notifications.create('restore-failed', {
     type: 'basic',
-    iconUrl: NOTIFICATION_ICON_URL,
+    iconUrl: runtime.getURL(NOTIFICATION_ICON_URL),
     title: `Failed to restore ${tabCount} ${tabWord}`,
     message: `Click to view details. ${tabWord.charAt(0).toUpperCase() + tabWord.slice(1)} will be retried in 5 minutes.`,
     priority: 2

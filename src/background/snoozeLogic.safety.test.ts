@@ -46,6 +46,9 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         create: vi.fn().mockResolvedValue({}),
         remove: vi.fn().mockResolvedValue(undefined),
       },
+      runtime: {
+        getURL: vi.fn((path: string) => `chrome-extension://fake-id/${path}`),
+      },
       storage: {
         local: {
           get: vi.fn((key: string | string[] | null) => {
