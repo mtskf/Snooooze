@@ -52,3 +52,7 @@ Unit tests run on mocks, so they can pin a wrong path or API assumption and stay
 
 - Manifest V3: Service Worker environment (no DOM API)
 - Storage: chrome.storage.local (quota limits apply)
+
+<!-- skill-paths
+worktree-disposable: node_modules/, dist/, coverage/
+-->
