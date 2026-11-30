@@ -472,6 +472,20 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect((mockStorage[backups[0]] as TestStorageV2).items.fresh).toEqual(fresh);
     });
 
+    it('the queued backup is a snapshot, unaffected by later in-memory changes', async () => {
+      const fresh = createItem('fresh', MOCK_TIME + 1000);
+      mockStorage = { snoooze_v2: { version: 2, items: { fresh }, schedule: { NaN: ['fresh'] } } };
+
+      const repaired = await getSnoozedTabsV2();
+      // e.g. a writer that then fails to save
+      repaired.schedule[String(fresh.popTime)].push('uncommitted');
+      await vi.advanceTimersByTimeAsync(2000);
+
+      const backups = Object.keys(mockStorage).filter(k => k.startsWith('snoozedTabs_backup_'));
+      expect(backups).toHaveLength(1);
+      expect(mockStorage[backups[0]]).toEqual({ version: 2, items: { fresh }, schedule: { [fresh.popTime]: ['fresh'] } });
+    });
+
     it('handleFailedTabs skips a removed item named "constructor"', async () => {
       const ctor = createItem('constructor', MOCK_TIME - 1000);
       mockStorage = createV2Data({ constructor: ctor }, { [ctor.popTime]: ['constructor'] });

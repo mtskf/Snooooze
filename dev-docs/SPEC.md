@@ -78,7 +78,7 @@ Defined in `constants.ts`:
 
 **Recovery:**
 
-- Every read of `snoooze_v2` (startup, UI, alarm, writers) validates it under the storage lock and repairs it first if invalid; an explicit `null` is corruption, an absent key is a fresh install
+- Every read of `snoooze_v2` (startup, UI, alarm, writers) validates it under the storage lock and repairs it first if invalid. An absent key is a fresh install. An empty value (`null`, `false`, ...) next to legacy `snoozedTabs` counts as not yet migrated, and `initStorage` migrates the legacy data (as before). Any other invalid value, including an empty one without legacy data, is corruption
 - Valid means every item has a valid `popTime` (non-negative integer within the Date range) and is listed exactly once in `schedule`, under `String(popTime)`; `schedule` is an index derived from item `popTime`
 - If invalid and `items` is a map → keep the current valid items, take a backup copy only for current items that are broken, rebuild `schedule` from `popTime`. Tabs snoozed after the corruption are kept; items not in current data are not brought back
 - If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)

@@ -99,7 +99,8 @@ async function getStorageV2(): Promise<StorageV2> {
  */
 async function saveStorageV2(v2Data: StorageV2): Promise<void> {
   await storage.setLocal({ snoooze_v2: v2Data });
-  scheduleBackupRotation(v2Data);
+  // A detached copy: callers may keep mutating v2Data, and the backup must match what was saved
+  scheduleBackupRotation(structuredClone(v2Data));
 }
 
 /**
