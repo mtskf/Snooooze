@@ -1,4 +1,3 @@
-import React from "react";
 import { Button } from "@/components/ui/button";
 import { Keyboard, Settings } from "lucide-react";
 import { tabs } from "@/utils/ChromeApi";
@@ -8,22 +7,10 @@ interface GlobalShortcutSettingsProps {
 }
 
 export default function GlobalShortcutSettings({ extensionShortcut }: GlobalShortcutSettingsProps) {
-  const isFirefox = React.useMemo(() =>
-    typeof navigator !== 'undefined' && navigator.userAgent.includes('Firefox'),
-  []);
-
   const handleOpenShortcuts = () => {
-    if (isFirefox) {
-      // Firefox uses about:addons for extension management
-      // But shortcuts are in the extension's own settings, so we show a message
-      tabs.create({ url: "about:addons" }).catch((error) => {
-        console.error('Failed to open addons page:', error);
-      });
-    } else {
-      tabs.create({ url: "chrome://extensions/shortcuts" }).catch((error) => {
-        console.error('Failed to open shortcuts page:', error);
-      });
-    }
+    tabs.create({ url: "chrome://extensions/shortcuts" }).catch((error) => {
+      console.error('Failed to open shortcuts page:', error);
+    });
   };
 
   return (
