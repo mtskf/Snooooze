@@ -68,23 +68,27 @@ export async function checkStorageSize(): Promise<void> {
 // --- V2 Storage Accessors (Internal) ---
 
 /**
- * Retrieves V2 storage with defensive structure validation.
+ * Reads V2 storage, repairing it first if it fails validation (see chooseRecoveredData).
+ * Caller must hold storageLock. Every read goes through here, so no writer builds on
+ * corrupt data and the alarm restores by item popTime.
  */
 async function getStorageV2(): Promise<StorageV2> {
-  const res = await storage.getLocal("snoooze_v2");
-  const data = res.snoooze_v2 as StorageV2 | undefined;
+  const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
 
-  // Handle completely missing or invalid data
-  if (!isPlainObject(data)) {
-    return { version: 2, items: {}, schedule: {} };
+  // An absent key is not corruption: a fresh install, or a legacy store initStorage migrates
+  if (raw === undefined) {
+    return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
+  }
+  if (validateSnoozedTabsV2(raw).valid) {
+    const data = raw as StorageV2;
+    return { ...data, version: data.version || CURRENT_SCHEMA_VERSION };
   }
 
-  // Ensure items and schedule are valid plain objects
-  return {
-    version: data.version || 2,
-    items: isPlainObject(data.items) ? data.items as Record<string, SnoozedItemV2> : {},
-    schedule: isPlainObject(data.schedule) ? data.schedule as Record<string, string[]> : {}
-  };
+  console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
+  const { data, result } = await writeRecoveredData();
+  // Shown by the service worker on boot or on the next popCheck alarm
+  await storage.setSession({ pendingRecoveryNotification: result.tabCount });
+  return data;
 }
 
 /**
@@ -186,8 +190,7 @@ async function rotateBackups(data: StorageV2): Promise<void> {
  * Gets snoozed tabs in V2 format, repairing the store first if it is invalid
  */
 export async function getSnoozedTabsV2(): Promise<StorageV2> {
-  const { data } = await withStorageLock(repairStorageV2);
-  return data;
+  return withStorageLock(getStorageV2);
 }
 
 /**
@@ -330,7 +333,7 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   // First pass: newest fully valid backup
   for (const backup of backups) {
     if (validateSnoozedTabsV2(backup).valid) {
-      const data = backup as StorageV2;
+      const data = { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
       return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
     }
   }
@@ -365,20 +368,6 @@ export async function recoverFromBackup(): Promise<RecoveryResult> {
 }
 
 /**
- * Validates the raw stored data and repairs it if needed. Caller must hold storageLock.
- * Returns the usable data and, if a repair ran, its result.
- */
-async function repairStorageV2(): Promise<{ data: StorageV2; recovery: RecoveryResult | null }> {
-  const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
-  // Missing data is not corruption: a fresh install or a legacy store still to migrate
-  if (raw === undefined || raw === null || validateSnoozedTabsV2(raw).valid) {
-    return { data: await getStorageV2(), recovery: null };
-  }
-  const { data, result } = await writeRecoveredData();
-  return { data, recovery: result };
-}
-
-/**
  * Gets extension settings, merged with defaults
  */
 export async function getSettings(): Promise<Settings> {
@@ -400,10 +389,8 @@ export async function initStorage(): Promise<void> {
   await withStorageLock(async () => {
     const all = await storage.getLocal(null);
 
-    const { recovery } = await repairStorageV2();
-    if (recovery) {
-      await storage.setSession({ pendingRecoveryNotification: recovery.tabCount });
-    }
+    // Repairs corrupt data first (and queues the recovery notification)
+    await getStorageV2();
 
     // Use unified entry point for storage validation, migration, and repair
     const validData = await ensureValidStorage();
@@ -583,7 +570,8 @@ export async function popCheck(): Promise<PopCheckResult | number> {
 
   isRestoring = true;
   try {
-    const v2Data = await getStorageV2();
+    // Lock only the read: restoring opens tabs and takes the lock again for its own writes
+    const v2Data = await withStorageLock(getStorageV2);
     const now = Date.now();
 
     const tabsToPop: SnoozedItemV2[] = [];
@@ -815,7 +803,7 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
 }
 
 export async function restoreWindowGroup(groupId: string): Promise<void> {
-  const v2Data = await getStorageV2();
+  const v2Data = await withStorageLock(getStorageV2);
 
   const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
   if (groupTabs.length === 0) return;

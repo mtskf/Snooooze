@@ -254,6 +254,74 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(validateSnoozedTabsV2(mockStorage.snoooze_v2).valid).toBe(true);
     });
 
+    it('snooze as the first operation on unusable items keeps the backup tabs', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
+        snoooze_v2: { items: 'broken', schedule: {} },
+      };
+
+      await snooze({ id: 5, url: TAB_URL }, MOCK_TIME + 9000);
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(stored.items.t1).toEqual(t1);
+      expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(true);
+      expect(validateSnoozedTabsV2(stored).valid).toBe(true);
+    });
+
+    it('the alarm path alone restores by item popTime', async () => {
+      const due = createItem('due', MOCK_TIME - 1000);
+      const future = createItem('future', MOCK_TIME + 60000);
+      // No initStorage or UI read first; buckets disagree with popTime
+      mockStorage = createV2Data({ due, future }, { NaN: ['due'], [MOCK_TIME - 5000]: ['future'] });
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1 });
+
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+      expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: due.url }));
+      expect((mockStorage.snoooze_v2 as TestStorageV2).schedule).toEqual({ [future.popTime]: ['future'] });
+    });
+
+    it('a stored null is recovered from backup on read and on startup', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const backup = { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } };
+
+      mockStorage = { [backupKey]: backup, snoooze_v2: null };
+      expect((await getSnoozedTabsV2()).items).toEqual({ t1 });
+
+      mockStorage = { [backupKey]: backup, snoooze_v2: null, settings: {} };
+      await initStorage();
+      expect((mockStorage.snoooze_v2 as TestStorageV2).items).toEqual({ t1 });
+    });
+
+    it('a repair on read queues the recovery notification', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = createV2Data({ t1 }, { NaN: ['t1'] });
+
+      await getSnoozedTabsV2();
+      expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
+
+      (chrome.storage.session.set as ReturnType<typeof vi.fn>).mockClear();
+      await getSnoozedTabsV2();
+      expect(chrome.storage.session.set).not.toHaveBeenCalled();
+    });
+
+    it('a recovered versionless backup is returned and stored with version 2', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
+        snoooze_v2: { items: 'broken', schedule: {} },
+      };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(result.version).toBe(2);
+      expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(2);
+    });
+
     it('snooze rejects an invalid popTime', async () => {
       for (const popTime of [NaN, 8_640_000_000_000_001]) {
         await expect(snooze({ id: 7, url: TAB_URL }, popTime)).rejects.toThrow();
@@ -506,9 +574,9 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
           expect(result.recovered).toBe(true);
           expect(result.tabCount).toBe(1);
-          // Should save the valid old backup
+          // Should save the valid old backup, with the schema version filled in
           expect(chrome.storage.local.set).toHaveBeenCalledWith(
-              expect.objectContaining({ snoooze_v2: validOld })
+              expect.objectContaining({ snoooze_v2: { ...validOld, version: 2 } })
           );
       });
 

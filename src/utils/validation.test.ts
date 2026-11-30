@@ -140,6 +140,14 @@ describe('validation', () => {
       expect(validateSnoozedTabsV2({ items: { a: item('a') }, schedule: { [POP]: ['a'] } }).valid).toBe(true);
     });
 
+    it('rejects values that cannot be stringified without throwing', () => {
+      const bad = { id: 'a', url: 'https://example.com', creationTime: 1, popTime: { toString: null } };
+      expect(() => validateSnoozedTabsV2({ items: { a: bad }, schedule: { x: ['a'] } })).not.toThrow();
+      expect(validateSnoozedTabsV2({ items: { a: bad }, schedule: { x: ['a'] } }).valid).toBe(false);
+      const badId = { ...item('a'), id: { toString: null } };
+      expect(validateSnoozedTabsV2({ items: { a: badId }, schedule: { [POP]: ['a'] } }).valid).toBe(false);
+    });
+
     it.each([
       ['an item in no bucket', { items: { a: item('a') }, schedule: {} }],
       ['an item only under a "NaN" key', { items: { a: item('a') }, schedule: { NaN: ['a'] } }],

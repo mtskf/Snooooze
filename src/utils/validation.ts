@@ -122,7 +122,8 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
     }
     const item = items[id] as Record<string, unknown>;
     if (item.id !== id) {
-      errors.push(`ID Validation Mismatch: key ${id} vs obj.id ${item.id}`);
+      // Don't interpolate item.id: an arbitrary stored value can throw on string conversion
+      errors.push(`ID Validation Mismatch: key ${id}`);
     }
   }
 
@@ -141,8 +142,9 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
         return;
       }
       listedCount[id] = (listedCount[id] ?? 0) + 1;
-      if (String(item.popTime) !== time) {
-        errors.push(`Item ${id} is scheduled at ${time}, not at its popTime ${item.popTime}`);
+      // isValidPopTime first: String() on an arbitrary stored value can throw
+      if (!isValidPopTime(item.popTime) || String(item.popTime) !== time) {
+        errors.push(`Item ${id} is not scheduled at its popTime (found at ${time})`);
       }
     });
   }

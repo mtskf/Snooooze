@@ -531,6 +531,24 @@ describe('serviceWorker onStartup event', () => {
     expect(initStorage).toHaveBeenCalledOnce();
   });
 
+  it('the popCheck alarm also shows a pending recovery notification', async () => {
+    let alarmHandler: ((alarm: chrome.alarms.Alarm) => void) | null = null;
+    vi.mocked(globalThis.chrome.alarms.onAlarm.addListener).mockImplementation(((handler: (alarm: chrome.alarms.Alarm) => void) => {
+      alarmHandler = handler;
+    }) as typeof chrome.alarms.onAlarm.addListener);
+    // A repair outside startup (e.g. on read) queued a count
+    vi.mocked(globalThis.chrome.storage.session.get).mockResolvedValue({ pendingRecoveryNotification: 2 } as never);
+
+    await importServiceWorker();
+    alarmHandler!({ name: 'popCheck' } as chrome.alarms.Alarm);
+    await vi.waitFor(() => {
+      expect(globalThis.chrome.notifications.create).toHaveBeenCalledWith('recovery-notification', expect.objectContaining({
+        message: 'Recovered 2 snoozed tabs.',
+      }));
+    });
+    expect(globalThis.chrome.storage.session.remove).toHaveBeenCalledWith('pendingRecoveryNotification');
+  });
+
   it('recreates the popCheck alarm when it is missing', async () => {
     await importServiceWorker();
     await startupHandler!();

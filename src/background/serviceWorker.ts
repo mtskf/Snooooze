@@ -54,6 +54,8 @@ chrome.runtime.onStartup.addListener(onBoot);
 chrome.alarms.onAlarm.addListener((alarm: chrome.alarms.Alarm) => {
   if (alarm.name === POP_CHECK_ALARM) {
     popCheck();
+    // Storage can be repaired on any read, not only at boot; surface it within a minute
+    checkPendingRecoveryNotification();
   }
 });
 
@@ -99,7 +101,7 @@ async function handleMessage(
  */
 async function checkPendingRecoveryNotification(): Promise<void> {
   try {
-    // Check if there's a pending notification from initStorage
+    // Check if there's a pending notification from a storage repair
     const session = await storage.getSession(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);
 
     if (session.pendingRecoveryNotification !== undefined) {
