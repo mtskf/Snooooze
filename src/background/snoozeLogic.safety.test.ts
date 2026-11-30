@@ -483,6 +483,16 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         expect(mockStorage.snoooze_v2).toEqual(stored);
       });
 
+      it('a null legacy entry does not block migration on the first snooze', async () => {
+        mockStorage = { snoozedTabs: { [MOCK_TIME + 5000]: [null, legacyTab] }, settings: {} };
+
+        await snooze({ id: 5, url: TAB_URL }, MOCK_TIME + 9000);
+
+        const stored = mockStorage.snoooze_v2 as TestStorageV2;
+        expect(stored.items.legacy).toBeDefined();
+        expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(true);
+      });
+
       it.each([['snooze first', true], ['startup first', false]])('a V2 backup with tabs wins over leftover legacy (%s)', async (_label, snoozeFirst) => {
         const recent = createItem('recent', MOCK_TIME + 1000);
         mockStorage = {

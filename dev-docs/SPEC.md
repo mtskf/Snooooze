@@ -80,7 +80,7 @@ Defined in `constants.ts`:
 
 - Every read of `snoooze_v2` (startup, UI, alarm, writers) validates it under the storage lock and repairs or migrates it first, so the first writer, not only startup, builds on the right data:
   - An absent key with no legacy data is a fresh install: nothing is written
-  - No V2 data (absent or empty) next to legacy `snoozedTabs`: a V2 backup with tabs wins (nothing writes the legacy key, so it is never newer); otherwise the legacy tabs are migrated, then archived to `snoozedTabs_legacy_backup` and removed (no recovery notification)
+  - No V2 data (absent or empty) next to legacy `snoozedTabs`: the usual backup choice runs (newest valid backup, else the sanitized one with most items). If that backup holds tabs it wins, because nothing writes the legacy key, so legacy is never newer. Otherwise the legacy tabs are migrated, then archived to `snoozedTabs_legacy_backup` and removed (no recovery notification)
   - Any other invalid value is corruption and is repaired
 - Valid means every item has a valid `popTime` (non-negative integer within the Date range) and is listed exactly once in `schedule`, under `String(popTime)`; `schedule` is an index derived from item `popTime`
 - If invalid and `items` is a map → keep the current valid items, take a backup copy only for current items that are broken, rebuild `schedule` from `popTime`. Tabs snoozed after the corruption are kept; items not in current data are not brought back
@@ -88,7 +88,7 @@ Defined in `constants.ts`:
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
 - Recovered data is always written as V2 (its maps are valid V2). Stores tagged above the current schema version are unsupported: there is no downgrade path. The repaired store is backed up like any other write
-- Notify user with recovered item count on boot or the next 1-min alarm (5-min cooldown for recovery notifications)
+- Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)
 
 **Import:**
 

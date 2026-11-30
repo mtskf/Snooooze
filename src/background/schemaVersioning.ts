@@ -84,7 +84,10 @@ function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
     const tabs = v1Data[key];
     if (!Array.isArray(tabs)) continue;
 
-    for (const tab of tabs as V1TabEntry[]) {
+    for (const tab of tabs as (V1TabEntry | null)[]) {
+      // Skip non-objects: migration now runs on ordinary reads, so one bad entry must not throw
+      if (!tab || typeof tab !== 'object') continue;
+
       // Skip entries with invalid/restricted URLs or times - they cannot be restored
       const popTime = tab.popTime ?? time; // Use timestamp key if popTime missing (0 is a real time)
       if (!isRestorableUrl(tab.url) || !isValidPopTime(popTime)) {

@@ -131,6 +131,11 @@ describe('Schema Versioning', () => {
       expect(result.schedule).toEqual({ '0': ['zero'] });
     });
 
+    it('V1→V2 migration skips non-object entries without throwing', async () => {
+      const result = await runMigrations({ '2000': [null, 'x', { id: 'ok', url: 'https://example.com', popTime: 2000, creationTime: 1 }] }, 1, 2);
+      expect(Object.keys(result.items)).toEqual(['ok']);
+    });
+
     it('returns data unchanged if already at target version', async () => {
       const v2Data: StorageV2 = { version: 2, items: {}, schedule: {} };
       const result = await runMigrations(v2Data, 2, 2);
