@@ -677,6 +677,43 @@ describe('snoozeLogic.js (V2)', () => {
             expect(chromeMock.windows.remove).toHaveBeenCalledWith(200);
             expect(chromeMock.windows.create).toHaveBeenCalledTimes(2);
         });
+
+        test('should remove restored tabs from storage even when the failure notification rejects', async () => {
+            // Regression: a rejected notifications.create used to abort restoreTabs before
+            // cleanup, leaving restored tabs in storage to be reopened on every alarm.
+            const popTime = MOCK_TIME - 1000;
+            const okItem = createItem('ok-tab', popTime, { url: 'https://ok.example.com' });
+            const badItem = createItem('bad-tab', popTime, { url: 'https://bad.example.com' });
+
+            // Stateful storage so the reschedule write sees the cleanup write
+            let stored = createV2Data(
+                { [okItem.id]: okItem, [badItem.id]: badItem },
+                { [popTime]: [okItem.id, badItem.id] }
+            ).snoooze_v2;
+            chromeMock.storage.local.get.mockImplementation(async () => ({ snoooze_v2: structuredClone(stored) }));
+            chromeMock.storage.local.set.mockImplementation(async (value: Record<string, unknown>) => {
+                if (value.snoooze_v2) stored = value.snoooze_v2 as TestStorageV2;
+            });
+
+            chromeMock.windows.getLastFocused.mockResolvedValue({ id: 999 });
+            chromeMock.tabs.create.mockImplementation(async ({ url }: { url: string }) => {
+                if (url === badItem.url) throw new Error('Permanent failure');
+                return { id: 1 };
+            });
+            chromeMock.notifications.create.mockRejectedValue(new Error('Unable to download all specified images.'));
+
+            try {
+                await expect(runPopCheckWithTimers()).resolves.toEqual({ count: 2 });
+
+                expect(stored.items[okItem.id]).toBeUndefined();
+                expect(stored.items[badItem.id]).toBeDefined();
+                expect(stored.schedule[popTime]).toBeUndefined();
+            } finally {
+                chromeMock.storage.local.set.mockReset();
+                chromeMock.tabs.create.mockReset();
+                chromeMock.notifications.create.mockReset();
+            }
+        });
     });
 
     describe('setSnoozedTabs', () => {

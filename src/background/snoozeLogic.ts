@@ -8,7 +8,7 @@ import type { SnoozedItemV2, StorageV2, Settings, RecoveryResult } from '../type
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl } from '../utils/validation';
-import { DEFAULT_SETTINGS, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
+import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
 
@@ -52,7 +52,7 @@ export async function checkStorageSize(): Promise<void> {
       if (shouldNotify) {
         await notifications.create('storage-warning', {
           type: 'basic',
-          iconUrl: 'assets/icon128.png',
+          iconUrl: NOTIFICATION_ICON_URL,
           title: 'Snooooze storage is almost full',
           message: 'Open Snoozed list to delete or restore old tabs.',
           priority: 1
@@ -583,6 +583,9 @@ export async function popCheck(): Promise<PopCheckResult | number> {
     try {
       isRestoring = true;
       await restoreTabs(tabsToPop);
+    } catch (e) {
+      // Called fire-and-forget from the alarm handler: log instead of an unhandled rejection
+      console.error('Failed to restore snoozed tabs:', e);
     } finally {
       isRestoring = false;
     }
@@ -608,100 +611,102 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
   const restoredTabs: SnoozedItemV2[] = [];
   const failedTabs: SnoozedItemV2[] = [];
 
-  // Process groups with retry
-  for (const groupId in groups) {
-    const groupTabs = groups[groupId];
-    if (groupTabs.length > 0) {
-      groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-      const urls = groupTabs.map((t) => t.url);
+  try {
+    // Process groups with retry
+    for (const groupId in groups) {
+      const groupTabs = groups[groupId];
+      if (groupTabs.length > 0) {
+        groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        const urls = groupTabs.map((t) => t.url);
 
-      const { success } = await withRetry(async () => {
-        let win = await windows.create({ url: urls, focused: true });
-        if (win && !win.tabs) {
-          try {
-            win = await windows.get(win.id!, { populate: true });
-          } catch (e) { /* ignore */ }
-        }
-        // Validate all tabs were created
-        if (!win || !win.tabs || win.tabs.length !== urls.length) {
-          // Cleanup partial window before retrying
-          if (win && win.id) {
-            try {
-              await windows.remove(win.id);
-            } catch (e) {
-              // Ignore cleanup errors
-            }
-          }
-          throw new Error(`Partial restore: expected ${urls.length} tabs, got ${win?.tabs?.length || 0}`);
-        }
-        return win;
-      });
-
-      if (success) {
-        restoredTabs.push(...groupTabs);
-      } else {
-        console.warn(`Failed to restore group ${groupId} after ${MAX_RETRIES} retries`);
-        failedTabs.push(...groupTabs);
-      }
-    }
-  }
-
-  // Process ungrouped tabs with retry
-  if (ungrouped.length > 0) {
-    let targetWindow: chrome.windows.Window | null | undefined = null;
-    try {
-      targetWindow = await windows.getLastFocused();
-    } catch (e) {
-      try {
-        targetWindow = await windows.create({});
-      } catch (e2) {
-        targetWindow = null;
-      }
-    }
-
-    if (targetWindow) {
-      for (const tab of ungrouped) {
         const { success } = await withRetry(async () => {
-          await tabs.create({
-            windowId: targetWindow!.id,
-            url: tab.url,
-            active: false,
-          });
+          let win = await windows.create({ url: urls, focused: true });
+          if (win && !win.tabs) {
+            try {
+              win = await windows.get(win.id!, { populate: true });
+            } catch (e) { /* ignore */ }
+          }
+          // Validate all tabs were created
+          if (!win || !win.tabs || win.tabs.length !== urls.length) {
+            // Cleanup partial window before retrying
+            if (win && win.id) {
+              try {
+                await windows.remove(win.id);
+              } catch (e) {
+                // Ignore cleanup errors
+              }
+            }
+            throw new Error(`Partial restore: expected ${urls.length} tabs, got ${win?.tabs?.length || 0}`);
+          }
+          return win;
         });
 
         if (success) {
-          restoredTabs.push(tab);
+          restoredTabs.push(...groupTabs);
         } else {
-          failedTabs.push(tab);
+          console.warn(`Failed to restore group ${groupId} after ${MAX_RETRIES} retries`);
+          failedTabs.push(...groupTabs);
         }
       }
-    } else {
-      // No window available, all ungrouped tabs fail
-      failedTabs.push(...ungrouped);
     }
+
+    // Process ungrouped tabs with retry
+    if (ungrouped.length > 0) {
+      let targetWindow: chrome.windows.Window | null | undefined = null;
+      try {
+        targetWindow = await windows.getLastFocused();
+      } catch (e) {
+        try {
+          targetWindow = await windows.create({});
+        } catch (e2) {
+          targetWindow = null;
+        }
+      }
+
+      if (targetWindow) {
+        for (const tab of ungrouped) {
+          const { success } = await withRetry(async () => {
+            await tabs.create({
+              windowId: targetWindow!.id,
+              url: tab.url,
+              active: false,
+            });
+          });
+
+          if (success) {
+            restoredTabs.push(tab);
+          } else {
+            failedTabs.push(tab);
+          }
+        }
+      } else {
+        // No window available, all ungrouped tabs fail
+        failedTabs.push(...ungrouped);
+      }
+    }
+  } finally {
+    // Cleanup runs first and unconditionally: if a tab was opened but stays in storage,
+    // the next alarm reopens it, so later steps (reschedule, notification) must not block this.
+    const cleanupTask = storageLock.then(async () => {
+      const v2Data = await getStorageV2();
+
+      restoredTabs.forEach(tab => {
+        removeSnoozedTabV2(tab.id, v2Data);
+      });
+
+      await saveStorageV2(v2Data);
+    });
+
+    storageLock = cleanupTask.catch(() => { /* ignore */ });
+    await cleanupTask.catch(err => {
+      console.error('Failed to cleanup storage after restore:', err);
+    });
   }
 
   // Handle failed tabs: reschedule to future time and notify user
   if (failedTabs.length > 0) {
     await handleFailedTabs(failedTabs);
   }
-
-  // Cleanup storage for restored tabs only
-  const cleanupTask = storageLock.then(async () => {
-    const v2Data = await getStorageV2();
-
-    restoredTabs.forEach(tab => {
-      removeSnoozedTabV2(tab.id, v2Data);
-    });
-
-    await saveStorageV2(v2Data);
-  });
-
-  storageLock = cleanupTask.catch(() => { /* ignore */ });
-  await cleanupTask.catch(err => {
-    console.error('Failed to cleanup storage after restore:', err);
-  });
-  await storageLock;
 }
 
 /**
@@ -760,7 +765,7 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   const tabWord = tabCount === 1 ? 'tab' : 'tabs';
   await notifications.create('restore-failed', {
     type: 'basic',
-    iconUrl: 'assets/icon128.png',
+    iconUrl: NOTIFICATION_ICON_URL,
     title: `Failed to restore ${tabCount} ${tabWord}`,
     message: `Click to view details. ${tabWord.charAt(0).toUpperCase() + tabWord.slice(1)} will be retried in 5 minutes.`,
     priority: 2
