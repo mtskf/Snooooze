@@ -484,7 +484,7 @@ describe('Options', () => {
     afterEach(() => {
       // Reset URL search params
       Object.defineProperty(window, 'location', {
-        value: { search: '', pathname: '/options/index.html', hash: '' },
+        value: { search: '', pathname: '/src/options/index.html', hash: '' },
         writable: true,
       });
     });
@@ -492,7 +492,7 @@ describe('Options', () => {
     it('opens FailedTabsDialog when URL has showFailedTabs=true and session has failed tabs', async () => {
       // Set URL query param
       Object.defineProperty(window, 'location', {
-        value: { search: '?showFailedTabs=true', pathname: '/options/index.html', hash: '' },
+        value: { search: '?showFailedTabs=true', pathname: '/src/options/index.html', hash: '' },
         writable: true,
       });
 
@@ -516,7 +516,7 @@ describe('Options', () => {
     it('does NOT open FailedTabsDialog when session storage is empty', async () => {
       // Set URL query param
       Object.defineProperty(window, 'location', {
-        value: { search: '?showFailedTabs=true', pathname: '/options/index.html', hash: '' },
+        value: { search: '?showFailedTabs=true', pathname: '/src/options/index.html', hash: '' },
         writable: true,
       });
 
@@ -539,7 +539,7 @@ describe('Options', () => {
     it('clears session storage and URL param after opening dialog', async () => {
       // Set URL query param
       Object.defineProperty(window, 'location', {
-        value: { search: '?showFailedTabs=true', pathname: '/options/index.html', hash: '' },
+        value: { search: '?showFailedTabs=true', pathname: '/src/options/index.html', hash: '' },
         writable: true,
       });
 
@@ -561,14 +561,14 @@ describe('Options', () => {
       expect(testGlobals.history.replaceState).toHaveBeenCalledWith(
         {},
         '',
-        '/options/index.html'
+        '/src/options/index.html'
       );
     });
 
     it('does NOT open dialog when URL does not have showFailedTabs param', async () => {
       // No query param
       Object.defineProperty(window, 'location', {
-        value: { search: '', pathname: '/options/index.html', hash: '' },
+        value: { search: '', pathname: '/src/options/index.html', hash: '' },
         writable: true,
       });
 

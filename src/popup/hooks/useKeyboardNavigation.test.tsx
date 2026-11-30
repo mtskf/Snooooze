@@ -182,7 +182,7 @@ describe('useKeyboardNavigation', () => {
 
     fireEvent.keyDown(window, { key: 'g' });
     expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: 'chrome-extension://test/options/index.html#settings',
+      url: 'chrome-extension://test/src/options/index.html#settings',
     });
   });
 

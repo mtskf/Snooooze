@@ -28,6 +28,7 @@ import {
   VIVID_COLORS,
   HEATMAP_COLORS,
   DEFAULT_SETTINGS,
+  OPTIONS_PAGE_PATH,
 } from "@/utils/constants";
 
 type ColorScheme = Record<string, string>;
@@ -355,7 +356,7 @@ export default function Popup() {
               className="text-muted-foreground h-8 w-8"
               onClick={() =>
                 tabs.create({
-                  url: runtime.getURL("options/index.html#settings"),
+                  url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
                 }).catch((error) => {
                   console.error('Failed to open settings:', error);
                 })

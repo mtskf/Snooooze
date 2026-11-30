@@ -86,7 +86,7 @@ describe('serviceWorker notification click handler', () => {
     notificationClickHandler!('storage-warning');
 
     expect(tabsCreateMock).toHaveBeenCalledWith({
-      url: 'chrome-extension://fake-id/options/index.html',
+      url: 'chrome-extension://fake-id/src/options/index.html',
     });
   });
 
@@ -99,7 +99,7 @@ describe('serviceWorker notification click handler', () => {
     notificationClickHandler!('recovery-notification');
 
     expect(tabsCreateMock).toHaveBeenCalledWith({
-      url: 'chrome-extension://fake-id/options/index.html',
+      url: 'chrome-extension://fake-id/src/options/index.html',
     });
   });
 
@@ -112,7 +112,7 @@ describe('serviceWorker notification click handler', () => {
     notificationClickHandler!('restore-failed');
 
     expect(tabsCreateMock).toHaveBeenCalledWith({
-      url: 'chrome-extension://fake-id/options/index.html?showFailedTabs=true',
+      url: 'chrome-extension://fake-id/src/options/index.html?showFailedTabs=true',
     });
   });
 
