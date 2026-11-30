@@ -4,7 +4,7 @@
 > **Priority順でソート。シンプルさ優先、過度な抽象化は避ける。**
 
 > [!NOTE]
-> 完了したタスクは `- [x]` にして [TODO-archive.md](TODO-archive.md) の「✅ Completed」先頭へ移す（このファイルには残さない）。/next-todo 経由の PR は merge 時に自動で移動される。
+> 完了したタスクは `- [x]` にして [TODO-archive.md](TODO-archive.md) の「✅ Completed」先頭へ移す（このファイルには残さない）。/next-todo 経由の PR は merge 時に自動で移動される。無効・解決済みと判明した entry は取り消し線と理由を付けて同ファイルの「🗑 Resolved / Invalid」先頭へ移す。
 
 **凡例**: 🚨 High | ⚠️ Medium | 💡 Low · ✨ Feature | 🔧 Refactor | 🐛 Bug | 🧪 Test · [S] Small | [M] Medium | [L] Large
 
@@ -52,8 +52,3 @@
 - [ ] 💡 🔧 [S] **オプション画面の細かい不整合** - `Options.tsx:231` のインポート確認文だけ日本語、:243 で `result.addedCount` が "undefined" と表示されうる。Inbox は `openOptionsPage`（既存タブを再利用）だが Settings は `tabs.create` で毎回新しいタブが開き、開いているページは後からの hash 変更を無視する（`Options.tsx:63-67`）
 - [ ] 💡 🔧 [S] **dead code・古いコメントの削除** - 未使用の `createTabsInWindow` / `createTab`（`snoozeLogic.ts:771-788`）、ChromeApi の `tabs.update` / `alarms.clear` / `notifications.clear`（`alarms.get` はアラーム再作成で使う）、`Popup.tsx` の `date` state、非推奨の `substr`。`timeUtils.ts:35-45` の「+3 hours」コメントは実態と不一致
 - [ ] 💡 🧪 [M] **テストの穴** - 復元中の通知失敗、`popCheck` の同時実行、起動時のアラーム再作成、NaN の `popTime`、制限 URL を含む正しい V2 インポート、ポップアップの全失敗 / 部分失敗時の close、二重送信、修飾キー、設定ロード前のショートカット、カレンダーの過去日、`useUndoDelete` の sonner 一時停止とタブ close。URL のテストは固定文字列でなく manifest / ビルド配置と突き合わせる
-
-### Resolved / Invalid
-
-- ~~⚠️ 🐛 復元先ウィンドウの種類を絞っていない~~ — INVALID: 実機（Chromium 145.0.7632.6、拡張をロードしアラームで `popCheck`）で再現しない。popup に `tabs.create({windowId})` しても Chrome が normal window に振り替える（無ければ作る）ため、3 回失敗も再スケジュールも起きない。devtools は `getLastFocused()` の既定で対象外。`windowTypes: ['normal']` を付けると popup だけの時に `windows.create({})` の fallback に入り、空の `chrome://newtab/` が 1 枚増える（悪化）。未検証: 他の Chromium 系ブラウザ、旧 Chrome、`app` window、incognito。実環境で再スケジュールのループが報告されたら再オープン
-- ~~⚠️ 🐛 `popCheck` の二重実行~~ — RESOLVED: #154 で `isRestoring = true` が最初の await より前に移り、二重実行の窓は無くなった
