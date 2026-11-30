@@ -221,6 +221,9 @@ describe('serviceWorker onInstalled event', () => {
 
     await expect(installedHandler!()).rejects.toThrow('storage broken');
     expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    // Alarm setup must run before storage init, not after it
+    expect(alarmsCreateMock.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
   });
 
   it('keeps an existing popCheck alarm instead of recreating it', async () => {
@@ -538,6 +541,9 @@ describe('serviceWorker onStartup event', () => {
 
     await expect(startupHandler!()).rejects.toThrow('storage broken');
     expect(globalThis.chrome.alarms.create).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    // Alarm setup must run before storage init, not after it
+    expect(vi.mocked(globalThis.chrome.alarms.create).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
   });
 
   it('continues startup when alarm creation fails', async () => {
