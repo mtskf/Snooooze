@@ -98,8 +98,9 @@ async function getStorageV2(): Promise<StorageV2> {
     await saveStorageV2(recovered.data);
   } catch (e) {
     // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
-    // a smaller store; the repair is retried on the next read
+    // a smaller store; the repair is retried on the next read. Nothing committed, so no notice.
     console.error('Failed to save repaired storage:', e);
+    return recovered.data;
   }
   // Shown by the service worker on boot or on the next popCheck alarm
   await storage.setSession({ pendingRecoveryNotification: recovered.result.tabCount });

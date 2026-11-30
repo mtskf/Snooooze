@@ -586,6 +586,9 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       const listed = await getSnoozedTabsV2();
       expect(Object.keys(listed.items).sort()).toEqual(['drop', 'keep']);
 
+      // The repair never committed, so no "recovered" notice is queued for it
+      expect(chrome.storage.session.set).not.toHaveBeenCalledWith(expect.objectContaining({ pendingRecoveryNotification: expect.anything() }));
+
       await removeSnoozedTabWrapper(drop);
       expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { keep }, schedule: { [keep.popTime]: ['keep'] } });
     });
