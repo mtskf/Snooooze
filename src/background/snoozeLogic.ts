@@ -68,29 +68,47 @@ export async function checkStorageSize(): Promise<void> {
 // --- V2 Storage Accessors (Internal) ---
 
 /**
- * Reads V2 storage, repairing it first if it fails validation (see chooseRecoveredData).
+ * Reads V2 storage, first repairing it or migrating legacy V1 data if needed.
  * Caller must hold storageLock. Every read goes through here, so no writer builds on
- * corrupt data and the alarm restores by item popTime.
+ * corrupt or unmigrated data, and the alarm restores by item popTime.
  */
 async function getStorageV2(): Promise<StorageV2> {
   const stored = await storage.getLocal(['snoooze_v2', 'snoozedTabs']);
   const raw = stored.snoooze_v2;
 
-  // Not corruption: an absent key (fresh install), or an empty value beside a legacy store,
-  // which initStorage migrates (the same rule base initStorage used). Anything else invalid,
-  // including a truthy non-object, is repaired below so a V2 backup still wins.
-  if (raw === undefined || (!raw && stored.snoozedTabs)) {
-    return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
-  }
   if (validateSnoozedTabsV2(raw).valid) {
     const data = raw as StorageV2;
     return { ...data, version: data.version || CURRENT_SCHEMA_VERSION };
   }
+  // Fresh install: nothing to repair or migrate
+  if (raw === undefined && !stored.snoozedTabs) {
+    return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
+  }
+
+  const recovered = chooseRecoveredData(await storage.getLocal(null));
+  // No V2 data beside legacy V1 data: a V2 backup with tabs wins, since nothing writes the
+  // legacy key so it is never newer; otherwise the legacy tabs are migrated
+  if (!raw && stored.snoozedTabs && recovered.result.tabCount === 0) {
+    return migrateLegacy(stored.snoozedTabs);
+  }
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
-  const { data, result } = await writeRecoveredData();
+  await saveStorageV2(recovered.data);
   // Shown by the service worker on boot or on the next popCheck alarm
-  await storage.setSession({ pendingRecoveryNotification: result.tabCount });
+  await storage.setSession({ pendingRecoveryNotification: recovered.result.tabCount });
+  return recovered.data;
+}
+
+/**
+ * Migrates legacy V1 data to V2 and archives it. Caller must hold storageLock.
+ */
+async function migrateLegacy(legacy: unknown): Promise<StorageV2> {
+  console.log('Detected legacy data - migrating and creating backup');
+  // Falls back to the legacy key because V2 is absent or empty
+  const data = await ensureValidStorage();
+  await saveStorageV2(data);
+  await storage.setLocal({ snoozedTabs_legacy_backup: legacy });
+  await storage.removeLocal('snoozedTabs');
   return data;
 }
 
@@ -363,18 +381,14 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   return { data: { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} }, result: { recovered: false, tabCount: 0 } };
 }
 
-async function writeRecoveredData(): Promise<{ data: StorageV2; result: RecoveryResult }> {
-  const recovered = chooseRecoveredData(await storage.getLocal(null));
-  // saveStorageV2 also queues a backup, so tabs kept only in current data get one
-  await saveStorageV2(recovered.data);
-  return recovered;
-}
-
 /**
  * Repairs corrupted snoozed tabs storage (see chooseRecoveredData). Caller must hold storageLock.
  */
 export async function recoverFromBackup(): Promise<RecoveryResult> {
-  return (await writeRecoveredData()).result;
+  const { data, result } = chooseRecoveredData(await storage.getLocal(null));
+  // saveStorageV2 also queues a backup, so tabs kept only in current data get one
+  await saveStorageV2(data);
+  return result;
 }
 
 /**
@@ -397,23 +411,9 @@ export async function initStorage(): Promise<void> {
   // One locked task from the first read to the last write of snoooze_v2,
   // so a snooze arriving during startup cannot be overwritten
   await withStorageLock(async () => {
-    const all = await storage.getLocal(null);
-
-    // Repairs corrupt data first (and queues the recovery notification)
-    await getStorageV2();
-
-    // Use unified entry point for storage validation, migration, and repair
-    const validData = await ensureValidStorage();
-
-    // Save the validated data with version field
-    await storage.setLocal({ snoooze_v2: validData });
-
-    // Check if we migrated from legacy (backup if needed)
-    if (all.snoozedTabs && !all.snoooze_v2) {
-      console.log('Detected legacy data - creating backup');
-      await storage.setLocal({ snoozedTabs_legacy_backup: all.snoozedTabs });
-      await storage.removeLocal('snoozedTabs');
-    }
+    // Repairs corrupt data or migrates legacy data first, then persists it with its version field
+    const data = await getStorageV2();
+    await storage.setLocal({ snoooze_v2: data });
   });
 
   // Initialize settings if missing from storage

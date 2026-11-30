@@ -59,7 +59,10 @@ describe('snoozeLogic Safety Checks (V2)', () => {
             Object.assign(mockStorage, obj);
             return Promise.resolve();
           }),
-          remove: vi.fn()
+          remove: vi.fn((keys: string | string[]) => {
+            for (const k of ([] as string[]).concat(keys)) delete mockStorage[k];
+            return Promise.resolve();
+          })
         },
         session: { set: vi.fn() }
       },
@@ -457,6 +460,59 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       await initStorage();
 
       expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+    });
+
+    describe('legacy data next to an empty V2 store', () => {
+      const legacyTab = { id: 'legacy', url: TAB_URL, popTime: MOCK_TIME + 5000, creationTime: 1 };
+      const legacy = { tabCount: 1, [MOCK_TIME + 5000]: [legacyTab] };
+
+      it('a snooze before startup builds on the migrated legacy tabs', async () => {
+        mockStorage = { snoozedTabs: legacy, settings: {} };
+
+        await snooze({ id: 5, url: TAB_URL }, MOCK_TIME + 9000);
+
+        const stored = mockStorage.snoooze_v2 as TestStorageV2;
+        expect(stored.items.legacy).toBeDefined();
+        expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(true);
+        expect(validateSnoozedTabsV2(stored).valid).toBe(true);
+        expect(mockStorage.snoozedTabs).toBeUndefined();
+        expect(mockStorage.snoozedTabs_legacy_backup).toEqual(legacy);
+        expect(chrome.storage.session.set).not.toHaveBeenCalledWith(expect.objectContaining({ pendingRecoveryNotification: expect.anything() }));
+
+        await initStorage();
+        expect(mockStorage.snoooze_v2).toEqual(stored);
+      });
+
+      it.each([['snooze first', true], ['startup first', false]])('a V2 backup with tabs wins over leftover legacy (%s)', async (_label, snoozeFirst) => {
+        const recent = createItem('recent', MOCK_TIME + 1000);
+        mockStorage = {
+          [backupKey]: { version: 2, items: { recent }, schedule: { [recent.popTime]: ['recent'] } },
+          snoooze_v2: null,
+          snoozedTabs: legacy,
+          settings: {},
+        };
+
+        if (snoozeFirst) await snooze({ id: 5, url: TAB_URL }, MOCK_TIME + 9000);
+        await initStorage();
+
+        const stored = mockStorage.snoooze_v2 as TestStorageV2;
+        expect(stored.items.recent).toEqual(recent);
+        expect(stored.items.legacy).toBeUndefined();
+        expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(snoozeFirst);
+        expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
+      });
+
+      it.each([
+        ['a V1-shaped backup', { tabCount: 1, [MOCK_TIME + 7000]: [{ url: TAB_URL, popTime: MOCK_TIME + 7000, creationTime: 1 }] }],
+        ['an empty V2 backup', { version: 2, items: {}, schedule: {} }],
+      ])('legacy is migrated when the only backup is %s', async (_label, backup) => {
+        mockStorage = { [backupKey]: backup, snoozedTabs: legacy, settings: {} };
+
+        await initStorage();
+
+        expect(Object.keys((mockStorage.snoooze_v2 as TestStorageV2).items)).toEqual(['legacy']);
+        expect(chrome.storage.session.set).not.toHaveBeenCalledWith(expect.objectContaining({ pendingRecoveryNotification: expect.anything() }));
+      });
     });
 
     it('a read repair is backed up after the debounce', async () => {

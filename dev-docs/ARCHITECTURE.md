@@ -94,7 +94,7 @@ interface Settings {
 3. **Best sanitized** backup (most items after sanitization)
 4. **Empty reset** (no recoverable data)
 
-**Trigger**: every read of `snoooze_v2` goes through `getStorageV2` under `storageLock` (writers, `getSnoozedTabsV2`, `popCheck`'s read, `initStorage`, which also keeps its migration write in the same locked task). If the stored value fails validation, it is repaired (an absent key, or an empty value next to legacy `snoozedTabs`, is left for `initStorage` to migrate instead) before anything builds on it, so no writer can drop backup tabs and no concurrent snooze is overwritten
+**Trigger**: every read of `snoooze_v2` goes through `getStorageV2` under `storageLock` (writers, `getSnoozedTabsV2`, `popCheck`'s read, `initStorage`). `getStorageV2` owns all normalisation. If the stored value fails validation it is repaired, and no V2 data next to legacy `snoozedTabs` is migrated there (unless a V2 backup has tabs). This happens before anything builds on it, so no writer can drop backup tabs and no concurrent snooze is overwritten
 
 - Queue `pendingRecoveryNotification` with tab count; shown on boot or by the next `popCheck` alarm
 - Recovery notification: 5-min cooldown
