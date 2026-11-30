@@ -87,6 +87,18 @@ describe('Popup', () => {
     });
   });
 
+  it('opens the built options page on the settings tab from the Settings button', async () => {
+    const { container } = render(<Popup />);
+    const settingsButton = container.querySelector('svg.lucide-settings')?.closest('button');
+    expect(settingsButton).toBeTruthy();
+
+    fireEvent.click(settingsButton!);
+
+    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#settings',
+    });
+  });
+
   it('snoozes with a stored shortcut without waiting for the service worker', async () => {
     // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
