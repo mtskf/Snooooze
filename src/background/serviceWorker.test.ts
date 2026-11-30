@@ -220,9 +220,15 @@ describe('serviceWorker onInstalled event', () => {
     await importServiceWorker();
 
     await expect(installedHandler!()).rejects.toThrow('storage broken');
-    expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
-    // Alarm setup must run before storage init, not after it
-    expect(alarmsCreateMock.mock.invocationCallOrder[0])
+    // Lookup by name, then create, all before storage init
+    const getMock = vi.mocked(globalThis.chrome.alarms.get);
+    const createMock = vi.mocked(alarmsCreateMock);
+    expect(getMock).toHaveBeenCalledOnce();
+    expect(getMock).toHaveBeenCalledWith('popCheck');
+    expect(createMock).toHaveBeenCalledOnce();
+    expect(createMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(getMock.mock.invocationCallOrder[0]).toBeLessThan(createMock.mock.invocationCallOrder[0]);
+    expect(createMock.mock.invocationCallOrder[0])
       .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
   });
 
@@ -540,9 +546,15 @@ describe('serviceWorker onStartup event', () => {
     await importServiceWorker();
 
     await expect(startupHandler!()).rejects.toThrow('storage broken');
-    expect(globalThis.chrome.alarms.create).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
-    // Alarm setup must run before storage init, not after it
-    expect(vi.mocked(globalThis.chrome.alarms.create).mock.invocationCallOrder[0])
+    // Lookup by name, then create, all before storage init
+    const getMock = vi.mocked(globalThis.chrome.alarms.get);
+    const createMock = vi.mocked(globalThis.chrome.alarms.create);
+    expect(getMock).toHaveBeenCalledOnce();
+    expect(getMock).toHaveBeenCalledWith('popCheck');
+    expect(createMock).toHaveBeenCalledOnce();
+    expect(createMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(getMock.mock.invocationCallOrder[0]).toBeLessThan(createMock.mock.invocationCallOrder[0]);
+    expect(createMock.mock.invocationCallOrder[0])
       .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
   });
 
