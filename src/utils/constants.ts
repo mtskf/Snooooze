@@ -87,3 +87,7 @@ export const STORAGE_LIMIT = 10 * 1024 * 1024;          // 10MB
 export const WARNING_THRESHOLD = 0.8 * STORAGE_LIMIT;   // 80% = 8MB
 export const CLEAR_THRESHOLD = 0.7 * STORAGE_LIMIT;     // 70% = 7MB
 export const THROTTLE_MS = 24 * 60 * 60 * 1000;         // 24 hours
+
+// Must match a file under public/ (copied verbatim into dist/). Chrome rejects
+// notifications.create when the icon can't be loaded (pinned by constants.test.ts).
+export const NOTIFICATION_ICON_URL = 'assets/icons/icon128.png';

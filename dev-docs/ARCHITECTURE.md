@@ -72,7 +72,7 @@ interface Settings {
    - Grouped tabs → open new window with all URLs together
    - Ungrouped tabs → add to last-focused window (create new if unavailable)
 5. **Retry**: 3x per tab/group (200ms intervals)
-6. **Success** → remove from storage
+6. **Success** → remove from storage (runs in `finally`, before failure handling — a restored tab left in storage would be reopened by the next alarm)
 7. **Failure** (after 3 retries):
    - Save to session storage (`failedRestoreTabs`)
    - Reschedule +5min (update popTime in storage)

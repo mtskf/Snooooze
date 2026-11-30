@@ -20,6 +20,7 @@ import {
 } from "./snoozeLogic";
 import { dispatchMessage } from "../messages";
 import { storage, tabs, notifications, alarms, runtime } from "../utils/ChromeApi";
+import { NOTIFICATION_ICON_URL } from "../utils/constants";
 
 // Initialize extension
 chrome.runtime.onInstalled.addListener(async () => {
@@ -103,7 +104,7 @@ async function checkPendingRecoveryNotification(): Promise<void> {
         // Show notification
         await notifications.create('recovery-notification', {
           type: 'basic',
-          iconUrl: 'assets/icon128.png',
+          iconUrl: NOTIFICATION_ICON_URL,
           title: 'Snooooze Data Recovered',
           message: tabCount > 0
             ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''} from backup.`
