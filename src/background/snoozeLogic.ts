@@ -727,8 +727,9 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   const newPopTime = Date.now() + RESCHEDULE_DELAY_MS;
 
   // Reschedule failed tabs to future time
-  const rescheduleTask = storageLock.then(async () => {
+  const rescheduled = await withStorageLock(async () => {
     const v2Data = await getStorageV2();
+    const done: SnoozedItemV2[] = [];
 
     for (const tab of failedTabs) {
       // Removed while its restore was failing: scheduling its ID would leave a dangling reference.
@@ -752,19 +753,23 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
         v2Data.schedule[newPopTime] = [];
       }
       v2Data.schedule[newPopTime].push(tab.id);
+      done.push(tab);
     }
 
     await saveStorageV2(v2Data);
+    return done;
+  }).catch(err => {
+    // The tabs stay at their old time, so the next alarm retries them anyway
+    console.error('Failed to reschedule failed tabs:', err);
+    return failedTabs;
   });
 
-  storageLock = rescheduleTask.catch(() => { /* ignore */ });
-  await rescheduleTask.catch(err => {
-    console.error('Failed to reschedule failed tabs:', err);
-  });
+  // Only promise a retry for tabs that are still snoozed
+  if (rescheduled.length === 0) return;
 
   // Store failed tabs info in session storage for Dialog display
   await storage.setSession({
-    failedRestoreTabs: failedTabs.map(tab => ({
+    failedRestoreTabs: rescheduled.map(tab => ({
       id: tab.id,
       url: tab.url,
       title: tab.title,
@@ -773,7 +778,7 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   });
 
   // Show notification to user
-  const tabCount = failedTabs.length;
+  const tabCount = rescheduled.length;
   const tabWord = tabCount === 1 ? 'tab' : 'tabs';
   await notifications.create('restore-failed', {
     type: 'basic',

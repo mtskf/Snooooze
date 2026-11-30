@@ -253,6 +253,9 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       await popPromise;
 
       expect(validateSnoozedTabsV2(mockStorage.snoooze_v2).valid).toBe(true);
+      // Nothing left to retry, so no retry notification or failed-tab dialog data
+      expect(chrome.notifications.create).not.toHaveBeenCalledWith('restore-failed', expect.anything());
+      expect(chrome.storage.session.set).not.toHaveBeenCalledWith(expect.objectContaining({ failedRestoreTabs: expect.anything() }));
     });
 
     it('snooze as the first operation on unusable items keeps the backup tabs', async () => {
