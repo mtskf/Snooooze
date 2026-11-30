@@ -161,45 +161,33 @@ interface SanitizedV2Data {
 }
 
 /**
- * Sanitizes V2 storage data by removing invalid items and orphaned schedule entries
+ * Derives the schedule index from item popTimes (IDs in item insertion order)
+ */
+export function buildSchedule(items: Record<string, SnoozedItemV2>): Record<string, string[]> {
+  const schedule: Record<string, string[]> = {};
+  for (const id in items) {
+    const key = String(items[id].popTime);
+    (schedule[key] ??= []).push(id);
+  }
+  return schedule;
+}
+
+/**
+ * Sanitizes V2 storage data: keeps valid items and rebuilds the schedule from them.
+ * The stored schedule is not trusted, so an item survives even if its bucket was broken.
  */
 export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
-  if (!v2Data || typeof v2Data !== 'object') {
+  if (!isPlainObject(v2Data) || !isPlainObject(v2Data.items)) {
     return { items: {}, schedule: {} };
   }
 
-  const data = v2Data as Record<string, unknown>;
   const items: Record<string, SnoozedItemV2> = {};
-  const schedule: Record<string, string[]> = {};
-
-  // Copy valid items only
-  if (data.items && typeof data.items === 'object') {
-    const inputItems = data.items as Record<string, unknown>;
-    for (const id in inputItems) {
-      const item = inputItems[id];
-      if (!item || typeof item !== 'object') continue;
-
-      const entryResult = validateTabEntry(item);
-      const itemObj = item as Record<string, unknown>;
-      if (entryResult.valid && itemObj.id === id && isRestorableUrl(itemObj.url)) {
-        items[id] = item as SnoozedItemV2;
-      }
+  for (const [id, item] of Object.entries(v2Data.items)) {
+    if (!isPlainObject(item)) continue;
+    if (validateTabEntry(item).valid && item.id === id && isRestorableUrl(item.url)) {
+      items[id] = item as unknown as SnoozedItemV2;
     }
   }
 
-  // Rebuild schedule with only valid item references
-  if (data.schedule && typeof data.schedule === 'object') {
-    const inputSchedule = data.schedule as Record<string, unknown>;
-    for (const time in inputSchedule) {
-      const ids = inputSchedule[time];
-      if (!Array.isArray(ids)) continue;
-
-      const validIds = ids.filter(id => items[id]);
-      if (validIds.length > 0) {
-        schedule[time] = validIds;
-      }
-    }
-  }
-
-  return { items, schedule };
+  return { items, schedule: buildSchedule(items) };
 }

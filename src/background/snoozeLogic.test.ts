@@ -389,8 +389,8 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await getSnoozedTabsV2();
 
-            // Items are preserved, only schedule is empty
-            expect(result).toEqual({ version: 2, items: { [id]: item }, schedule: {} });
+            // Items are preserved and the schedule is rebuilt from their popTime
+            expect(result).toEqual({ version: 2, items: { [id]: item }, schedule: { [popTime]: [id] } });
         });
 
         test('getSnoozedTabsV2 handles both items and schedule missing', async () => {
@@ -423,8 +423,8 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await getSnoozedTabsV2();
 
-            // Items are preserved, only schedule is empty
-            expect(result).toEqual({ version: 2, items: { [id]: item }, schedule: {} });
+            // Items are preserved and the schedule is rebuilt from their popTime
+            expect(result).toEqual({ version: 2, items: { [id]: item }, schedule: { [popTime]: [id] } });
         });
 
         test('popCheck handles corrupted storage without crashing', async () => {

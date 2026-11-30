@@ -154,6 +154,21 @@ describe('validation', () => {
     });
   });
 
+  describe('sanitizeSnoozedTabsV2 rebuilds the schedule from popTime', () => {
+    const POP = 1704067200000;
+    const a = { id: 'a', url: 'https://example.com', creationTime: 1704000000000, popTime: POP };
+
+    it.each([
+      ['a bucket that is not an array', { [POP]: 'not-array' }],
+      ['an item only under a "NaN" key', { NaN: ['a'] }],
+      ['an item listed twice', { [POP]: ['a'], [POP + 1]: ['a'] }],
+    ])('fixes %s', (_label, schedule) => {
+      const result = sanitizeSnoozedTabsV2({ items: { a }, schedule });
+      expect(result.schedule).toEqual({ [String(POP)]: ['a'] });
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+  });
+
   describe('sanitizeSnoozedTabsV2', () => {
     it('should return empty structure for null/undefined', () => {
       expect(sanitizeSnoozedTabsV2(null)).toEqual({ items: {}, schedule: {} });

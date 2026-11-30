@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { removeSnoozedTabWrapper, removeWindowGroup, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
+import { validateSnoozedTabsV2 } from '../utils/validation';
 
 // Type for V2 storage data in tests (version is optional for flexibility)
 interface TestStorageV2 {
@@ -109,6 +110,19 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     const stored = mockStorage.snoooze_v2 as TestStorageV2;
     expect(Object.keys(stored.items).sort()).toEqual(['t1', 't2']);
     expect(stored.schedule).toEqual({ [t1.popTime]: ['t1'], [t2.popTime]: ['t2'] });
+  });
+
+  it('setSnoozedTabs persists only valid V1 data', async () => {
+    await setSnoozedTabs({
+      '1000': [
+        { id: 'moved', url: TAB_URL, popTime: 2000, creationTime: 900 },
+        { id: 'huge', url: TAB_URL, popTime: 1e21, creationTime: 900 },
+      ]
+    });
+
+    const stored = mockStorage.snoooze_v2 as TestStorageV2;
+    expect(validateSnoozedTabsV2(stored).valid).toBe(true);
+    expect(Object.keys(stored.items)).toEqual(['moved']);
   });
 
   describe('removeSnoozedTabWrapper', () => {
