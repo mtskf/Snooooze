@@ -1,18 +1,17 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import GlobalShortcutSettings from './GlobalShortcutSettings';
+import { tabs } from '@/utils/ChromeApi';
 
-declare const global: typeof globalThis & {
-  chrome: typeof chrome;
-};
+vi.mock('@/utils/ChromeApi', () => ({
+  tabs: {
+    create: vi.fn(),
+  },
+}));
 
 describe('GlobalShortcutSettings', () => {
   beforeEach(() => {
-    global.chrome = {
-      tabs: {
-        create: vi.fn().mockResolvedValue({})
-      }
-    } as unknown as typeof chrome;
+    vi.mocked(tabs.create).mockReset().mockResolvedValue({} as chrome.tabs.Tab);
   });
 
   it('renders the current shortcut', () => {
@@ -30,6 +29,6 @@ describe('GlobalShortcutSettings', () => {
 
     fireEvent.click(screen.getByRole('button'));
 
-    expect(global.chrome.tabs.create).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
+    expect(tabs.create).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
   });
 });
