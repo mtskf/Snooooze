@@ -224,6 +224,22 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  it('keeps This evening until the stored end-day, not the default one', async () => {
+    // 5:30 PM is past the default end-day (5 PM) but before the stored one (6 PM).
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2024-01-05T17:30:00'));
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByText('This evening')).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-05T20:00:00'));
@@ -231,7 +247,8 @@ describe('Popup', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.123456789);
     vi.spyOn(window, 'close').mockImplementation(() => {});
 
-    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
+    // Non-default start time, so the picked date proves the stored value is used.
+    mockStoredSettings({ 'start-day': '9:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
     await act(async () => {
@@ -244,7 +261,7 @@ describe('Popup', () => {
     fireEvent.click(screen.getByText('Pick Date'));
     fireEvent.click(screen.getByText('Mock Calendar'));
 
-    const expectedTime = new Date(2024, 1, 1, 8, 0, 0, 0).getTime();
+    const expectedTime = new Date(2024, 1, 1, 9, 0, 0, 0).getTime();
 
     await act(async () => {
       await vi.runAllTimersAsync();
