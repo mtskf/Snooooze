@@ -22,7 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **復元先ウィンドウの種類を絞っていない** - `snoozeLogic.ts:653` の `windows.getLastFocused()` に `windowTypes` 指定が無い。最後にフォーカスしたのが popup / devtools ウィンドウだと `tabs.create` が 3 回とも失敗し、5 分ごとの再スケジュール＋通知が続く。対応: `{windowTypes: ['normal']}` を渡し、失敗時は `windows.create` にフォールバック (branch: fix/restore-normal-window-only)
 - [ ] ⚠️ 🐛 [M] **リカバリーが破損後にスヌーズしたタブを消す** - `snoozeLogic.ts:393` と `recoverFromBackup`（:330）。検証エラー時に現データを捨てて最新バックアップで全置換するため、破損後にスヌーズしたタブ（既に閉じている）が失われる。破損の入口の一つは :737 で、復元中に削除された item の ID を schedule に push する。対応: 現データを優先して修復する。ただし sanitize（`validation.ts:143-169`）は item を schedule と独立に残し、壊れた schedule バケットを捨てるので、「item が残った」だけで採用すると `popCheck` から見えない item ができる。各 item が有限な `popTime` の正規キーのバケットにちょうど 1 回だけ載っていることを検証する（`"NaN"` のような不正キーのバケットは sanitize を通るが、`popCheck` の `parseInt` で選ばれない）。この検証は起動時に、構造検証（`validateSnoozedTabsV2`）が通った場合も必ず行う。構造検証はバケットの形と item 参照しか見ず、`initStorage` は構造検証が落ちた時しかリカバリーに入らないため（`validation.ts:109-123`、`snoozeLogic.ts:391-397`）。載っていない・不正キーにしか無い item は自身の `popTime` から schedule を再構築し、現データから正しい schedule を作れない item だけバックアップを参照する。:737 に `if (v2Data.items[tab.id])` を追加。受入条件に「item は正しいが schedule バケットが壊れている」「item が不正なタイムスタンプキーのバケットにだけ載っていて、他に破損が無い」ケースを含める
 - [ ] ⚠️ 🐛 [S] **全タブ失敗でもポップアップが閉じる** - `Popup.tsx:268-276`。SNOOZE がすべて reject しても `window.close()` され、ユーザーはスヌーズできたと思い込む。制限 URL も黙ってスキップされる。対応: 1 件以上成功した時だけ閉じ、それ以外は `isSnoozing` を戻してエラー表示
 - [ ] ⚠️ 🐛 [S] **スヌーズの二重送信** - `Popup.tsx:212-241`、`useKeyboardNavigation.ts:162-166`。`isSnoozing` 中のオーバーレイはクリックしか防がず、キー連打で同じタブに SNOOZE が 2 回送られて重複 item ができる。対応: ref の in-flight フラグで先頭ガード
@@ -56,4 +55,5 @@
 
 ### Resolved / Invalid
 
+- ~~⚠️ 🐛 復元先ウィンドウの種類を絞っていない~~ — INVALID: 実機（Chromium 145.0.7632.6、拡張をロードしアラームで `popCheck`）で再現しない。popup に `tabs.create({windowId})` しても Chrome が normal window に振り替える（無ければ作る）ため、3 回失敗も再スケジュールも起きない。devtools は `getLastFocused()` の既定で対象外。`windowTypes: ['normal']` を付けると popup だけの時に `windows.create({})` の fallback に入り、空の `chrome://newtab/` が 1 枚増える（悪化）。未検証: 他の Chromium 系ブラウザ、旧 Chrome、`app` window、incognito。実環境で再スケジュールのループが報告されたら再オープン
 - ~~⚠️ 🐛 `popCheck` の二重実行~~ — RESOLVED: #154 で `isRestoring = true` が最初の await より前に移り、二重実行の窓は無くなった
