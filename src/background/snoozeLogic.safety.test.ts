@@ -323,19 +323,56 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(2);
     });
 
-    it('a malformed bucket in current data or the newest backup does not block recovery', async () => {
+    it('a malformed bucket entry in current data is repaired from current items', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
-      const bad = { toString: null };
+      mockStorage = { snoooze_v2: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1', { toString: null }] } } };
+
+      const result = await getSnoozedTabsV2();
+
+      const expected = { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } };
+      expect(result).toEqual(expected);
+      expect(mockStorage.snoooze_v2).toEqual(expected);
+    });
+
+    it('a malformed bucket in the newest backup falls back to the older valid backup', async () => {
+      const older = createItem('older', MOCK_TIME + 1000);
+      const newer = createItem('newer', MOCK_TIME + 2000);
+      const olderBackup = { version: 2, items: { older }, schedule: { [older.popTime]: ['older'] } };
       mockStorage = {
-        snoozedTabs_backup_100: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
-        snoozedTabs_backup_200: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1', bad] } },
-        snoooze_v2: { items: 'broken', schedule: { x: [bad] } },
+        snoozedTabs_backup_100: olderBackup,
+        snoozedTabs_backup_200: { version: 2, items: { newer }, schedule: { [newer.popTime]: ['newer', { toString: null }] } },
+        snoooze_v2: { items: 'broken', schedule: {} },
       };
 
       const result = await getSnoozedTabsV2();
 
-      expect(result.items).toEqual({ t1 });
-      expect(result.schedule).toEqual({ [t1.popTime]: ['t1'] });
+      expect(result).toEqual(olderBackup);
+      expect(mockStorage.snoooze_v2).toEqual(olderBackup);
+    });
+
+    it('a broken live item named "constructor" is replaced by its backup copy', async () => {
+      const ctor = createItem('constructor', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { version: 2, items: { constructor: ctor }, schedule: { [ctor.popTime]: ['constructor'] } },
+        snoooze_v2: { version: 2, items: { constructor: { ...ctor, popTime: NaN } }, schedule: {} },
+      };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(Object.hasOwn(result.items, 'constructor')).toBe(true);
+      expect(result.schedule).toEqual({ [ctor.popTime]: ['constructor'] });
+    });
+
+    it.each([[false], [0]])('a stored %s with legacy data still migrates the legacy tabs', async (v2) => {
+      mockStorage = {
+        snoooze_v2: v2,
+        snoozedTabs: { tabCount: 1, [MOCK_TIME + 1000]: [{ id: 'legacy', url: TAB_URL, popTime: MOCK_TIME + 1000, creationTime: 1 }] },
+        settings: {},
+      };
+
+      await initStorage();
+
+      expect(Object.keys((mockStorage.snoooze_v2 as TestStorageV2).items)).toEqual(['legacy']);
     });
 
     it('an explicit null with legacy data still migrates the legacy tabs', async () => {
@@ -351,6 +388,18 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       const stored = mockStorage.snoooze_v2 as TestStorageV2;
       expect(Object.keys(stored.items)).toEqual(['legacy']);
       expect(mockStorage.snoozedTabs_legacy_backup).toBeDefined();
+    });
+
+    it('recovery keeps an explicit version even when the backup needs sanitizing', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { version: 3, items: { t1 }, schedule: { [t1.popTime + 1]: ['t1'] } },
+        snoooze_v2: { items: 'broken', schedule: {} },
+      };
+
+      await getSnoozedTabsV2();
+
+      expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(3);
     });
 
     it('recovery keeps an explicit backup version', async () => {

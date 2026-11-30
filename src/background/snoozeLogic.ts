@@ -76,9 +76,9 @@ async function getStorageV2(): Promise<StorageV2> {
   const stored = await storage.getLocal(['snoooze_v2', 'snoozedTabs']);
   const raw = stored.snoooze_v2;
 
-  // Not corruption: an absent key (fresh install), or no V2 data yet beside a legacy
-  // store, which initStorage migrates. A null without legacy data is repaired below.
-  if (raw === undefined || (raw === null && stored.snoozedTabs)) {
+  // Not corruption: an absent key (fresh install), or no V2 object yet beside a legacy
+  // store, which initStorage migrates. A non-object without legacy data is repaired below.
+  if (raw === undefined || (!isPlainObject(raw) && stored.snoozedTabs)) {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
   if (validateSnoozedTabsV2(raw).valid) {
@@ -310,6 +310,11 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
  * item the current data has but cannot keep. Whole-backup recovery is the fallback for when
  * current data has no usable items map.
  */
+// A store's own schema version, defaulted only when absent: repair must not relabel it
+function versionOf(store: unknown): number {
+  return isPlainObject(store) && typeof store.version === 'number' ? store.version : CURRENT_SCHEMA_VERSION;
+}
+
 function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; result: RecoveryResult } {
   const backups = Object.keys(all)
     .filter(k => k.startsWith(BACKUP_PREFIX))
@@ -321,13 +326,15 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   if (isPlainObject(currentItems)) {
     const { items } = sanitizeSnoozedTabsV2(current);
     const sanitizedBackups = backups.map(b => sanitizeSnoozedTabsV2(b).items);
+    // Own-property checks: an ID like "constructor" must not resolve to Object.prototype
     for (const id of Object.keys(currentItems)) {
-      const copy = items[id] ? undefined : sanitizedBackups.find(b => b[id])?.[id];
-      if (copy) items[id] = copy;
+      if (Object.hasOwn(items, id)) continue;
+      const source = sanitizedBackups.find(b => Object.hasOwn(b, id));
+      if (source) items[id] = source[id];
     }
     const tabCount = Object.keys(items).length;
     return {
-      data: { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) },
+      data: { version: versionOf(current), items, schedule: buildSchedule(items) },
       result: { recovered: true, tabCount, sanitized: true }
     };
   }
@@ -335,8 +342,7 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   // First pass: newest fully valid backup
   for (const backup of backups) {
     if (validateSnoozedTabsV2(backup).valid) {
-      // Fill in a missing version only: an explicit one is the backup's own schema
-      const data = { ...(backup as StorageV2), version: (backup as StorageV2).version || CURRENT_SCHEMA_VERSION };
+      const data = { ...(backup as StorageV2), version: versionOf(backup) };
       return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
     }
   }
@@ -346,7 +352,7 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   for (const backup of backups) {
     const sanitized = sanitizeSnoozedTabsV2(backup);
     if (Object.keys(sanitized.items).length > Object.keys(best?.items ?? {}).length) {
-      best = { ...sanitized, version: CURRENT_SCHEMA_VERSION };
+      best = { ...sanitized, version: versionOf(backup) };
     }
   }
   if (best) {
