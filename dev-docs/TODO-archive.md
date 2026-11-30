@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 🚨 🐛 [S] **通知アイコンが実ブラウザでまだ読めない（#154 の修正漏れ）** (PR #163) - `NOTIFICATION_ICON_URL = 'assets/icons/icon128.png'`（`constants.ts:93`）は相対パスで、service worker（ビルド後 `assets/background.js`）の場所を基準に解決されて `/assets/assets/icons/icon128.png` になる。実 Chromium 149 で `notifications.create` が "Unable to download all specified images" で失敗する。アイコン自体は取得でき、`runtime.getURL(...)` か先頭 `/` 付きなら成功する（2026-11-30 スモークテスト、証拠は scratchpad の smoke/evidence.log）。#154 のテストは `public/` にファイルがあることしか見ていないので green のまま残った。影響: 復元失敗・リカバリー・容量警告の通知が出ない（`snoozeLogic.ts:53, :763`、`serviceWorker.ts:115`）。対応: `iconUrl` を `runtime.getURL(NOTIFICATION_ICON_URL)` で渡す。テストは `getURL` 経由の絶対 URL を渡していることを pin する。Done when: 実ブラウザで 3 種の通知が出る（E2E 必須）
 - [x] ⚠️ 🐛 [S] **起動時にアラームを再作成していない** - `serviceWorker.ts:25-40`。`onStartup` で `popCheck` アラームの存在を確認せず、`onInstalled` でも `initStorage()` の後に作成するため、`initStorage` が throw すると復元が一切動かなくなる。対応: 両リスナーで `initStorage` より前に `alarms.get` → 無ければ作成 (PR #158)
 - [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** (PR #152) - `Popup.tsx`。ショートカットが service worker への GET_SETTINGS 往復（cold start 含む）が終わるまで無反応。対応: ポップアップは `chrome.storage.local` から直接読む（`getSettingsWithDefaults`）。設定が届くまでは Pick Date / Inbox / Settings を含む全ショートカットを空にする（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [x] 💡✨[S] Favicon欠落時のフォールバック: `SnoozedList` で `favicon` が無い/読込エラー時にGlobeアイコンを表示。
