@@ -36,6 +36,7 @@ import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { ScopeSelector, type Scope } from "./components/ScopeSelector";
 import { SnoozeItem } from "./components/SnoozeItem";
 import { tabs, runtime } from "@/utils/ChromeApi";
+import { getSettingsWithDefaults } from "@/utils/settingsHelper";
 
 type Appearance = "default" | "vivid" | "heatmap";
 
@@ -111,9 +112,11 @@ export default function Popup() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
   const [scope, setScope] = useState<Scope>("selected"); // 'selected' | 'window'
-  const [pickDateShortcut, setPickDateShortcut] = useState("P");
-  const [snoozedItemsShortcut, setSnoozedItemsShortcut] = useState("I");
-  const [settingsShortcut, setSettingsShortcut] = useState(",");
+  // Shortcut state starts empty: binding defaults before stored settings arrive
+  // could fire the wrong action for a user who has reassigned keys.
+  const [pickDateShortcut, setPickDateShortcut] = useState("");
+  const [snoozedItemsShortcut, setSnoozedItemsShortcut] = useState("");
+  const [settingsShortcut, setSettingsShortcut] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(-1); // -1 = no focus, 0-6 = items, 7 = pick date
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);
@@ -126,9 +129,9 @@ export default function Popup() {
     // Fetch settings and apply shortcuts/colors
     const loadSettings = async () => {
       try {
-        const result = await sendMessage(MESSAGE_ACTIONS.GET_SETTINGS) as Settings | null;
-        // Background now handles defaults merging
-        const settings: Settings = result || DEFAULT_SETTINGS;
+        // Read storage directly: a round-trip through the service worker would leave
+        // shortcuts dead until the worker has woken up (slow under memory pressure).
+        const settings: Settings = await getSettingsWithDefaults();
 
         // Merge shortcuts (spread to convert readonly arrays to mutable)
         const userShortcuts = settings.shortcuts || {};
