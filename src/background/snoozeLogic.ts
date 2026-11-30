@@ -435,8 +435,8 @@ function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
 
 // Inner helper: modifies object reference
 function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
+  if (!Object.hasOwn(v2Data.items, tabId)) return;
   const item = v2Data.items[tabId];
-  if (!item) return;
 
   const popTime = item.popTime;
 
@@ -731,8 +731,9 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
     const v2Data = await getStorageV2();
 
     for (const tab of failedTabs) {
-      // Removed while its restore was failing: scheduling its ID would leave a dangling reference
-      if (!v2Data.items[tab.id]) continue;
+      // Removed while its restore was failing: scheduling its ID would leave a dangling reference.
+      // Own-property check, so an ID like "constructor" never resolves to Object.prototype.
+      if (!Object.hasOwn(v2Data.items, tab.id)) continue;
 
       const oldPopTime = tab.popTime;
 

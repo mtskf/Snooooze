@@ -445,6 +445,22 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(3);
     });
 
+    it('handleFailedTabs skips a removed item named "constructor"', async () => {
+      const ctor = createItem('constructor', MOCK_TIME - 1000);
+      mockStorage = createV2Data({ constructor: ctor }, { [ctor.popTime]: ['constructor'] });
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1 });
+      (chrome.tabs.create as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        mockStorage.snoooze_v2 = { version: 2, items: {}, schedule: {} };
+        throw new Error('Failed tab');
+      });
+
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: {}, schedule: {} });
+    });
+
     it('snooze rejects an invalid popTime', async () => {
       for (const popTime of [NaN, 8_640_000_000_000_001]) {
         await expect(snooze({ id: 7, url: TAB_URL }, popTime)).rejects.toThrow();
