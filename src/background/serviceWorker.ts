@@ -20,7 +20,7 @@ import {
 } from "./snoozeLogic";
 import { dispatchMessage } from "../messages";
 import { storage, tabs, notifications, alarms, runtime } from "../utils/ChromeApi";
-import { NOTIFICATION_ICON_URL } from "../utils/constants";
+import { NOTIFICATION_ICON_URL, OPTIONS_PAGE_PATH } from "../utils/constants";
 
 // Initialize extension
 chrome.runtime.onInstalled.addListener(async () => {
@@ -128,9 +128,9 @@ async function checkPendingRecoveryNotification(): Promise<void> {
 // Notification click handler - open Options page
 chrome.notifications.onClicked.addListener((notificationId: string) => {
   if (notificationId === 'storage-warning' || notificationId === 'recovery-notification') {
-    tabs.create({ url: runtime.getURL('options/index.html') });
+    tabs.create({ url: runtime.getURL(OPTIONS_PAGE_PATH) });
   } else if (notificationId === 'restore-failed') {
     // Open Options with showFailedTabs query param to trigger Dialog
-    tabs.create({ url: runtime.getURL('options/index.html?showFailedTabs=true') });
+    tabs.create({ url: runtime.getURL(`${OPTIONS_PAGE_PATH}?showFailedTabs=true`) });
   }
 });
