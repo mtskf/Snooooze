@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, removeWindowGroup, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs } from './snoozeLogic';
+import { removeSnoozedTabWrapper, removeWindowGroup, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 import { validateSnoozedTabsV2 } from '../utils/validation';
 
@@ -123,6 +123,144 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     const stored = mockStorage.snoooze_v2 as TestStorageV2;
     expect(validateSnoozedTabsV2(stored).valid).toBe(true);
     expect(Object.keys(stored.items)).toEqual(['moved']);
+  });
+
+  describe('recovery prefers current data', () => {
+    const backupKey = 'snoozedTabs_backup_100';
+
+    it('recoverFromBackup keeps current items and rebuilds schedule', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const old = createItem('old', MOCK_TIME + 5000);
+      mockStorage = {
+        [backupKey]: createV2Data({ old }, { [old.popTime]: ['old'] }).snoooze_v2,
+        snoooze_v2: { items: { t1 }, schedule: { [t1.popTime]: 'not-array' } },
+      };
+
+      const result = await recoverFromBackup();
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(stored).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+      expect(result).toEqual({ recovered: true, tabCount: 1, sanitized: true });
+    });
+
+    it('recoverFromBackup borrows only unschedulable items from backup', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const t2 = createItem('t2', MOCK_TIME + 2000);
+      const t3 = createItem('t3', MOCK_TIME + 3000);
+      mockStorage = {
+        [backupKey]: createV2Data({ t2, t3 }, { [t2.popTime]: ['t2'], [t3.popTime]: ['t3'] }).snoooze_v2,
+        snoooze_v2: { items: { t1, t2: { ...t2, popTime: NaN } }, schedule: { [t1.popTime]: ['t1'], NaN: ['t2'] } },
+      };
+
+      await recoverFromBackup();
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(stored.items).toEqual({ t1, t2 });
+      expect(stored.schedule).toEqual({ [t1.popTime]: ['t1'], [t2.popTime]: ['t2'] });
+    });
+
+    it('initStorage repairs an item listed only under a "NaN" bucket', async () => {
+      const due = createItem('due', MOCK_TIME - 1000);
+      const future = createItem('future', MOCK_TIME + 60000);
+      mockStorage = {
+        snoooze_v2: { version: 2, items: { due, future }, schedule: { NaN: ['due'], [future.popTime]: ['future'] } },
+        settings: {},
+      };
+
+      await initStorage();
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(stored.schedule).toEqual({ [due.popTime]: ['due'], [future.popTime]: ['future'] });
+      expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 2 });
+
+      // The repaired item is now due and opens once; the future one stays scheduled
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1 });
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+      expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+      expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: due.url }));
+      expect((mockStorage.snoooze_v2 as TestStorageV2).schedule).toEqual({ [future.popTime]: ['future'] });
+    });
+
+    it('snooze during startup recovery is kept', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: createV2Data({ t1 }, { [t1.popTime]: ['t1'] }).snoooze_v2,
+        snoooze_v2: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1', 'deleted'] } },
+        settings: {},
+      };
+
+      // Hold recovery after it has read the corrupt snapshot, before it writes
+      const localGet = chrome.storage.local.get as ReturnType<typeof vi.fn>;
+      const realGet = localGet.getMockImplementation() as (key: string | string[] | null) => Promise<unknown>;
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      let held = false;
+      localGet.mockImplementation(async (key: string | string[] | null) => {
+        const value = await realGet(key);
+        if (key === null && !held) {
+          held = true;
+          await gate;
+        }
+        return value;
+      });
+
+      const initPromise = initStorage();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(held).toBe(true);
+
+      const popTime = MOCK_TIME + 9000;
+      const snoozePromise = snooze({ id: 5, url: TAB_URL }, popTime);
+      await vi.advanceTimersByTimeAsync(0);
+      const storedWhileHeld = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(Object.values(storedWhileHeld.items).some(i => i.popTime === popTime)).toBe(false);
+
+      release();
+      await Promise.all([initPromise, snoozePromise]);
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      const added = Object.values(stored.items).find(i => i.popTime === popTime);
+      expect(added).toBeDefined();
+      expect(stored.schedule[String(popTime)]).toEqual([added!.id]);
+      expect(stored.items.t1).toBeDefined();
+    });
+
+    it.each([['a string', 'broken'], ['an array', []]])('getSnoozedTabsV2 falls back to a valid backup when items is %s', async (_label, items) => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const backup = { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } };
+      mockStorage = { [backupKey]: backup, snoooze_v2: { items, schedule: {} } };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(result.items).toEqual({ t1 });
+      expect(mockStorage.snoooze_v2).toEqual(backup);
+    });
+
+    it('handleFailedTabs skips items removed during restore', async () => {
+      const t1 = createItem('t1', MOCK_TIME - 1000);
+      mockStorage = createV2Data({ t1 }, { [t1.popTime]: ['t1'] });
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1 });
+      // The user removes the item while its restore keeps failing
+      (chrome.tabs.create as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        mockStorage.snoooze_v2 = { items: {}, schedule: {} };
+        throw new Error('Failed tab');
+      });
+
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      expect(validateSnoozedTabsV2(mockStorage.snoooze_v2).valid).toBe(true);
+    });
+
+    it('snooze rejects an invalid popTime', async () => {
+      for (const popTime of [NaN, 8_640_000_000_000_001]) {
+        await expect(snooze({ id: 7, url: TAB_URL }, popTime)).rejects.toThrow();
+      }
+      expect(chrome.storage.local.set).not.toHaveBeenCalled();
+      expect(chrome.tabs.remove).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeSnoozedTabWrapper', () => {

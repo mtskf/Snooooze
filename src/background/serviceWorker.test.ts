@@ -296,7 +296,7 @@ describe('serviceWorker onInstalled event', () => {
       type: 'basic',
       iconUrl: NOTIFICATION_ICON_URL,
       title: 'Snooooze Data Recovered',
-      message: 'Recovered 5 snoozed tabs from backup.',
+      message: 'Recovered 5 snoozed tabs.',
       priority: 1
     });
 
@@ -348,7 +348,7 @@ describe('serviceWorker onInstalled event', () => {
       type: 'basic',
       iconUrl: NOTIFICATION_ICON_URL,
       title: 'Snooooze Data Recovered',
-      message: 'Recovered 3 snoozed tabs from backup.',
+      message: 'Recovered 3 snoozed tabs.',
       priority: 1
     });
 
@@ -374,7 +374,7 @@ describe('serviceWorker onInstalled event', () => {
       type: 'basic',
       iconUrl: NOTIFICATION_ICON_URL,
       title: 'Snooooze Data Recovered',
-      message: 'Recovered 2 snoozed tabs from backup.',
+      message: 'Recovered 2 snoozed tabs.',
       priority: 1
     });
 
@@ -448,7 +448,7 @@ describe('serviceWorker onInstalled event', () => {
       type: 'basic',
       iconUrl: NOTIFICATION_ICON_URL,
       title: 'Snooooze Data Recovered',
-      message: 'Recovered 1 snoozed tab from backup.',
+      message: 'Recovered 1 snoozed tab.',
       priority: 1
     });
 
@@ -650,7 +650,7 @@ describe('serviceWorker onStartup event', () => {
       type: 'basic',
       iconUrl: NOTIFICATION_ICON_URL,
       title: 'Snooooze Data Recovered',
-      message: 'Recovered 3 snoozed tabs from backup.',
+      message: 'Recovered 3 snoozed tabs.',
       priority: 1
     });
 

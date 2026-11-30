@@ -85,13 +85,16 @@ interface Settings {
 - Rotate: keep 3 latest backups
 - Validates before backup (skip if invalid)
 
-**Recovery** (3-tier):
+**Schedule is derived**: `item.popTime` is the source of truth. `validateSnoozedTabsV2` requires each item to be listed exactly once under `String(popTime)`; `sanitizeSnoozedTabsV2` and the V1 migration rebuild `schedule` with `buildSchedule(items)` instead of trusting stored bucket keys.
 
-1. **Fully valid** backup (passes `validateSnoozedTabsV2`)
-2. **Best sanitized** backup (most items after sanitization)
-3. **Empty reset** (no recoverable data)
+**Recovery** (`chooseRecoveredData`):
 
-**Trigger**: On startup if V2 validation fails
+1. **Current data first** (when `items` is a map): sanitized current items, plus the newest backup copy of any current item that sanitizing dropped; `schedule` rebuilt. Keeps tabs snoozed after the corruption (no backup has them)
+2. Otherwise **fully valid** backup (passes `validateSnoozedTabsV2`)
+3. **Best sanitized** backup (most items after sanitization)
+4. **Empty reset** (no recoverable data)
+
+**Trigger**: `repairStorageV2` runs inside `storageLock` on startup (`initStorage`, which also keeps its migration write in the same locked task) and on read (`getSnoozedTabsV2`), whenever stored `snoooze_v2` fails validation, so a concurrent snooze is never overwritten
 
 - Queue `pendingRecoveryNotification` with tab count
 - Recovery notification: 5-min cooldown

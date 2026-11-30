@@ -78,9 +78,12 @@ Defined in `constants.ts`:
 
 **Recovery:**
 
-- On startup: Validate `snoooze_v2`
-- If invalid → `recoverFromBackup` (valid → sanitized with most items → empty reset)
+- On startup and on read (`getSnoozedTabsV2`): validate `snoooze_v2`, under the storage lock
+- Valid means every item has a valid `popTime` (non-negative integer within the Date range) and is listed exactly once in `schedule`, under `String(popTime)`; `schedule` is an index derived from item `popTime`
+- If invalid and `items` is a map → keep the current valid items, take a backup copy only for current items that are broken, rebuild `schedule` from `popTime`. Tabs snoozed after the corruption are kept; items not in current data are not brought back
+- If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
+- `snooze` rejects an invalid `popTime` before saving or closing the tab
 - Notify user with recovered item count (5-min cooldown for recovery notifications)
 
 **Import:**

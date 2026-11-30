@@ -117,7 +117,7 @@ async function checkPendingRecoveryNotification(): Promise<void> {
           iconUrl: NOTIFICATION_ICON_URL,
           title: 'Snooooze Data Recovered',
           message: tabCount > 0
-            ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''} from backup.`
+            ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''}.`
             : 'Snoozed tabs data was reset due to corruption.',
           priority: 1
         });

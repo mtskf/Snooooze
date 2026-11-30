@@ -32,7 +32,8 @@ export function isValidPopTime(t: unknown): t is number {
   return Number.isSafeInteger(t) && (t as number) >= 0 && (t as number) <= MAX_DATE_MS;
 }
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+/** A non-null, non-array object */
+export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
