@@ -69,6 +69,9 @@ export async function checkStorageSize(): Promise<void> {
 
 // Repaired stores whose repair write failed: the write that first saves one announces the recovery
 const unsavedRepairs = new WeakSet<StorageV2>();
+// Unsaved repairs that removals cannot shrink in storage (stored items unusable). Restoring from
+// one would reopen the same tabs every alarm, since its cleanup never commits.
+const unrestorableRepairs = new WeakSet<StorageV2>();
 
 /**
  * Reads V2 storage, first repairing it or migrating legacy V1 data if needed.
@@ -104,6 +107,7 @@ async function getStorageV2(): Promise<StorageV2> {
     // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
     // a smaller store; the repair is retried on the next read. Nothing committed, so no notice yet.
     console.error('Failed to save repaired storage:', e);
+    if (!isPlainObject(raw) || !isPlainObject(raw.items)) unrestorableRepairs.add(recovered.data);
   }
   return recovered.data;
 }
@@ -614,6 +618,8 @@ export async function popCheck(): Promise<PopCheckResult | number> {
   try {
     // Lock only the read: restoring opens tabs and takes the lock again for its own writes
     const v2Data = await withStorageLock(getStorageV2);
+    // As on main, which reads unusable items as empty: restore nothing until the repair is saved
+    if (unrestorableRepairs.has(v2Data)) return { count: 0 };
     const now = Date.now();
 
     const tabsToPop: SnoozedItemV2[] = [];
@@ -646,13 +652,14 @@ export async function popCheck(): Promise<PopCheckResult | number> {
 
 
 async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
-  const groups: Record<string, SnoozedItemV2[]> = {};
+  // A Map, so any stored group ID (even "constructor") is just a key
+  const groups = new Map<string, SnoozedItemV2[]>();
   const ungrouped: SnoozedItemV2[] = [];
 
   tabsToRestore.forEach((tab) => {
     if (tab.groupId) {
-      if (!groups[tab.groupId]) groups[tab.groupId] = [];
-      groups[tab.groupId].push(tab);
+      if (!groups.has(tab.groupId)) groups.set(tab.groupId, []);
+      groups.get(tab.groupId)!.push(tab);
     } else {
       ungrouped.push(tab);
     }
@@ -663,8 +670,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
 
   try {
     // Process groups with retry
-    for (const groupId in groups) {
-      const groupTabs = groups[groupId];
+    for (const [groupId, groupTabs] of groups) {
       if (groupTabs.length > 0) {
         groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
         const urls = groupTabs.map((t) => t.url);

@@ -292,6 +292,23 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect((mockStorage.snoooze_v2 as TestStorageV2).schedule).toEqual({ [future.popTime]: ['future'] });
     });
 
+    it('a repaired item in group "constructor" restores without blocking other due tabs', async () => {
+      const grouped = createItem('grouped', MOCK_TIME - 2000, { groupId: 'constructor' });
+      const other = createItem('other', MOCK_TIME - 1000);
+      // "grouped" is in no bucket, so the read repairs the schedule and it becomes due
+      mockStorage = createV2Data({ grouped, other }, { [other.popTime]: ['other'] });
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 1 });
+      (chrome.windows.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 2, tabs: [{}] });
+
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      expect(chrome.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: [grouped.url] }));
+      expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: other.url }));
+      expect((mockStorage.snoooze_v2 as TestStorageV2).items).toEqual({});
+    });
+
     it('a stored null is recovered from backup on read and on startup', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       const backup = { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } };

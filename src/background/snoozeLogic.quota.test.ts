@@ -99,6 +99,29 @@ describe('repair that does not fit in storage', () => {
     expect(Object.hasOwn((store.snoooze_v2 as { items: object }).items, uuid(0))).toBe(false);
   });
 
+  it('an unsaved whole-backup recovery does not reopen tabs on every alarm', async () => {
+    // Stored items are unusable, so restore cleanup cannot shrink the stored value
+    const items: Record<string, SnoozedItemV2> = {};
+    for (let i = 1; i <= N; i++) items[uuid(i)] = item(i, NOW + i * 3600000);
+    items[uuid(0)] = item(0, NOW - 1000);
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = {
+      snoooze_v2: { version: 2, items: 'broken', schedule: {} },
+      snoozedTabs_backup_1625000000000: { version: 2, items, schedule },
+    };
+    limit = bytes(store) + 50;
+
+    for (let n = 0; n < 3; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    // As on main, nothing is restored from data that cannot be saved
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
   it('the first later write that saves a repaired store announces the recovery', async () => {
     // Invalid on main too (a dangling ID); a backup holds the same items
     const due = NOW - 1000;
