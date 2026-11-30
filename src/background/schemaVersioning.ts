@@ -7,7 +7,7 @@
 
 import type { StorageV2, SnoozedItemV2 } from '../types';
 import { generateUUID } from '../utils/uuid';
-import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl } from '../utils/validation';
+import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule } from '../utils/validation';
 import { storage } from '../utils/ChromeApi';
 
 // Current schema version
@@ -74,7 +74,6 @@ export function detectSchemaVersion(data: unknown): number | null {
  */
 function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
   const items: Record<string, SnoozedItemV2> = {};
-  const schedule: Record<string, string[]> = {};
 
   for (const key of Object.keys(v1Data)) {
     if (key === 'tabCount') continue;
@@ -85,16 +84,19 @@ function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
     const tabs = v1Data[key];
     if (!Array.isArray(tabs)) continue;
 
-    if (!schedule[time]) schedule[time] = [];
+    for (const tab of tabs as (V1TabEntry | null)[]) {
+      // Skip non-objects: migration now runs on ordinary reads, so one bad entry must not throw
+      if (!tab || typeof tab !== 'object') continue;
 
-    for (const tab of tabs as V1TabEntry[]) {
-      // Skip entries with invalid/restricted URLs - they cannot be restored
-      if (!isRestorableUrl(tab.url)) {
+      // Skip entries with invalid/restricted URLs or times - they cannot be restored
+      const popTime = tab.popTime ?? time; // Use timestamp key if popTime missing (0 is a real time)
+      if (!isRestorableUrl(tab.url) || !isValidPopTime(popTime)) {
         continue;
       }
 
       // Generate unique ID (handle existing IDs from tab data)
-      let id = tab.id || generateUUID();
+      // Only a non-empty string can be a key: anything else could throw on key conversion
+      let id = typeof tab.id === 'string' && tab.id ? tab.id : generateUUID();
       while (items[id]) {
         id = generateUUID();
       }
@@ -106,19 +108,19 @@ function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
         title: tab.title,
         favicon: tab.favicon,
         creationTime: tab.creationTime || Date.now(),
-        popTime: tab.popTime || time, // Use timestamp key if popTime missing
+        popTime,
         groupId: tab.groupId,
         index: tab.index,
       };
       items[id] = entry;
-      schedule[time].push(id);
     }
   }
 
   return {
     version: 2,
     items,
-    schedule
+    // Indexed by each entry's own popTime, which can differ from its V1 bucket key
+    schedule: buildSchedule(items)
   };
 }
 

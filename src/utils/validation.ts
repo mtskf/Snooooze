@@ -20,6 +20,22 @@ export function isRestorableUrl(url: unknown): url is string {
   }
 }
 
+// Largest time value a Date can hold (ECMAScript spec)
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
+/**
+ * A popTime the extension can store and restore: a non-negative integer Date time value.
+ * Safe integers stringify to plain decimal, so String(popTime) is a schedule key that
+ * popCheck's parseInt reads back unchanged, and new Date(popTime).getTime() === popTime.
+ */
+export function isValidPopTime(t: unknown): t is number {
+  return Number.isSafeInteger(t) && (t as number) >= 0 && (t as number) <= MAX_DATE_MS;
+}
+
+/** A non-null, non-array object */
+export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
 /**
  * Required fields for a valid tab entry
  */
@@ -59,15 +75,20 @@ export function validateTabEntry(tab: unknown): ValidationResult {
     errors.push('creationTime must be a number');
   }
 
-  if (tabObj.popTime !== undefined && typeof tabObj.popTime !== 'number') {
+  // `in`, not `!== undefined`: an own popTime set to undefined must fail too
+  if ('popTime' in tabObj && typeof tabObj.popTime !== 'number') {
     errors.push('popTime must be a number');
+  } else if ('popTime' in tabObj && !isValidPopTime(tabObj.popTime)) {
+    errors.push('popTime must be a valid timestamp');
   }
 
   return { valid: errors.length === 0, errors };
 }
 
 /**
- * Validates the V2 storage structure
+ * Validates the V2 storage structure.
+ * item.popTime is the source of truth; schedule is an index of it, so each item must be
+ * listed exactly once, under the key String(item.popTime).
  */
 export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   const errors: string[] = [];
@@ -78,10 +99,10 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
 
   const data = v2Data as Record<string, unknown>;
 
-  if (!data.items || typeof data.items !== 'object') {
+  if (!isPlainObject(data.items)) {
     errors.push('Missing items object');
   }
-  if (!data.schedule || typeof data.schedule !== 'object') {
+  if (!isPlainObject(data.schedule)) {
     errors.push('Missing schedule object');
   }
 
@@ -102,22 +123,43 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
     }
     const item = items[id] as Record<string, unknown>;
     if (item.id !== id) {
-      errors.push(`ID Validation Mismatch: key ${id} vs obj.id ${item.id}`);
+      // Don't interpolate item.id: an arbitrary stored value can throw on string conversion
+      errors.push(`ID Validation Mismatch: key ${id}`);
     }
   }
 
-  // Validate Schedule
+  // Validate Schedule (a Map, so IDs like "constructor" don't hit Object.prototype)
+  const listedCount = new Map<string, number>();
   for (const time in schedule) {
     const ids = schedule[time];
     if (!Array.isArray(ids)) {
       errors.push(`Schedule at ${time} is not an array`);
       continue;
     }
-    ids.forEach(id => {
-      if (!items[id]) {
+    ids.forEach((id: unknown) => {
+      // Check the type first: a non-string entry can throw when used as a key or in a message
+      if (typeof id !== 'string') {
+        errors.push(`Schedule at ${time} has a non-string entry`);
+        return;
+      }
+      const item = Object.hasOwn(items, id) ? items[id] as Record<string, unknown> : undefined;
+      if (!item) {
         errors.push(`Schedule references missing item ID: ${id} at time ${time}`);
+        return;
+      }
+      listedCount.set(id, (listedCount.get(id) ?? 0) + 1);
+      // isValidPopTime first: String() on an arbitrary stored value can throw
+      if (!isValidPopTime(item.popTime) || String(item.popTime) !== time) {
+        errors.push(`Item ${id} is not scheduled at its popTime (found at ${time})`);
       }
     });
+  }
+
+  for (const id in items) {
+    const count = listedCount.get(id) ?? 0;
+    if (count !== 1) {
+      errors.push(`Item ${id} is listed ${count} times in the schedule`);
+    }
   }
 
   return { valid: errors.length === 0, errors };
@@ -129,45 +171,34 @@ interface SanitizedV2Data {
 }
 
 /**
- * Sanitizes V2 storage data by removing invalid items and orphaned schedule entries
+ * Derives the schedule index from item popTimes (IDs in item insertion order)
+ */
+export function buildSchedule(items: Record<string, SnoozedItemV2>): Record<string, string[]> {
+  const schedule: Record<string, string[]> = {};
+  for (const id of Object.keys(items)) {
+    const key = String(items[id].popTime);
+    (schedule[key] ??= []).push(id);
+  }
+  return schedule;
+}
+
+/**
+ * Sanitizes V2 storage data: keeps valid items and rebuilds the schedule from them.
+ * The stored schedule is not trusted, so an item survives even if its bucket was broken.
  */
 export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
-  if (!v2Data || typeof v2Data !== 'object') {
+  if (!isPlainObject(v2Data) || !isPlainObject(v2Data.items)) {
     return { items: {}, schedule: {} };
   }
 
-  const data = v2Data as Record<string, unknown>;
-  const items: Record<string, SnoozedItemV2> = {};
-  const schedule: Record<string, string[]> = {};
-
-  // Copy valid items only
-  if (data.items && typeof data.items === 'object') {
-    const inputItems = data.items as Record<string, unknown>;
-    for (const id in inputItems) {
-      const item = inputItems[id];
-      if (!item || typeof item !== 'object') continue;
-
-      const entryResult = validateTabEntry(item);
-      const itemObj = item as Record<string, unknown>;
-      if (entryResult.valid && itemObj.id === id && isRestorableUrl(itemObj.url)) {
-        items[id] = item as SnoozedItemV2;
-      }
+  // Null prototype: any stored ID, even "__proto__", stays an own entry
+  const items: Record<string, SnoozedItemV2> = Object.create(null);
+  for (const [id, item] of Object.entries(v2Data.items)) {
+    if (!isPlainObject(item)) continue;
+    if (validateTabEntry(item).valid && item.id === id && isRestorableUrl(item.url)) {
+      items[id] = item as unknown as SnoozedItemV2;
     }
   }
 
-  // Rebuild schedule with only valid item references
-  if (data.schedule && typeof data.schedule === 'object') {
-    const inputSchedule = data.schedule as Record<string, unknown>;
-    for (const time in inputSchedule) {
-      const ids = inputSchedule[time];
-      if (!Array.isArray(ids)) continue;
-
-      const validIds = ids.filter(id => items[id]);
-      if (validIds.length > 0) {
-        schedule[time] = validIds;
-      }
-    }
-  }
-
-  return { items, schedule };
+  return { items, schedule: buildSchedule(items) };
 }

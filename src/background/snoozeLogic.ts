@@ -7,7 +7,7 @@
 import type { SnoozedItemV2, StorageV2, Settings, RecoveryResult } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
-import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl } from '../utils/validation';
+import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
@@ -67,28 +67,63 @@ export async function checkStorageSize(): Promise<void> {
 
 // --- V2 Storage Accessors (Internal) ---
 
+// Repaired stores not yet saved, with the tab count recovered: the write that first saves one
+// announces it (the count is fixed at repair time, before callers remove restored tabs)
+const unsavedRepairs = new WeakMap<StorageV2, number>();
+// Unsaved repairs that removals cannot shrink in storage (stored items unusable). Restoring from
+// one would reopen the same tabs every alarm, since its cleanup never commits.
+const unrestorableRepairs = new WeakSet<StorageV2>();
+
 /**
- * Retrieves V2 storage with defensive structure validation.
+ * Reads V2 storage, first repairing it or migrating legacy V1 data if needed.
+ * Caller must hold storageLock. Every read goes through here, so no writer builds on
+ * corrupt or unmigrated data, and the alarm restores by item popTime.
  */
 async function getStorageV2(): Promise<StorageV2> {
-  const res = await storage.getLocal("snoooze_v2");
-  const data = res.snoooze_v2 as StorageV2 | undefined;
+  const stored = await storage.getLocal(['snoooze_v2', 'snoozedTabs']);
+  const raw = stored.snoooze_v2;
 
-  // Helper to validate plain object (not null, not array)
-  const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-    v !== null && typeof v === 'object' && !Array.isArray(v);
-
-  // Handle completely missing or invalid data
-  if (!isPlainObject(data)) {
-    return { version: 2, items: {}, schedule: {} };
+  if (validateSnoozedTabsV2(raw).valid) {
+    const data = raw as StorageV2;
+    return { ...data, version: data.version || CURRENT_SCHEMA_VERSION };
+  }
+  // Fresh install: nothing to repair or migrate
+  if (raw === undefined && !stored.snoozedTabs) {
+    return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
 
-  // Ensure items and schedule are valid plain objects
-  return {
-    version: data.version || 2,
-    items: isPlainObject(data.items) ? data.items as Record<string, SnoozedItemV2> : {},
-    schedule: isPlainObject(data.schedule) ? data.schedule as Record<string, string[]> : {}
-  };
+  // No V2 data beside legacy V1 data: migrate the legacy tabs (as before), here on the first
+  // read so the first writer builds on them too
+  if (!raw && stored.snoozedTabs) {
+    return migrateLegacy(stored.snoozedTabs);
+  }
+
+  const recovered = chooseRecoveredData(await storage.getLocal(null));
+  unsavedRepairs.set(recovered.data, recovered.result.tabCount);
+
+  console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
+  try {
+    await saveStorageV2(recovered.data);
+  } catch (e) {
+    // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
+    // a smaller store; the repair is retried on the next read. Nothing committed, so no notice yet.
+    console.error('Failed to save repaired storage:', e);
+    if (!isPlainObject(raw) || !isPlainObject(raw.items)) unrestorableRepairs.add(recovered.data);
+  }
+  return recovered.data;
+}
+
+/**
+ * Migrates legacy V1 data to V2 and archives it. Caller must hold storageLock.
+ */
+async function migrateLegacy(legacy: unknown): Promise<StorageV2> {
+  console.log('Detected legacy data - migrating and creating backup');
+  // Falls back to the legacy key because V2 is absent or empty
+  const data = await ensureValidStorage();
+  await saveStorageV2(data);
+  await storage.setLocal({ snoozedTabs_legacy_backup: legacy });
+  await storage.removeLocal('snoozedTabs');
+  return data;
 }
 
 /**
@@ -96,7 +131,14 @@ async function getStorageV2(): Promise<StorageV2> {
  */
 async function saveStorageV2(v2Data: StorageV2): Promise<void> {
   await storage.setLocal({ snoooze_v2: v2Data });
-  scheduleBackupRotation(v2Data);
+  const recoveredCount = unsavedRepairs.get(v2Data);
+  if (recoveredCount !== undefined) {
+    unsavedRepairs.delete(v2Data);
+    // Shown by the service worker on boot or on the next popCheck alarm
+    await storage.setSession({ pendingRecoveryNotification: recoveredCount });
+  }
+  // A detached copy: callers may keep mutating v2Data, and the backup must match what was saved
+  scheduleBackupRotation(structuredClone(v2Data));
 }
 
 /**
@@ -187,25 +229,10 @@ async function rotateBackups(data: StorageV2): Promise<void> {
 }
 
 /**
- * Gets validated snoozed tabs in V2 format, sanitizing if validation fails
+ * Gets snoozed tabs in V2 format, repairing the store first if it is invalid
  */
 export async function getSnoozedTabsV2(): Promise<StorageV2> {
-  const v2Data = await getStorageV2();
-  const validation = validateSnoozedTabsV2(v2Data);
-
-  if (!validation.valid) {
-    console.warn('V2 validation errors during read, sanitizing and persisting:', validation.errors);
-    const sanitized = sanitizeSnoozedTabsV2(v2Data);
-    const result: StorageV2 = { ...sanitized, version: 2 };
-    await saveStorageV2(result);
-    return result;
-  }
-
-  // Ensure version field is present
-  return {
-    ...v2Data,
-    version: v2Data.version || 2
-  };
+  return withStorageLock(getStorageV2);
 }
 
 /**
@@ -317,56 +344,71 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
 }
 
 /**
- * Recovers snoozed tabs from backup storage
+ * Picks the repaired store from a full storage snapshot.
+ * Current data wins: tabs snoozed after the corruption are in no backup, and items missing
+ * from current data were restored or removed on purpose. A backup copy is used only for an
+ * item the current data has but cannot keep. Whole-backup recovery is the fallback for when
+ * current data has no usable items map.
+ */
+function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; result: RecoveryResult } {
+  const backups = Object.keys(all)
+    .filter(k => k.startsWith(BACKUP_PREFIX))
+    .sort((a, b) => parseInt(b.replace(BACKUP_PREFIX, '')) - parseInt(a.replace(BACKUP_PREFIX, '')))
+    .map(k => all[k]);
+
+  const current = all.snoooze_v2;
+  const currentItems = isPlainObject(current) ? current.items : undefined;
+  if (isPlainObject(currentItems)) {
+    const { items } = sanitizeSnoozedTabsV2(current);
+    const sanitizedBackups = backups.map(b => sanitizeSnoozedTabsV2(b).items);
+    // Own-property checks: an ID like "constructor" must not resolve to Object.prototype
+    for (const id of Object.keys(currentItems)) {
+      if (Object.hasOwn(items, id)) continue;
+      const source = sanitizedBackups.find(b => Object.hasOwn(b, id));
+      if (source) items[id] = source[id];
+    }
+    const tabCount = Object.keys(items).length;
+    return {
+      // Rebuilt from V2 maps, so it is V2 whatever the old tag said
+      data: { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) },
+      result: { recovered: true, tabCount, sanitized: true }
+    };
+  }
+
+  // First pass: newest fully valid backup
+  for (const backup of backups) {
+    if (validateSnoozedTabsV2(backup).valid) {
+      // Its maps are valid V2, so it is stored as V2: an old tag would send it to the V1 migrator,
+      // and future versions are unsupported (no downgrade path)
+      const data = { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
+      return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
+    }
+  }
+
+  // Second pass: the sanitized backup with the most items (newest wins a tie)
+  let best: StorageV2 | null = null;
+  for (const backup of backups) {
+    const sanitized = sanitizeSnoozedTabsV2(backup);
+    if (Object.keys(sanitized.items).length > Object.keys(best?.items ?? {}).length) {
+      best = { ...sanitized, version: CURRENT_SCHEMA_VERSION }; // rebuilt V2 maps
+    }
+  }
+  if (best) {
+    console.warn('No fully valid backup found. Recovered best available sanitized backup.');
+    return { data: best, result: { recovered: true, tabCount: Object.keys(best.items).length, sanitized: true } };
+  }
+
+  return { data: { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} }, result: { recovered: false, tabCount: 0 } };
+}
+
+/**
+ * Repairs corrupted snoozed tabs storage (see chooseRecoveredData). Caller must hold storageLock.
  */
 export async function recoverFromBackup(): Promise<RecoveryResult> {
-  // V2 Recovery logic: Try to find fully valid backup first, then fall back to sanitized
-  const allStorage = await storage.getLocal(null);
-  const backupKeys = Object.keys(allStorage)
-    .filter(k => k.startsWith(BACKUP_PREFIX))
-    .sort((a, b) => parseInt(b.replace(BACKUP_PREFIX, '')) - parseInt(a.replace(BACKUP_PREFIX, '')));
-
-  // First pass: Search for fully valid backup
-  for (const key of backupKeys) {
-    const backupData = allStorage[key] as StorageV2 | undefined;
-    if (backupData && backupData.items && backupData.schedule) {
-      const validation = validateSnoozedTabsV2(backupData);
-      if (validation.valid) {
-        await storage.setLocal({ snoooze_v2: backupData });
-        return { recovered: true, tabCount: Object.keys(backupData.items).length };
-      }
-    }
-  }
-
-  // Second pass: No valid backup found, try finding the BEST sanitized backup (most items)
-  let bestCandidate: { items: Record<string, SnoozedItemV2>; schedule: Record<string, string[]> } | null = null;
-  let maxItems = -1;
-
-  for (const key of backupKeys) {
-    const backupData = allStorage[key] as StorageV2 | undefined;
-    if (backupData && backupData.items && backupData.schedule) {
-      const sanitized = sanitizeSnoozedTabsV2(backupData);
-      const itemCount = Object.keys(sanitized.items).length;
-
-      // Prefer backup with more items. If equal, prefer newer (already sorted desc)
-      if (itemCount > maxItems) {
-        maxItems = itemCount;
-        bestCandidate = sanitized;
-      }
-    }
-  }
-
-  if (bestCandidate && maxItems > 0) {
-    console.warn('No fully valid backup found. Recovered best available sanitized backup.');
-    // Add version field after sanitization (force v2, override any existing version)
-    await storage.setLocal({ snoooze_v2: { ...bestCandidate, version: 2 } });
-    return { recovered: true, tabCount: maxItems, sanitized: true };
-  }
-
-  // Reset
-  const empty = { items: {}, schedule: {} };
-  await storage.setLocal({ snoooze_v2: empty });
-  return { recovered: false, tabCount: 0 };
+  const { data, result } = chooseRecoveredData(await storage.getLocal(null));
+  // saveStorageV2 also queues a backup, so tabs kept only in current data get one
+  await saveStorageV2(data);
+  return result;
 }
 
 /**
@@ -386,29 +428,15 @@ export async function setSettings(val: Partial<Settings>): Promise<void> {
 // --- Initialization ---
 
 export async function initStorage(): Promise<void> {
-  const all = await storage.getLocal(null);
-
-  // Check if V2 data exists but is invalid - trigger recovery if needed
-  const validation = validateSnoozedTabsV2(all.snoooze_v2 as StorageV2 | undefined);
-  if (all.snoooze_v2 && !validation.valid) {
-    const recovery = await recoverFromBackup();
-    await storage.setSession({
-      pendingRecoveryNotification: recovery.tabCount
-    });
-  }
-
-  // Use unified entry point for storage validation, migration, and repair
-  const validData = await ensureValidStorage();
-
-  // Save the validated data with version field
-  await storage.setLocal({ snoooze_v2: validData });
-
-  // Check if we migrated from legacy (backup if needed)
-  if (all.snoozedTabs && !all.snoooze_v2) {
-    console.log('Detected legacy data - creating backup');
-    await storage.setLocal({ snoozedTabs_legacy_backup: all.snoozedTabs });
-    await storage.removeLocal('snoozedTabs');
-  }
+  // One locked task from the first read to the last write of snoooze_v2,
+  // so a snooze arriving during startup cannot be overwritten
+  await withStorageLock(async () => {
+    // Repairs corrupt data or migrates legacy data first, then persists it with its version field
+    const data = await getStorageV2();
+    // An unsaved repair goes through saveStorageV2, so its first commit is announced and backed up
+    if (unsavedRepairs.has(data)) await saveStorageV2(data);
+    else await storage.setLocal({ snoooze_v2: data });
+  });
 
   // Initialize settings if missing from storage
   const storedSettings = await storage.getLocal('settings');
@@ -424,10 +452,16 @@ export async function initStorage(): Promise<void> {
 
 let storageLock = Promise.resolve();
 
+function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
+  const task = storageLock.then(fn);
+  storageLock = task.then(() => undefined, () => undefined);
+  return task;
+}
+
 // Inner helper: modifies object reference
 function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
+  if (!Object.hasOwn(v2Data.items, tabId)) return;
   const item = v2Data.items[tabId];
-  if (!item) return;
 
   const popTime = item.popTime;
 
@@ -440,6 +474,25 @@ function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
     if (v2Data.schedule[popTime].length === 0) {
       delete v2Data.schedule[popTime];
     }
+  }
+}
+
+/**
+ * Removes items and saves. Caller must hold storageLock.
+ */
+async function removeItemsAndSave(pickIds: (v2Data: StorageV2) => string[]): Promise<void> {
+  const v2Data = await getStorageV2();
+  const ids = pickIds(v2Data);
+  ids.forEach(id => removeSnoozedTabV2(id, v2Data));
+  try {
+    await saveStorageV2(v2Data);
+  } catch (e) {
+    // Quota while a repair is still unsaved: the rebuilt schedule can outweigh the removal.
+    // Remove from the stored items as they are, which only shrinks the store; the next read repairs it.
+    const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
+    if (!isPlainObject(raw) || !isPlainObject(raw.items) || validateSnoozedTabsV2(raw).valid) throw e;
+    for (const id of ids) delete raw.items[id];
+    await storage.setLocal({ snoooze_v2: raw });
   }
 }
 
@@ -485,6 +538,10 @@ async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | nul
 
 
 export async function snooze(tab: TabInput, popTime: number, groupId: string | null = null): Promise<void> {
+  // Reject before saving: the tab is closed below, and recovery would drop an entry with this time
+  if (!isValidPopTime(popTime)) {
+    throw new Error(`Invalid popTime: ${popTime}`);
+  }
   const popTimeObj = new Date(popTime);
 
   if (!isRestorableUrl(tab.url)) {
@@ -564,7 +621,10 @@ export async function popCheck(): Promise<PopCheckResult | number> {
 
   isRestoring = true;
   try {
-    const v2Data = await getStorageV2();
+    // Lock only the read: restoring opens tabs and takes the lock again for its own writes
+    const v2Data = await withStorageLock(getStorageV2);
+    // As on main, which reads unusable items as empty: restore nothing until the repair is saved
+    if (unrestorableRepairs.has(v2Data)) return { count: 0 };
     const now = Date.now();
 
     const tabsToPop: SnoozedItemV2[] = [];
@@ -597,13 +657,14 @@ export async function popCheck(): Promise<PopCheckResult | number> {
 
 
 async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
-  const groups: Record<string, SnoozedItemV2[]> = {};
+  // A Map, so any stored group ID (even "constructor") is just a key
+  const groups = new Map<string, SnoozedItemV2[]>();
   const ungrouped: SnoozedItemV2[] = [];
 
   tabsToRestore.forEach((tab) => {
     if (tab.groupId) {
-      if (!groups[tab.groupId]) groups[tab.groupId] = [];
-      groups[tab.groupId].push(tab);
+      if (!groups.has(tab.groupId)) groups.set(tab.groupId, []);
+      groups.get(tab.groupId)!.push(tab);
     } else {
       ungrouped.push(tab);
     }
@@ -614,8 +675,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
 
   try {
     // Process groups with retry
-    for (const groupId in groups) {
-      const groupTabs = groups[groupId];
+    for (const [groupId, groupTabs] of groups) {
       if (groupTabs.length > 0) {
         groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
         const urls = groupTabs.map((t) => t.url);
@@ -685,13 +745,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
     // Cleanup runs first and unconditionally: if a tab was opened but stays in storage,
     // the next alarm reopens it, so later steps (reschedule, notification) must not block this.
     const cleanupTask = storageLock.then(async () => {
-      const v2Data = await getStorageV2();
-
-      restoredTabs.forEach(tab => {
-        removeSnoozedTabV2(tab.id, v2Data);
-      });
-
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(() => restoredTabs.map(tab => tab.id));
     });
 
     storageLock = cleanupTask.catch(() => { /* ignore */ });
@@ -713,10 +767,15 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   const newPopTime = Date.now() + RESCHEDULE_DELAY_MS;
 
   // Reschedule failed tabs to future time
-  const rescheduleTask = storageLock.then(async () => {
+  const rescheduled = await withStorageLock(async () => {
     const v2Data = await getStorageV2();
+    const done: SnoozedItemV2[] = [];
 
     for (const tab of failedTabs) {
+      // Removed while its restore was failing: scheduling its ID would leave a dangling reference.
+      // Own-property check, so an ID like "constructor" never resolves to Object.prototype.
+      if (!Object.hasOwn(v2Data.items, tab.id)) continue;
+
       const oldPopTime = tab.popTime;
 
       // Remove from old schedule
@@ -727,29 +786,30 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
         }
       }
 
-      // Update item's popTime
-      if (v2Data.items[tab.id]) {
-        v2Data.items[tab.id].popTime = newPopTime;
-      }
+      v2Data.items[tab.id].popTime = newPopTime;
 
       // Add to new schedule
       if (!v2Data.schedule[newPopTime]) {
         v2Data.schedule[newPopTime] = [];
       }
       v2Data.schedule[newPopTime].push(tab.id);
+      done.push(tab);
     }
 
     await saveStorageV2(v2Data);
+    return done;
+  }).catch(err => {
+    // The tabs stay at their old time, so the next alarm retries them anyway
+    console.error('Failed to reschedule failed tabs:', err);
+    return failedTabs;
   });
 
-  storageLock = rescheduleTask.catch(() => { /* ignore */ });
-  await rescheduleTask.catch(err => {
-    console.error('Failed to reschedule failed tabs:', err);
-  });
+  // Only promise a retry for tabs that are still snoozed
+  if (rescheduled.length === 0) return;
 
   // Store failed tabs info in session storage for Dialog display
   await storage.setSession({
-    failedRestoreTabs: failedTabs.map(tab => ({
+    failedRestoreTabs: rescheduled.map(tab => ({
       id: tab.id,
       url: tab.url,
       title: tab.title,
@@ -758,7 +818,7 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
   });
 
   // Show notification to user
-  const tabCount = failedTabs.length;
+  const tabCount = rescheduled.length;
   const tabWord = tabCount === 1 ? 'tab' : 'tabs';
   await notifications.create('restore-failed', {
     type: 'basic',
@@ -796,7 +856,9 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
 }
 
 export async function restoreWindowGroup(groupId: string): Promise<void> {
-  const v2Data = await getStorageV2();
+  const v2Data = await withStorageLock(getStorageV2);
+  // Same guard as popCheck: removing the group could not commit, so it would reopen on every click
+  if (unrestorableRepairs.has(v2Data)) return;
 
   const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
   if (groupTabs.length === 0) return;
@@ -823,9 +885,7 @@ export async function restoreWindowGroup(groupId: string): Promise<void> {
 export async function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void> {
   storageLock = storageLock
     .then(async () => {
-      const v2Data = await getStorageV2();
-      removeSnoozedTabV2(tab.id, v2Data);
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(() => [tab.id]);
     })
     .catch((err) => {
       console.warn("Error removing snoozed tab:", err);
@@ -836,17 +896,7 @@ export async function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void>
 export async function removeWindowGroup(groupId: string): Promise<void> {
   storageLock = storageLock
     .then(async () => {
-      const v2Data = await getStorageV2();
-      // Find IDs in group
-      const itemIdsToRemove: string[] = [];
-      for (const id in v2Data.items) {
-        if (v2Data.items[id].groupId === groupId) {
-          itemIdsToRemove.push(id);
-        }
-      }
-      itemIdsToRemove.forEach(id => removeSnoozedTabV2(id, v2Data));
-
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(v2Data => Object.keys(v2Data.items).filter(id => v2Data.items[id].groupId === groupId));
     })
     .catch((err) => {
       console.warn("Error removing window group:", err);
