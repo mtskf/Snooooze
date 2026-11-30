@@ -20,6 +20,21 @@ export function isRestorableUrl(url: unknown): url is string {
   }
 }
 
+// Largest time value a Date can hold (ECMAScript spec)
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
+/**
+ * A popTime the extension can store and restore: a non-negative integer Date time value.
+ * Safe integers stringify to plain decimal, so String(popTime) is a schedule key that
+ * popCheck's parseInt reads back unchanged, and new Date(popTime).getTime() === popTime.
+ */
+export function isValidPopTime(t: unknown): t is number {
+  return Number.isSafeInteger(t) && (t as number) >= 0 && (t as number) <= MAX_DATE_MS;
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
 /**
  * Required fields for a valid tab entry
  */
@@ -61,13 +76,17 @@ export function validateTabEntry(tab: unknown): ValidationResult {
 
   if (tabObj.popTime !== undefined && typeof tabObj.popTime !== 'number') {
     errors.push('popTime must be a number');
+  } else if (tabObj.popTime !== undefined && !isValidPopTime(tabObj.popTime)) {
+    errors.push('popTime must be a valid timestamp');
   }
 
   return { valid: errors.length === 0, errors };
 }
 
 /**
- * Validates the V2 storage structure
+ * Validates the V2 storage structure.
+ * item.popTime is the source of truth; schedule is an index of it, so each item must be
+ * listed exactly once, under the key String(item.popTime).
  */
 export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   const errors: string[] = [];
@@ -78,10 +97,10 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
 
   const data = v2Data as Record<string, unknown>;
 
-  if (!data.items || typeof data.items !== 'object') {
+  if (!isPlainObject(data.items)) {
     errors.push('Missing items object');
   }
-  if (!data.schedule || typeof data.schedule !== 'object') {
+  if (!isPlainObject(data.schedule)) {
     errors.push('Missing schedule object');
   }
 
@@ -107,6 +126,7 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   }
 
   // Validate Schedule
+  const listedCount: Record<string, number> = {};
   for (const time in schedule) {
     const ids = schedule[time];
     if (!Array.isArray(ids)) {
@@ -114,10 +134,22 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
       continue;
     }
     ids.forEach(id => {
-      if (!items[id]) {
+      const item = items[id] as Record<string, unknown> | undefined;
+      if (!item) {
         errors.push(`Schedule references missing item ID: ${id} at time ${time}`);
+        return;
+      }
+      listedCount[id] = (listedCount[id] ?? 0) + 1;
+      if (String(item.popTime) !== time) {
+        errors.push(`Item ${id} is scheduled at ${time}, not at its popTime ${item.popTime}`);
       }
     });
+  }
+
+  for (const id in items) {
+    if ((listedCount[id] ?? 0) !== 1) {
+      errors.push(`Item ${id} is listed ${listedCount[id] ?? 0} times in the schedule`);
+    }
   }
 
   return { valid: errors.length === 0, errors };

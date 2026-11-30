@@ -94,6 +94,23 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     );
   });
 
+  it('initStorage keeps tabs snoozed after corruption', async () => {
+    const t1 = createItem('t1', MOCK_TIME + 1000);
+    const t2 = createItem('t2', MOCK_TIME + 2000);
+    mockStorage = {
+      snoozedTabs_backup_100: createV2Data({ t1 }, { [t1.popTime]: ['t1'] }).snoooze_v2,
+      // t2 was snoozed after a deleted ID was left in the schedule, so no backup has it
+      snoooze_v2: { version: 2, items: { t1, t2 }, schedule: { [t1.popTime]: ['t1', 'deleted'], [t2.popTime]: ['t2'] } },
+      settings: {},
+    };
+
+    await initStorage();
+
+    const stored = mockStorage.snoooze_v2 as TestStorageV2;
+    expect(Object.keys(stored.items).sort()).toEqual(['t1', 't2']);
+    expect(stored.schedule).toEqual({ [t1.popTime]: ['t1'], [t2.popTime]: ['t2'] });
+  });
+
   describe('removeSnoozedTabWrapper', () => {
     it('should not throw if storage is empty/null', async () => {
       (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
