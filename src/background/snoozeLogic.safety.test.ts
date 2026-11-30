@@ -50,7 +50,8 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       storage: {
         local: {
           get: vi.fn((key: string | string[] | null) => {
-             if (key === null) return Promise.resolve(mockStorage);
+             // A copy, like chrome.storage: later writes must not change a snapshot already read
+             if (key === null) return Promise.resolve({ ...mockStorage });
              if (typeof key === 'string') return Promise.resolve({ [key]: mockStorage[key] });
              return Promise.resolve(mockStorage);
           }),
@@ -320,6 +321,48 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
       expect(result.version).toBe(2);
       expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(2);
+    });
+
+    it('a malformed bucket in current data or the newest backup does not block recovery', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const bad = { toString: null };
+      mockStorage = {
+        snoozedTabs_backup_100: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
+        snoozedTabs_backup_200: { version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1', bad] } },
+        snoooze_v2: { items: 'broken', schedule: { x: [bad] } },
+      };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(result.items).toEqual({ t1 });
+      expect(result.schedule).toEqual({ [t1.popTime]: ['t1'] });
+    });
+
+    it('an explicit null with legacy data still migrates the legacy tabs', async () => {
+      mockStorage = {
+        snoooze_v2: null,
+        snoozedTabs: { tabCount: 1, [MOCK_TIME + 1000]: [{ id: 'legacy', url: TAB_URL, popTime: MOCK_TIME + 1000, creationTime: 1 }] },
+        settings: {},
+      };
+
+      await getSnoozedTabsV2();
+      await initStorage();
+
+      const stored = mockStorage.snoooze_v2 as TestStorageV2;
+      expect(Object.keys(stored.items)).toEqual(['legacy']);
+      expect(mockStorage.snoozedTabs_legacy_backup).toBeDefined();
+    });
+
+    it('recovery keeps an explicit backup version', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { version: 3, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
+        snoooze_v2: { items: 'broken', schedule: {} },
+      };
+
+      await getSnoozedTabsV2();
+
+      expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(3);
     });
 
     it('snooze rejects an invalid popTime', async () => {

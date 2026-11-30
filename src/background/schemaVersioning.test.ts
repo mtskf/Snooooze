@@ -126,6 +126,11 @@ describe('Schema Versioning', () => {
       expect(validateSnoozedTabsV2(result).valid).toBe(true);
     });
 
+    it('V1→V2 migration keeps a popTime of 0 instead of the bucket time', async () => {
+      const result = await runMigrations({ '9999999999999': [{ id: 'zero', url: 'https://example.com', popTime: 0, creationTime: 1 }] }, 1, 2);
+      expect(result.schedule).toEqual({ '0': ['zero'] });
+    });
+
     it('returns data unchanged if already at target version', async () => {
       const v2Data: StorageV2 = { version: 2, items: {}, schedule: {} };
       const result = await runMigrations(v2Data, 2, 2);

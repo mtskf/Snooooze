@@ -127,21 +127,26 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
     }
   }
 
-  // Validate Schedule
-  const listedCount: Record<string, number> = {};
+  // Validate Schedule (a Map, so IDs like "constructor" don't hit Object.prototype)
+  const listedCount = new Map<string, number>();
   for (const time in schedule) {
     const ids = schedule[time];
     if (!Array.isArray(ids)) {
       errors.push(`Schedule at ${time} is not an array`);
       continue;
     }
-    ids.forEach(id => {
-      const item = items[id] as Record<string, unknown> | undefined;
+    ids.forEach((id: unknown) => {
+      // Check the type first: a non-string entry can throw when used as a key or in a message
+      if (typeof id !== 'string') {
+        errors.push(`Schedule at ${time} has a non-string entry`);
+        return;
+      }
+      const item = Object.hasOwn(items, id) ? items[id] as Record<string, unknown> : undefined;
       if (!item) {
         errors.push(`Schedule references missing item ID: ${id} at time ${time}`);
         return;
       }
-      listedCount[id] = (listedCount[id] ?? 0) + 1;
+      listedCount.set(id, (listedCount.get(id) ?? 0) + 1);
       // isValidPopTime first: String() on an arbitrary stored value can throw
       if (!isValidPopTime(item.popTime) || String(item.popTime) !== time) {
         errors.push(`Item ${id} is not scheduled at its popTime (found at ${time})`);
@@ -150,8 +155,9 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   }
 
   for (const id in items) {
-    if ((listedCount[id] ?? 0) !== 1) {
-      errors.push(`Item ${id} is listed ${listedCount[id] ?? 0} times in the schedule`);
+    const count = listedCount.get(id) ?? 0;
+    if (count !== 1) {
+      errors.push(`Item ${id} is listed ${count} times in the schedule`);
     }
   }
 

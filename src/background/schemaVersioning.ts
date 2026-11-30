@@ -86,7 +86,7 @@ function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
 
     for (const tab of tabs as V1TabEntry[]) {
       // Skip entries with invalid/restricted URLs or times - they cannot be restored
-      const popTime = tab.popTime || time; // Use timestamp key if popTime missing
+      const popTime = tab.popTime ?? time; // Use timestamp key if popTime missing (0 is a real time)
       if (!isRestorableUrl(tab.url) || !isValidPopTime(popTime)) {
         continue;
       }

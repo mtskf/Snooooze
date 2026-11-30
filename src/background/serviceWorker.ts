@@ -96,10 +96,18 @@ async function handleMessage(
   }
 }
 
+// Boot and the alarm both check; chaining keeps one pending count from showing twice
+let recoveryNotificationCheck = Promise.resolve();
+
+function checkPendingRecoveryNotification(): Promise<void> {
+  recoveryNotificationCheck = recoveryNotificationCheck.then(showPendingRecoveryNotification);
+  return recoveryNotificationCheck;
+}
+
 /**
- * Check for pending recovery notification and show it (with deduplication)
+ * Show a pending recovery notification (with deduplication). Never throws.
  */
-async function checkPendingRecoveryNotification(): Promise<void> {
+async function showPendingRecoveryNotification(): Promise<void> {
   try {
     // Check if there's a pending notification from a storage repair
     const session = await storage.getSession(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);

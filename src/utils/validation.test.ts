@@ -148,6 +148,17 @@ describe('validation', () => {
       expect(validateSnoozedTabsV2({ items: { a: badId }, schedule: { [POP]: ['a'] } }).valid).toBe(false);
     });
 
+    it('rejects a non-string schedule entry without throwing', () => {
+      const data = { items: { a: item('a') }, schedule: { [POP]: ['a', { toString: null }] } };
+      expect(() => validateSnoozedTabsV2(data)).not.toThrow();
+      expect(validateSnoozedTabsV2(data).valid).toBe(false);
+    });
+
+    it('accepts an item whose ID is an Object.prototype name', () => {
+      const data = { items: { constructor: item('constructor') }, schedule: { [POP]: ['constructor'] } };
+      expect(validateSnoozedTabsV2(data).valid).toBe(true);
+    });
+
     it.each([
       ['an item in no bucket', { items: { a: item('a') }, schedule: {} }],
       ['an item only under a "NaN" key', { items: { a: item('a') }, schedule: { NaN: ['a'] } }],

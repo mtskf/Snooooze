@@ -73,10 +73,12 @@ export async function checkStorageSize(): Promise<void> {
  * corrupt data and the alarm restores by item popTime.
  */
 async function getStorageV2(): Promise<StorageV2> {
-  const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
+  const stored = await storage.getLocal(['snoooze_v2', 'snoozedTabs']);
+  const raw = stored.snoooze_v2;
 
-  // An absent key is not corruption: a fresh install, or a legacy store initStorage migrates
-  if (raw === undefined) {
+  // Not corruption: an absent key (fresh install), or no V2 data yet beside a legacy
+  // store, which initStorage migrates. A null without legacy data is repaired below.
+  if (raw === undefined || (raw === null && stored.snoozedTabs)) {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
   if (validateSnoozedTabsV2(raw).valid) {
@@ -333,7 +335,8 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   // First pass: newest fully valid backup
   for (const backup of backups) {
     if (validateSnoozedTabsV2(backup).valid) {
-      const data = { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
+      // Fill in a missing version only: an explicit one is the backup's own schema
+      const data = { ...(backup as StorageV2), version: (backup as StorageV2).version || CURRENT_SCHEMA_VERSION };
       return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
     }
   }

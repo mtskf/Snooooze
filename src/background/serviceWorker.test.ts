@@ -549,6 +549,30 @@ describe('serviceWorker onStartup event', () => {
     expect(globalThis.chrome.storage.session.remove).toHaveBeenCalledWith('pendingRecoveryNotification');
   });
 
+  it('overlapping boot and alarm show one recovery notification', async () => {
+    let alarmHandler: ((alarm: chrome.alarms.Alarm) => void) | null = null;
+    vi.mocked(globalThis.chrome.alarms.onAlarm.addListener).mockImplementation(((handler: (alarm: chrome.alarms.Alarm) => void) => {
+      alarmHandler = handler;
+    }) as typeof chrome.alarms.onAlarm.addListener);
+    // Stateful session storage so a stamped cooldown is seen by the second check
+    const session: Record<string, unknown> = { pendingRecoveryNotification: 1 };
+    vi.mocked(globalThis.chrome.storage.session.get).mockImplementation((async () => ({ ...session })) as never);
+    vi.mocked(globalThis.chrome.storage.session.set).mockImplementation((async (v: Record<string, unknown>) => { Object.assign(session, v); }) as never);
+    vi.mocked(globalThis.chrome.storage.session.remove).mockImplementation((async (k: string) => { delete session[k]; }) as never);
+    let finishCreate!: () => void;
+    vi.mocked(globalThis.chrome.notifications.create).mockImplementation((() => new Promise<void>(r => { finishCreate = r; })) as never);
+
+    await importServiceWorker();
+    const boot = startupHandler!();
+    alarmHandler!({ name: 'popCheck' } as chrome.alarms.Alarm);
+    await vi.waitFor(() => expect(globalThis.chrome.notifications.create).toHaveBeenCalled());
+    finishCreate();
+    await boot;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(globalThis.chrome.notifications.create).toHaveBeenCalledTimes(1);
+  });
+
   it('recreates the popCheck alarm when it is missing', async () => {
     await importServiceWorker();
     await startupHandler!();
