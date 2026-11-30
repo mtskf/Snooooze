@@ -29,8 +29,6 @@
 
 ### 🚨 High
 
-- [ ] 🚧 🚨 🐛 [S] **Firefox ビルドが動かない** - `public/manifest.firefox.json:21, :25, :29` の popup / options が `dist/` に無いパスを指す。background は `service_worker` 指定で `"type": "module"` も無い（未検証: Firefox MV3 は `background.scripts` を要求）。対応: `src/...` のパスと `"background": {"scripts": [...], "type": "module"}` に修正。サポートしないなら manifest と `build:firefox` を削除 (branch: chore/drop-firefox-build)
-
 ### ⚠️ Medium
 
 - [ ] ⚠️ 🐛 [S] **`popCheck` の二重実行** - `snoozeLogic.ts:561-584` で `isRestoring` の確認とセットの間に `await getStorageV2()` がある。起動時の `setTimeout` 経由の `popCheck` とアラームが重なると期限切れタブが 2 回開く。対応: 最初の await より前にフラグを立てる
