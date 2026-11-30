@@ -75,9 +75,10 @@ export function validateTabEntry(tab: unknown): ValidationResult {
     errors.push('creationTime must be a number');
   }
 
-  if (tabObj.popTime !== undefined && typeof tabObj.popTime !== 'number') {
+  // `in`, not `!== undefined`: an own popTime set to undefined must fail too
+  if ('popTime' in tabObj && typeof tabObj.popTime !== 'number') {
     errors.push('popTime must be a number');
-  } else if (tabObj.popTime !== undefined && !isValidPopTime(tabObj.popTime)) {
+  } else if ('popTime' in tabObj && !isValidPopTime(tabObj.popTime)) {
     errors.push('popTime must be a valid timestamp');
   }
 

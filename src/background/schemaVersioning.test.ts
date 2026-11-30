@@ -131,6 +131,16 @@ describe('Schema Versioning', () => {
       expect(result.schedule).toEqual({ '0': ['zero'] });
     });
 
+    it('V1→V2 migration replaces a non-string id instead of throwing', async () => {
+      const result = await runMigrations({ '2000': [
+        { id: { toString: null }, url: 'https://example.com', popTime: 2000, creationTime: 1 },
+        { id: 'ok', url: 'https://example.com', popTime: 2000, creationTime: 1 },
+      ] }, 1, 2);
+      expect(Object.keys(result.items)).toHaveLength(2);
+      expect(result.items.ok).toBeDefined();
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+
     it('V1→V2 migration skips non-object entries without throwing', async () => {
       const result = await runMigrations({ '2000': [null, 'x', { id: 'ok', url: 'https://example.com', popTime: 2000, creationTime: 1 }] }, 1, 2);
       expect(Object.keys(result.items)).toEqual(['ok']);

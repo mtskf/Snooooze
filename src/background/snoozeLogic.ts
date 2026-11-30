@@ -94,7 +94,13 @@ async function getStorageV2(): Promise<StorageV2> {
   const recovered = chooseRecoveredData(await storage.getLocal(null));
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
-  await saveStorageV2(recovered.data);
+  try {
+    await saveStorageV2(recovered.data);
+  } catch (e) {
+    // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
+    // a smaller store; the repair is retried on the next read
+    console.error('Failed to save repaired storage:', e);
+  }
   // Shown by the service worker on boot or on the next popCheck alarm
   await storage.setSession({ pendingRecoveryNotification: recovered.result.tabCount });
   return recovered.data;

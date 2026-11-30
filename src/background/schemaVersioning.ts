@@ -95,7 +95,8 @@ function migrateV1toV2(v1Data: V1LegacyData): StorageV2 {
       }
 
       // Generate unique ID (handle existing IDs from tab data)
-      let id = tab.id || generateUUID();
+      // Only a non-empty string can be a key: anything else could throw on key conversion
+      let id = typeof tab.id === 'string' && tab.id ? tab.id : generateUUID();
       while (items[id]) {
         id = generateUUID();
       }

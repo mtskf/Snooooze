@@ -148,6 +148,14 @@ describe('validation', () => {
       expect(validateSnoozedTabsV2({ items: { a: badId }, schedule: { [POP]: ['a'] } }).valid).toBe(false);
     });
 
+    it('rejects an own popTime that is undefined, and sanitize drops it', () => {
+      const bad = { id: 'a', url: 'https://example.com', creationTime: 1, popTime: undefined };
+      expect(validateTabEntry(bad).valid).toBe(false);
+      const result = sanitizeSnoozedTabsV2({ items: { a: bad }, schedule: {} });
+      expect(result.items).toEqual({});
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+
     it('rejects a non-string schedule entry without throwing', () => {
       const data = { items: { a: item('a') }, schedule: { [POP]: ['a', { toString: null }] } };
       expect(() => validateSnoozedTabsV2(data)).not.toThrow();

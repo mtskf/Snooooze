@@ -570,6 +570,26 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: {}, schedule: {} });
     });
 
+    it('a repair write rejected at quota still lets a deletion save the smaller store', async () => {
+      const keep = createItem('keep', MOCK_TIME + 1000);
+      const drop = createItem('drop', MOCK_TIME + 2000);
+      mockStorage = { snoooze_v2: { version: 2, items: { keep, drop }, schedule: {} } };
+      const localSet = chrome.storage.local.set as ReturnType<typeof vi.fn>;
+      const realSet = localSet.getMockImplementation() as (obj: Record<string, unknown>) => Promise<void>;
+      // Quota: any write holding both tabs fails
+      localSet.mockImplementation(async (obj: Record<string, unknown>) => {
+        const v2 = obj.snoooze_v2 as TestStorageV2 | undefined;
+        if (v2 && Object.keys(v2.items).length > 1) throw new Error('QUOTA_BYTES quota exceeded');
+        return realSet(obj);
+      });
+
+      const listed = await getSnoozedTabsV2();
+      expect(Object.keys(listed.items).sort()).toEqual(['drop', 'keep']);
+
+      await removeSnoozedTabWrapper(drop);
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { keep }, schedule: { [keep.popTime]: ['keep'] } });
+    });
+
     it('snooze rejects an invalid popTime', async () => {
       for (const popTime of [NaN, 8_640_000_000_000_001]) {
         await expect(snooze({ id: 7, url: TAB_URL }, popTime)).rejects.toThrow();
