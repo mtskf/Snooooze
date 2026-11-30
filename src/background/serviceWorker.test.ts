@@ -549,6 +549,32 @@ describe('serviceWorker onStartup event', () => {
     expect(globalThis.chrome.storage.session.remove).toHaveBeenCalledWith('pendingRecoveryNotification');
   });
 
+  it('the alarm shows a recovery that its own popCheck queued', async () => {
+    let alarmHandler: ((alarm: chrome.alarms.Alarm) => void) | null = null;
+    vi.mocked(globalThis.chrome.alarms.onAlarm.addListener).mockImplementation(((handler: (alarm: chrome.alarms.Alarm) => void) => {
+      alarmHandler = handler;
+    }) as typeof chrome.alarms.onAlarm.addListener);
+    const session: Record<string, unknown> = {};
+    vi.mocked(globalThis.chrome.storage.session.get).mockImplementation((async () => ({ ...session })) as never);
+    vi.mocked(globalThis.chrome.storage.session.remove).mockImplementation((async (k: string) => { delete session[k]; }) as never);
+    // popCheck's read repairs storage and queues the count only after a delay
+    const { popCheck } = await import('./snoozeLogic');
+    vi.mocked(popCheck).mockImplementation(async () => {
+      await new Promise(r => setTimeout(r, 100));
+      session.pendingRecoveryNotification = 3;
+      return 0;
+    });
+
+    await importServiceWorker();
+    alarmHandler!({ name: 'popCheck' } as chrome.alarms.Alarm);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(globalThis.chrome.notifications.create).toHaveBeenCalledWith('recovery-notification', expect.objectContaining({
+      message: 'Recovered 3 snoozed tabs.',
+    }));
+    expect(session.pendingRecoveryNotification).toBeUndefined();
+  });
+
   it('overlapping boot and alarm show one recovery notification', async () => {
     let alarmHandler: ((alarm: chrome.alarms.Alarm) => void) | null = null;
     vi.mocked(globalThis.chrome.alarms.onAlarm.addListener).mockImplementation(((handler: (alarm: chrome.alarms.Alarm) => void) => {

@@ -53,9 +53,9 @@ chrome.runtime.onStartup.addListener(onBoot);
 
 chrome.alarms.onAlarm.addListener((alarm: chrome.alarms.Alarm) => {
   if (alarm.name === POP_CHECK_ALARM) {
-    popCheck();
-    // Storage can be repaired on any read, not only at boot; surface it within a minute
-    checkPendingRecoveryNotification();
+    // popCheck's read may repair storage and queue a count, so check after it.
+    // Storage can be repaired on any read, not only at boot; this surfaces it within a minute.
+    popCheck().finally(checkPendingRecoveryNotification);
   }
 });
 
