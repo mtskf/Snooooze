@@ -54,7 +54,7 @@ All data is stored locally on your device. No cloud ☁️, no tracking 👀, co
 
 == 🆕 WHAT'S NEW ==
 
-v0.3.4 🛠 Reliability: Notifications show again, snoozed tabs restore reliably after a browser restart or with no open window, and data recovery no longer loses recently snoozed tabs.
+v0.3.4 🛠 Reliability: Notifications now show, snoozed tabs restore reliably after a browser restart or with no open window, and data recovery no longer loses recently snoozed tabs.
 
 v0.3.3 ✨ UX Improvements: Undo toast for accidental deletions—restore tabs and groups instantly! Favicon fallback with Globe icon for cleaner visuals.
 
