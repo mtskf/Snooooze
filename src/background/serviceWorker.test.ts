@@ -540,6 +540,22 @@ describe('serviceWorker onStartup event', () => {
     expect(globalThis.chrome.alarms.create).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
   });
 
+  it('continues startup when alarm creation fails', async () => {
+    const { initStorage, popCheck } = await import('./snoozeLogic');
+    (globalThis.chrome.alarms.create as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('alarms down'));
+    const sessionGetMock = vi.fn().mockResolvedValue({});
+    (globalThis.chrome.storage.session.get as ReturnType<typeof vi.fn>) = sessionGetMock;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await importServiceWorker();
+    await startupHandler!();
+    await vi.runAllTimersAsync();
+
+    expect(initStorage).toHaveBeenCalledOnce();
+    expect(popCheck).toHaveBeenCalledOnce();
+    expect(sessionGetMock).toHaveBeenCalledWith(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);
+  });
+
   it('keeps an existing popCheck alarm on startup', async () => {
     (globalThis.chrome.alarms.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       name: 'popCheck', scheduledTime: Date.now() + 30_000, periodInMinutes: 1,

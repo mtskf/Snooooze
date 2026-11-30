@@ -35,9 +35,16 @@ async function onBoot(): Promise<void> {
 }
 
 // Only create when missing: recreating would reset the schedule of a live alarm.
+// A failed lookup reads as missing on purpose: a reset schedule costs at most a minute,
+// a skipped create stops restores entirely.
+// Never throws: boot must still validate storage and restore overdue tabs without the alarm.
 async function ensurePopCheckAlarm(): Promise<void> {
-  if (!(await alarms.get(POP_CHECK_ALARM))) {
-    await alarms.create(POP_CHECK_ALARM, { periodInMinutes: 1 });
+  try {
+    if (!(await alarms.get(POP_CHECK_ALARM))) {
+      await alarms.create(POP_CHECK_ALARM, { periodInMinutes: 1 });
+    }
+  } catch {
+    // Already logged by the alarms wrapper.
   }
 }
 
