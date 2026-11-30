@@ -22,27 +22,37 @@ import { dispatchMessage } from "../messages";
 import { storage, tabs, notifications, alarms, runtime } from "../utils/ChromeApi";
 import { NOTIFICATION_ICON_URL, OPTIONS_PAGE_PATH } from "../utils/constants";
 
-// Initialize extension
-chrome.runtime.onInstalled.addListener(async () => {
+const POP_CHECK_ALARM = "popCheck";
+
+// Install/update and browser startup share one boot sequence.
+// The alarm is ensured first so restores keep running even if initStorage throws.
+async function onBoot(): Promise<void> {
+  await ensurePopCheckAlarm();
   await initStorage();
-  await alarms.create("popCheck", { periodInMinutes: 1 });
   // Check for overdue tabs immediately
   setTimeout(() => popCheck(), 1000);
-  // Check for pending recovery notification
   await checkPendingRecoveryNotification();
-});
+}
 
-// Run popCheck on browser startup (for persistent overdue tabs)
-chrome.runtime.onStartup.addListener(async () => {
-  await initStorage();
-  setTimeout(() => popCheck(), 1000);
-  // Check for pending recovery notification
-  await checkPendingRecoveryNotification();
-});
+// Only create when missing: recreating would reset the schedule of a live alarm.
+// A failed lookup reads as missing on purpose: a reset schedule costs at most a minute,
+// a skipped create stops restores entirely.
+// Never throws: boot must still validate storage and restore overdue tabs without the alarm.
+async function ensurePopCheckAlarm(): Promise<void> {
+  try {
+    if (!(await alarms.get(POP_CHECK_ALARM))) {
+      await alarms.create(POP_CHECK_ALARM, { periodInMinutes: 1 });
+    }
+  } catch {
+    // Already logged by the alarms wrapper.
+  }
+}
 
-// Alarm listener for periodic checks
+chrome.runtime.onInstalled.addListener(onBoot);
+chrome.runtime.onStartup.addListener(onBoot);
+
 chrome.alarms.onAlarm.addListener((alarm: chrome.alarms.Alarm) => {
-  if (alarm.name === "popCheck") {
+  if (alarm.name === POP_CHECK_ALARM) {
     popCheck();
   }
 });
