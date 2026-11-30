@@ -731,6 +731,69 @@ describe('snoozeLogic.js (V2)', () => {
             }
         });
 
+        describe('when no window is open', () => {
+            const popTime = MOCK_TIME - 1000;
+            const first = createItem('first-tab', popTime, { url: 'https://first.example.com' });
+            const second = createItem('second-tab', popTime, { url: 'https://second.example.com' });
+            let stored: TestStorageV2;
+
+            beforeEach(() => {
+                // Stateful storage so the reschedule write sees the cleanup write
+                stored = createV2Data(
+                    { [first.id]: first, [second.id]: second },
+                    { [popTime]: [first.id, second.id] }
+                ).snoooze_v2;
+                chromeMock.storage.local.get.mockImplementation(async () => ({ snoooze_v2: structuredClone(stored) }));
+                chromeMock.storage.local.set.mockImplementation(async (value: Record<string, unknown>) => {
+                    if (value.snoooze_v2) stored = value.snoooze_v2 as TestStorageV2;
+                });
+                chromeMock.windows.getLastFocused.mockRejectedValue(new Error('No last-focused window'));
+            });
+
+            afterEach(() => {
+                chromeMock.storage.local.set.mockReset();
+                chromeMock.windows.create.mockReset();
+                chromeMock.tabs.create.mockReset();
+            });
+
+            test('opens the new window with the first tab instead of a blank page', async () => {
+                chromeMock.windows.create.mockResolvedValue({ id: 555, tabs: [{ id: 1 }] });
+
+                await runPopCheckWithTimers();
+
+                // An empty windows.create({}) would leave a blank new-tab page next to the restored tabs
+                expect(chromeMock.windows.create).toHaveBeenCalledTimes(1);
+                expect(chromeMock.windows.create).toHaveBeenCalledWith({ url: first.url, incognito: false });
+                expect(chromeMock.tabs.create).toHaveBeenCalledTimes(1);
+                expect(chromeMock.tabs.create).toHaveBeenCalledWith({ windowId: 555, url: second.url, active: false });
+                expect(stored.items).toEqual({});
+            });
+
+            test('lets the next tab open the window when the first one keeps failing', async () => {
+                chromeMock.windows.create.mockImplementation(async ({ url }: { url: string }) => {
+                    if (url === first.url) throw new Error('Permanent failure');
+                    return { id: 555, tabs: [{ id: 1 }] };
+                });
+
+                await runPopCheckWithTimers();
+
+                expect(chromeMock.windows.create).toHaveBeenCalledTimes(MAX_RETRIES + 1);
+                expect(stored.items[second.id]).toBeUndefined();
+                expect(stored.items[first.id].popTime).toBeGreaterThanOrEqual(MOCK_TIME + RESCHEDULE_DELAY_MS);
+            });
+
+            test('does not count a window without the tab as restored', async () => {
+                chromeMock.windows.create.mockImplementation(async ({ url }: { url: string }) =>
+                    url === first.url ? { id: 444, tabs: [] } : { id: 555, tabs: [{ id: 1 }] });
+
+                await runPopCheckWithTimers();
+
+                expect(chromeMock.windows.remove).toHaveBeenCalledWith(444);
+                expect(stored.items[first.id].popTime).toBeGreaterThanOrEqual(MOCK_TIME + RESCHEDULE_DELAY_MS);
+                expect(stored.items[second.id]).toBeUndefined();
+            });
+        });
+
         test('should not reject when the initial storage read fails', async () => {
             // popCheck is called fire-and-forget, so any rejection would be unhandled
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
