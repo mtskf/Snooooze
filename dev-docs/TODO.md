@@ -29,7 +29,7 @@
 
 ### 🚨 High
 
-- [ ] 🚨 🐛 [S] **オプションページの URL が存在しないパス** - `Popup.tsx:355`、`useKeyboardNavigation.ts:155`、`serviceWorker.ts:130, :133` が `options/index.html` を開くが、ビルド後の実体は `src/options/index.html`。設定ボタン・`,` ショートカット・通知クリックがすべてエラーページになり、FailedTabsDialog に到達できない。対応: 共有定数 1 箇所にまとめる。`useKeyboardNavigation.test.tsx:184` と `serviceWorker.test.ts:88-114` が誤った値を pin しているので合わせて直す
+- [ ] 🚧 🚨 🐛 [S] **オプションページの URL が存在しないパス** - `Popup.tsx:355`、`useKeyboardNavigation.ts:155`、`serviceWorker.ts:130, :133` が `options/index.html` を開くが、ビルド後の実体は `src/options/index.html`。設定ボタン・`,` ショートカット・通知クリックがすべてエラーページになり、FailedTabsDialog に到達できない。対応: 共有定数 1 箇所にまとめる。`useKeyboardNavigation.test.tsx:184` と `serviceWorker.test.ts:88-114` が誤った値を pin しているので合わせて直す (branch: fix/options-page-url)
 - [ ] 🚨 🐛 [S] **Firefox ビルドが動かない** - `public/manifest.firefox.json:21, :25, :29` の popup / options が `dist/` に無いパスを指す。background は `service_worker` 指定で `"type": "module"` も無い（未検証: Firefox MV3 は `background.scripts` を要求）。対応: `src/...` のパスと `"background": {"scripts": [...], "type": "module"}` に修正。サポートしないなら manifest と `build:firefox` を削除
 
 ### ⚠️ Medium
