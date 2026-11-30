@@ -67,8 +67,9 @@ export async function checkStorageSize(): Promise<void> {
 
 // --- V2 Storage Accessors (Internal) ---
 
-// Repaired stores whose repair write failed: the write that first saves one announces the recovery
-const unsavedRepairs = new WeakSet<StorageV2>();
+// Repaired stores not yet saved, with the tab count recovered: the write that first saves one
+// announces it (the count is fixed at repair time, before callers remove restored tabs)
+const unsavedRepairs = new WeakMap<StorageV2, number>();
 // Unsaved repairs that removals cannot shrink in storage (stored items unusable). Restoring from
 // one would reopen the same tabs every alarm, since its cleanup never commits.
 const unrestorableRepairs = new WeakSet<StorageV2>();
@@ -98,7 +99,7 @@ async function getStorageV2(): Promise<StorageV2> {
   }
 
   const recovered = chooseRecoveredData(await storage.getLocal(null));
-  unsavedRepairs.add(recovered.data);
+  unsavedRepairs.set(recovered.data, recovered.result.tabCount);
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
   try {
@@ -130,9 +131,11 @@ async function migrateLegacy(legacy: unknown): Promise<StorageV2> {
  */
 async function saveStorageV2(v2Data: StorageV2): Promise<void> {
   await storage.setLocal({ snoooze_v2: v2Data });
-  if (unsavedRepairs.delete(v2Data)) {
+  const recoveredCount = unsavedRepairs.get(v2Data);
+  if (recoveredCount !== undefined) {
+    unsavedRepairs.delete(v2Data);
     // Shown by the service worker on boot or on the next popCheck alarm
-    await storage.setSession({ pendingRecoveryNotification: Object.keys(v2Data.items).length });
+    await storage.setSession({ pendingRecoveryNotification: recoveredCount });
   }
   // A detached copy: callers may keep mutating v2Data, and the backup must match what was saved
   scheduleBackupRotation(structuredClone(v2Data));
@@ -430,7 +433,9 @@ export async function initStorage(): Promise<void> {
   await withStorageLock(async () => {
     // Repairs corrupt data or migrates legacy data first, then persists it with its version field
     const data = await getStorageV2();
-    await storage.setLocal({ snoooze_v2: data });
+    // An unsaved repair goes through saveStorageV2, so its first commit is announced and backed up
+    if (unsavedRepairs.has(data)) await saveStorageV2(data);
+    else await storage.setLocal({ snoooze_v2: data });
   });
 
   // Initialize settings if missing from storage
@@ -852,6 +857,8 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
 
 export async function restoreWindowGroup(groupId: string): Promise<void> {
   const v2Data = await withStorageLock(getStorageV2);
+  // Same guard as popCheck: removing the group could not commit, so it would reopen on every click
+  if (unrestorableRepairs.has(v2Data)) return;
 
   const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
   if (groupTabs.length === 0) return;

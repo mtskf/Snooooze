@@ -321,6 +321,23 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect((mockStorage.snoooze_v2 as TestStorageV2).items).toEqual({ t1 });
     });
 
+    it('startup announces a repair whose own write failed once', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = { snoooze_v2: { version: 2, items: { t1 }, schedule: { NaN: ['t1'] } }, settings: {} };
+      const localSet = chrome.storage.local.set as ReturnType<typeof vi.fn>;
+      const realSet = localSet.getMockImplementation() as (obj: Record<string, unknown>) => Promise<void>;
+      let failed = false;
+      localSet.mockImplementation(async (obj: Record<string, unknown>) => {
+        if (obj.snoooze_v2 && !failed) { failed = true; throw new Error('transient'); }
+        return realSet(obj);
+      });
+
+      await initStorage();
+
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+      expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
+    });
+
     it('a repair on read queues the recovery notification', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       mockStorage = createV2Data({ t1 }, { NaN: ['t1'] });

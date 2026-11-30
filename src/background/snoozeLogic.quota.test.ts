@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, popCheck, initStorage } from './snoozeLogic';
+import { removeSnoozedTabWrapper, popCheck, initStorage, restoreWindowGroup } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 
 // Storage near quota. The mock counts bytes as key length + JSON length and rejects a set
@@ -120,6 +120,39 @@ describe('repair that does not fit in storage', () => {
 
     // As on main, nothing is restored from data that cannot be saved
     expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('manual group restore opens nothing from an unsaved whole-backup recovery', async () => {
+    const items: Record<string, SnoozedItemV2> = {};
+    for (let i = 1; i <= N; i++) items[uuid(i)] = { ...item(i, NOW + i * 3600000), ...(i <= 2 ? { groupId: 'g1' } : {}) };
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = {
+      snoooze_v2: { version: 2, items: 'broken', schedule: {} },
+      snoozedTabs_backup_1625000000000: { version: 2, items, schedule },
+    };
+    limit = bytes(store) + 50;
+    (chrome.windows.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 2, tabs: [{}, {}] });
+
+    await restoreWindowGroup('g1');
+    await restoreWindowGroup('g1');
+
+    // As on main, which reads unusable items as empty
+    expect(chrome.windows.create).not.toHaveBeenCalled();
+  });
+
+  it('the recovery notice counts the tabs recovered, even if cleanup then removes them', async () => {
+    // The only tab is overdue and in no bucket; only the store without it fits
+    const only = item(1, NOW - 1000);
+    store = { snoooze_v2: { version: 2, items: { [only.id]: only }, schedule: {} } };
+    limit = bytes(store) + 5;
+
+    const p = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+    expect(sessionSets).toContainEqual({ pendingRecoveryNotification: 1 });
   });
 
   it('the first later write that saves a repaired store announces the recovery', async () => {
