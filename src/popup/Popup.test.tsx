@@ -121,6 +121,8 @@ describe('Popup', () => {
       new Promise((resolve) => { resolveStorage = resolve; })
     );
 
+    vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
+
     render(<Popup />);
     // Default keys for Pick Date, Inbox, Settings and a snooze option: none may act yet.
     for (const key of ['p', 'i', ',', 't']) {
@@ -128,6 +130,7 @@ describe('Popup', () => {
     }
     await act(async () => {});
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    expect(getTime).not.toHaveBeenCalled();
     expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();

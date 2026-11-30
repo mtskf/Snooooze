@@ -13,7 +13,6 @@
 
 ## Completed
 
-- [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** - ポップアップの設定読み込みを service worker への GET_SETTINGS 往復から `chrome.storage.local` の直接読み（`getSettingsWithDefaults`）に変更。worker の起動待ちが無くなる。設定が届くまでの一瞬は Pick Date / Inbox / Settings を含む全ショートカットが空（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [x] 💡✨[S] Favicon欠落時のフォールバック: `SnoozedList` で `favicon` が無い/読込エラー時にGlobeアイコンを表示。
 
 - [x] ⚠️✨[S] Undo削除: グループ/タブ削除後に5秒間「元に戻す」トーストを表示。誤削除防止。
@@ -39,9 +38,10 @@
 - [ ] ⚠️ 🐛 [S] **`popCheck` の二重実行** - `snoozeLogic.ts:561-584` で `isRestoring` の確認とセットの間に `await getStorageV2()` がある。起動時の `setTimeout` 経由の `popCheck` とアラームが重なると期限切れタブが 2 回開く。対応: 最初の await より前にフラグを立てる
 - [ ] ⚠️ 🐛 [S] **起動時にアラームを再作成していない** - `serviceWorker.ts:25-40`。`onStartup` で `popCheck` アラームの存在を確認せず、`onInstalled` でも `initStorage()` の後に作成するため、`initStorage` が throw すると復元が一切動かなくなる。対応: 両リスナーで `initStorage` より前に `alarms.get` → 無ければ作成
 - [ ] ⚠️ 🐛 [S] **復元先ウィンドウの種類を絞っていない** - `snoozeLogic.ts:653` の `windows.getLastFocused()` に `windowTypes` 指定が無い。最後にフォーカスしたのが popup / devtools ウィンドウだと `tabs.create` が 3 回とも失敗し、5 分ごとの再スケジュール＋通知が続く。対応: `{windowTypes: ['normal']}` を渡し、失敗時は `windows.create` にフォールバック
-- [ ] ⚠️ 🐛 [M] **リカバリーが破損後にスヌーズしたタブを消す** - `snoozeLogic.ts:393` と `recoverFromBackup`（:330）。検証エラー時に現データを捨てて最新バックアップで全置換するため、破損後にスヌーズしたタブ（既に閉じている）が失われる。破損の入口の一つは :737 で、復元中に削除された item の ID を schedule に push する。対応: 現データを優先して修復する。ただし sanitize（`validation.ts:143-169`）は item を schedule と独立に残し、壊れた schedule バケットを捨てるので、「item が残った」だけで採用すると `popCheck` から見えない item ができる。sanitize 後に全 item が schedule に載っているかを検証し、載っていない item は自身の `popTime` から schedule を再構築する。現データから復元できない item だけバックアップを参照する。:737 に `if (v2Data.items[tab.id])` を追加。受入条件に「item は正しいが schedule バケットが壊れている」ケースを含める
+- [ ] ⚠️ 🐛 [M] **リカバリーが破損後にスヌーズしたタブを消す** - `snoozeLogic.ts:393` と `recoverFromBackup`（:330）。検証エラー時に現データを捨てて最新バックアップで全置換するため、破損後にスヌーズしたタブ（既に閉じている）が失われる。破損の入口の一つは :737 で、復元中に削除された item の ID を schedule に push する。対応: 現データを優先して修復する。ただし sanitize（`validation.ts:143-169`）は item を schedule と独立に残し、壊れた schedule バケットを捨てるので、「item が残った」だけで採用すると `popCheck` から見えない item ができる。sanitize 後に、各 item が有限な `popTime` の正規キーのバケットにちょうど 1 回だけ載っていることを検証する（`"NaN"` のような不正キーのバケットは sanitize を通るが、`popCheck` の `parseInt` で選ばれない）。載っていない・不正キーにしか無い item は自身の `popTime` から schedule を再構築し、現データから正しい schedule を作れない item だけバックアップを参照する。:737 に `if (v2Data.items[tab.id])` を追加。受入条件に「item は正しいが schedule バケットが壊れている」「item が不正なタイムスタンプキーのバケットにだけ載っている」ケースを含める
 - [ ] ⚠️ 🐛 [S] **全タブ失敗でもポップアップが閉じる** - `Popup.tsx:268-276`。SNOOZE がすべて reject しても `window.close()` され、ユーザーはスヌーズできたと思い込む。制限 URL も黙ってスキップされる。対応: 1 件以上成功した時だけ閉じ、それ以外は `isSnoozing` を戻してエラー表示
 - [ ] ⚠️ 🐛 [S] **スヌーズの二重送信** - `Popup.tsx:212-241`、`useKeyboardNavigation.ts:162-166`。`isSnoozing` 中のオーバーレイはクリックしか防がず、キー連打で同じタブに SNOOZE が 2 回送られて重複 item ができる。対応: ref の in-flight フラグで先頭ガード
+- [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** (PR #152) - `Popup.tsx`。ショートカットが service worker への GET_SETTINGS 往復（cold start 含む）が終わるまで無反応。対応: ポップアップは `chrome.storage.local` から直接読む（`getSettingsWithDefaults`）。設定が届くまでは Pick Date / Inbox / Settings を含む全ショートカットを空にする（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [ ] ⚠️ 🐛 [S] **Undo トーストと実削除のタイミングずれ** - `useUndoDelete.ts:83-109, :126-152`。実削除は固定 5 秒の `setTimeout` だが、sonner はホバー中・ページ非表示中にトーストのタイマーを止める。削除済みなのに Undo ボタンが残り、押しても戻らない。対応: トーストの `onAutoClose` / `onDismiss` で削除を駆動
 - [ ] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装
 - [ ] ⚠️ 🐛 [S] **修飾キー付きの入力でもスヌーズが発火する** - `useKeyboardNavigation.ts:46-166` が `ctrlKey` / `metaKey` / `altKey` を見ていない。`Alt+T` 等でスヌーズされる（未検証: Chrome がポップアップより先に横取りする組み合わせの範囲）。対応: 修飾キーがあれば早期 return
