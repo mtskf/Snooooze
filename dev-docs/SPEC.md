@@ -84,6 +84,7 @@ Defined in `constants.ts`:
 - If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
+- Stores tagged above the current schema version are unsupported (there is no downgrade path): data that recovery rebuilds is written as V2
 - Notify user with recovered item count on boot or the next 1-min alarm (5-min cooldown for recovery notifications)
 
 **Import:**

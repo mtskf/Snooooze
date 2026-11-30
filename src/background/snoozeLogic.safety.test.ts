@@ -436,6 +436,16 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(Object.hasOwn((mockStorage.snoooze_v2 as TestStorageV2).items, '__proto__')).toBe(true);
     });
 
+    it('a future-version store that fails the V2 check is read back as V2 with all items', async () => {
+      // Future versions are unsupported (no downgrade path): rebuilt data is V2, as base already did for invalid data
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = { snoooze_v2: { version: 3, items: { t1 }, schedule: { [t1.popTime + 1]: ['t1'] } } };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(result).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+    });
+
     it('recovery keeps an explicit backup version', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       mockStorage = {
