@@ -90,6 +90,8 @@ export const THROTTLE_MS = 24 * 60 * 60 * 1000;         // 24 hours
 
 // Must match a file under public/ (copied verbatim into dist/). Chrome rejects
 // notifications.create when the icon can't be loaded (pinned by constants.test.ts).
+// Pass it through runtime.getURL: a relative iconUrl resolves against the
+// service worker's URL (assets/background.js), not the extension root.
 export const NOTIFICATION_ICON_URL = 'assets/icons/icon128.png';
 
 // Vite keeps the source layout for HTML entries, so the built options page
