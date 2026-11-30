@@ -87,7 +87,8 @@ Defined in `constants.ts`:
 - If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
-- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write
+- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write if the repair write hit the quota
+- If the repaired store doesn't fit in storage, deletions and restore cleanup remove the items straight from the stored value instead, which only shrinks it
 - Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)
 
 **Import:**

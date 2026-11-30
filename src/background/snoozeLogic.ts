@@ -67,6 +67,9 @@ export async function checkStorageSize(): Promise<void> {
 
 // --- V2 Storage Accessors (Internal) ---
 
+// Repaired stores whose repair write failed: the write that first saves one announces the recovery
+const unsavedRepairs = new WeakSet<StorageV2>();
+
 /**
  * Reads V2 storage, first repairing it or migrating legacy V1 data if needed.
  * Caller must hold storageLock. Every read goes through here, so no writer builds on
@@ -92,18 +95,16 @@ async function getStorageV2(): Promise<StorageV2> {
   }
 
   const recovered = chooseRecoveredData(await storage.getLocal(null));
+  unsavedRepairs.add(recovered.data);
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
   try {
     await saveStorageV2(recovered.data);
   } catch (e) {
     // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
-    // a smaller store; the repair is retried on the next read. Nothing committed, so no notice.
+    // a smaller store; the repair is retried on the next read. Nothing committed, so no notice yet.
     console.error('Failed to save repaired storage:', e);
-    return recovered.data;
   }
-  // Shown by the service worker on boot or on the next popCheck alarm
-  await storage.setSession({ pendingRecoveryNotification: recovered.result.tabCount });
   return recovered.data;
 }
 
@@ -125,6 +126,10 @@ async function migrateLegacy(legacy: unknown): Promise<StorageV2> {
  */
 async function saveStorageV2(v2Data: StorageV2): Promise<void> {
   await storage.setLocal({ snoooze_v2: v2Data });
+  if (unsavedRepairs.delete(v2Data)) {
+    // Shown by the service worker on boot or on the next popCheck alarm
+    await storage.setSession({ pendingRecoveryNotification: Object.keys(v2Data.items).length });
+  }
   // A detached copy: callers may keep mutating v2Data, and the backup must match what was saved
   scheduleBackupRotation(structuredClone(v2Data));
 }
@@ -463,6 +468,25 @@ function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
   }
 }
 
+/**
+ * Removes items and saves. Caller must hold storageLock.
+ */
+async function removeItemsAndSave(pickIds: (v2Data: StorageV2) => string[]): Promise<void> {
+  const v2Data = await getStorageV2();
+  const ids = pickIds(v2Data);
+  ids.forEach(id => removeSnoozedTabV2(id, v2Data));
+  try {
+    await saveStorageV2(v2Data);
+  } catch (e) {
+    // Quota while a repair is still unsaved: the rebuilt schedule can outweigh the removal.
+    // Remove from the stored items as they are, which only shrinks the store; the next read repairs it.
+    const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
+    if (!isPlainObject(raw) || !isPlainObject(raw.items) || validateSnoozedTabsV2(raw).valid) throw e;
+    for (const id of ids) delete raw.items[id];
+    await storage.setLocal({ snoooze_v2: raw });
+  }
+}
+
 interface TabInput {
   url: string;
   title?: string;
@@ -710,13 +734,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
     // Cleanup runs first and unconditionally: if a tab was opened but stays in storage,
     // the next alarm reopens it, so later steps (reschedule, notification) must not block this.
     const cleanupTask = storageLock.then(async () => {
-      const v2Data = await getStorageV2();
-
-      restoredTabs.forEach(tab => {
-        removeSnoozedTabV2(tab.id, v2Data);
-      });
-
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(() => restoredTabs.map(tab => tab.id));
     });
 
     storageLock = cleanupTask.catch(() => { /* ignore */ });
@@ -854,9 +872,7 @@ export async function restoreWindowGroup(groupId: string): Promise<void> {
 export async function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void> {
   storageLock = storageLock
     .then(async () => {
-      const v2Data = await getStorageV2();
-      removeSnoozedTabV2(tab.id, v2Data);
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(() => [tab.id]);
     })
     .catch((err) => {
       console.warn("Error removing snoozed tab:", err);
@@ -867,17 +883,7 @@ export async function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void>
 export async function removeWindowGroup(groupId: string): Promise<void> {
   storageLock = storageLock
     .then(async () => {
-      const v2Data = await getStorageV2();
-      // Find IDs in group
-      const itemIdsToRemove: string[] = [];
-      for (const id in v2Data.items) {
-        if (v2Data.items[id].groupId === groupId) {
-          itemIdsToRemove.push(id);
-        }
-      }
-      itemIdsToRemove.forEach(id => removeSnoozedTabV2(id, v2Data));
-
-      await saveStorageV2(v2Data);
+      await removeItemsAndSave(v2Data => Object.keys(v2Data.items).filter(id => v2Data.items[id].groupId === groupId));
     })
     .catch((err) => {
       console.warn("Error removing window group:", err);
