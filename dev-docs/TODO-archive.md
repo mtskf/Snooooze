@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] ⚠️ 🐛 [S] **起動時にアラームを再作成していない** - `serviceWorker.ts:25-40`。`onStartup` で `popCheck` アラームの存在を確認せず、`onInstalled` でも `initStorage()` の後に作成するため、`initStorage` が throw すると復元が一切動かなくなる。対応: 両リスナーで `initStorage` より前に `alarms.get` → 無ければ作成 (PR #158)
 - [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** (PR #152) - `Popup.tsx`。ショートカットが service worker への GET_SETTINGS 往復（cold start 含む）が終わるまで無反応。対応: ポップアップは `chrome.storage.local` から直接読む（`getSettingsWithDefaults`）。設定が届くまでは Pick Date / Inbox / Settings を含む全ショートカットを空にする（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [x] 💡✨[S] Favicon欠落時のフォールバック: `SnoozedList` で `favicon` が無い/読込エラー時にGlobeアイコンを表示。
 - [x] ⚠️✨[S] Undo削除: グループ/タブ削除後に5秒間「元に戻す」トーストを表示。誤削除防止。
