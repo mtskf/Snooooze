@@ -91,7 +91,8 @@ describe('Popup', () => {
     // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
     mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
-    vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
+    const tomorrow = new Date('2024-01-02T08:00:00Z');
+    vi.mocked(getTime).mockImplementation(async (key: string) => (key === 'tomorrow' ? tomorrow : new Date(0)));
 
     render(<Popup />);
     await screen.findByText('X');
@@ -99,7 +100,11 @@ describe('Popup', () => {
 
     await waitFor(() => {
       expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'snooze', tab: expect.objectContaining({ id: 1 }) }),
+        expect.objectContaining({
+          action: 'snooze',
+          tab: expect.objectContaining({ id: 1 }),
+          popTime: tomorrow.getTime(),
+        }),
         expect.any(Function)
       );
     });
@@ -117,8 +122,16 @@ describe('Popup', () => {
     );
 
     render(<Popup />);
-    fireEvent.keyDown(window, { key: 'p' });
+    // Default keys for Pick Date, Inbox, Settings and a snooze option: none may act yet.
+    for (const key of ['p', 'i', ',', 't']) {
+      fireEvent.keyDown(window, { key });
+    }
+    await act(async () => {});
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
 
     await act(async () => {
       resolveStorage({ settings: { shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
