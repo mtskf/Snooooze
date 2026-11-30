@@ -24,7 +24,7 @@ export async function checkStorageSize(): Promise<void> {
     const storageData = await storage.getLocal(['sizeWarningActive', 'lastSizeWarningAt']);
     const wasActive = (storageData.sizeWarningActive as boolean) || false;
 
-    // If API is unsupported (returns 0), clear any existing warning and skip check
+    // If the size could not be read (returns 0), clear any existing warning and skip check
     if (bytesUsed === 0) {
       if (wasActive) {
         await storage.setLocal({ sizeWarningActive: false });

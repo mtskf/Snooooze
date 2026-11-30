@@ -111,14 +111,6 @@ describe('ChromeApi', () => {
       expect(result).toBe(1024);
     });
 
-    it('returns 0 if getBytesInUse is not supported', async () => {
-      (chrome.storage.local as { getBytesInUse?: unknown }).getBytesInUse = undefined;
-
-      const result = await storage.getBytesInUse(null);
-
-      expect(result).toBe(0);
-    });
-
     it('returns 0 on error', async () => {
       (chrome.storage.local.getBytesInUse as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('API error'));
 
@@ -137,14 +129,6 @@ describe('ChromeApi', () => {
 
       expect(chrome.storage.session.get).toHaveBeenCalledWith('sessionKey');
       expect(result).toEqual(mockData);
-    });
-
-    it('returns empty object if session storage is not supported', async () => {
-      (chrome.storage as { session?: unknown }).session = undefined;
-
-      const result = await storage.getSession('key');
-
-      expect(result).toEqual({});
     });
 
     it('returns empty object on error', async () => {

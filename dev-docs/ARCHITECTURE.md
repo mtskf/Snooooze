@@ -159,7 +159,7 @@ src/
 ## Critical Constraints
 
 - **No DOM API** in Service Worker
-- **Storage quota**: 10MB limit, warn at 8MB (80% threshold); Firefox: disabled (`getBytesInUse` unsupported)
+- **Storage quota**: 10MB limit, warn at 8MB (80% threshold)
 - **URL validation**: Must exclude RESTRICTED_PROTOCOLS
 - **Tab close safety**: Always save first
 - **Restore retry**: 3x before reschedule

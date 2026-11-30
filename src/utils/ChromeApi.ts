@@ -5,7 +5,7 @@
  * - Consistent error handling
  * - Testable interface (easy to mock)
  * - Type safety with TypeScript
- * - Graceful fallbacks for unsupported APIs (e.g., Firefox)
+ * - Safe fallbacks where a failed call is non-critical
  */
 
 import type { NotificationOptions } from '../types';
@@ -51,13 +51,10 @@ export const storage = {
   },
 
   /**
-   * Gets storage size in bytes (returns 0 if unsupported)
+   * Gets storage size in bytes (returns 0 on error)
    */
   async getBytesInUse(keys: string[] | null): Promise<number> {
     try {
-      if (typeof chrome.storage.local.getBytesInUse !== 'function') {
-        return 0; // Unsupported (e.g., Firefox)
-      }
       return await chrome.storage.local.getBytesInUse(keys);
     } catch (error) {
       console.warn('Storage.getBytesInUse failed:', error);
@@ -66,13 +63,10 @@ export const storage = {
   },
 
   /**
-   * Gets data from chrome.storage.session (fallback to empty object if unsupported)
+   * Gets data from chrome.storage.session (returns an empty object on error)
    */
   async getSession(keys: string | string[] | null): Promise<Record<string, unknown>> {
     try {
-      if (!chrome.storage.session) {
-        return {}; // Firefox doesn't support session storage
-      }
       return await chrome.storage.session.get(keys);
     } catch (error) {
       console.warn('Storage.getSession failed:', error);
@@ -81,13 +75,10 @@ export const storage = {
   },
 
   /**
-   * Sets data in chrome.storage.session (no-op if unsupported)
+   * Sets data in chrome.storage.session (logs and continues on error)
    */
   async setSession(items: Record<string, unknown>): Promise<void> {
     try {
-      if (!chrome.storage.session) {
-        return; // Firefox doesn't support session storage
-      }
       await chrome.storage.session.set(items);
     } catch (error) {
       console.warn('Storage.setSession failed:', error);
@@ -95,13 +86,10 @@ export const storage = {
   },
 
   /**
-   * Removes keys from chrome.storage.session (no-op if unsupported)
+   * Removes keys from chrome.storage.session (logs and continues on error)
    */
   async removeSession(keys: string | string[]): Promise<void> {
     try {
-      if (!chrome.storage.session) {
-        return;
-      }
       await chrome.storage.session.remove(keys);
     } catch (error) {
       console.warn('Storage.removeSession failed:', error);

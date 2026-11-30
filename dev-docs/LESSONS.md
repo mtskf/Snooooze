@@ -18,7 +18,6 @@ Key insights and patterns learned during development. Read this before starting 
 - **Defensive Storage**: Always check for null/undefined before accessing storage properties. Initialize with defaults.
 - **Promise Safety**: Always `.catch()` inside promise chains when using the mutex pattern (`p = p.then(...)`) to prevent permanent locks.
 - **Infinite Loops**: In periodic tasks (`popCheck`), ensure failed items are modified/flagged to prevent retry loops.
-- **Firefox Compatibility**: Feature-detect `chrome.storage.session` before use.
 - **Error Handling**: Wrap critical reads (`getSettings`) in try-catch with safe fallbacks.
 
 ## 🧪 Testing & Process

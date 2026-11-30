@@ -182,3 +182,8 @@ Documents significant architectural decisions made during development.
     - **Error Handling**: Uniform error handling and logging across the codebase
     - **Maintainability**: Easier to add retry logic, rate limiting, or API pattern updates in one place
     - **Code Quality**: Reduced code duplication and improved readability with consistent async/await patterns
+
+## ADR-029: Chrome-only Target (Firefox Dropped)
+- **Context**: A Firefox manifest and `build:firefox` script existed, but the build never worked (popup/options paths missing from `dist/`, `service_worker` background instead of `background.scripts`) and nobody tested it. The Firefox fallbacks in ADR-013 and ADR-028 kept code paths alive for a target that did not ship.
+- **Decision**: Support Chrome only. Remove the Firefox manifest, the build script, the `about:addons` branch in the shortcut settings, and the `chrome.storage.session` / `getBytesInUse` feature detection in `ChromeApi.ts`.
+- **Consequences**: Supersedes the Firefox parts of ADR-013 and ADR-028. The existing try/catch in `ChromeApi.ts` still turns a failed session-storage or size read into a safe default, so behaviour on error is unchanged. Re-adding Firefox would need a working manifest and real testing, not a revival of the old fallbacks.
