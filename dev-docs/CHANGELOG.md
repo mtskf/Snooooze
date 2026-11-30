@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.3.4 - 2026-11-30
+
+### Fixed
+- **Notifications**: Restore-failed, recovery and storage-warning notifications now show. The icon path is resolved against the extension root (#154, #163).
+- **Restored tabs reopening**: Restored tabs are cleaned up from the schedule before failure handling runs, so a failing notification can't make them reopen (#154).
+- **Options page links**: The popup and notifications open the Options page at its built path (#155).
+- **Snoozes not restoring after install/startup**: The restore alarm is ensured on every install and browser start (#158).
+- **Restore with no open window**: The restored tab opens in a new window without an extra blank tab (#160).
+- **Popup shortcuts**: Shortcuts work immediately after opening the popup (#152).
+- **Recovery keeps new snoozes**: Repairing corrupted storage keeps tabs snoozed after the corruption instead of reverting to an older backup (#161).
+
+### Removed
+- **Firefox build**: The unsupported Firefox build was dropped (#157).
+
 ## v0.3.1 - 2026-01-06
 
 ### Fixed
