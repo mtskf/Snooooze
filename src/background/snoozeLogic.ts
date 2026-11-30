@@ -562,36 +562,37 @@ export async function popCheck(): Promise<PopCheckResult | number> {
     return 0;
   }
 
-  const v2Data = await getStorageV2();
-  const now = Date.now();
+  isRestoring = true;
+  try {
+    const v2Data = await getStorageV2();
+    const now = Date.now();
 
-  const tabsToPop: SnoozedItemV2[] = [];
+    const tabsToPop: SnoozedItemV2[] = [];
 
-  for (const timeStr of Object.keys(v2Data.schedule).sort()) {
-    const time = parseInt(timeStr);
-    if (time < now) {
-      const ids = v2Data.schedule[timeStr];
-      ids.forEach(id => {
-        if (v2Data.items[id]) {
-          tabsToPop.push(v2Data.items[id]);
-        }
-      });
+    for (const timeStr of Object.keys(v2Data.schedule).sort()) {
+      const time = parseInt(timeStr);
+      if (time < now) {
+        const ids = v2Data.schedule[timeStr];
+        ids.forEach(id => {
+          if (v2Data.items[id]) {
+            tabsToPop.push(v2Data.items[id]);
+          }
+        });
+      }
     }
-  }
 
-  if (tabsToPop.length > 0) {
-    try {
-      isRestoring = true;
+    if (tabsToPop.length > 0) {
       await restoreTabs(tabsToPop);
-    } catch (e) {
-      // Called fire-and-forget from the alarm handler: log instead of an unhandled rejection
-      console.error('Failed to restore snoozed tabs:', e);
-    } finally {
-      isRestoring = false;
     }
-  }
 
-  return { count: tabsToPop.length };
+    return { count: tabsToPop.length };
+  } catch (e) {
+    // Called fire-and-forget from the alarm/startup handlers: log instead of an unhandled rejection
+    console.error('Failed to restore snoozed tabs:', e);
+    return 0;
+  } finally {
+    isRestoring = false;
+  }
 }
 
 

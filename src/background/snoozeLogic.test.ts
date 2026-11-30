@@ -13,6 +13,7 @@ import {
   getExportData,
 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
+import { NOTIFICATION_ICON_URL } from '../utils/constants';
 
 // Type for V2 storage data in tests (version is optional for flexibility)
 interface TestStorageV2 {
@@ -260,7 +261,10 @@ describe('snoozeLogic.js (V2)', () => {
 
              await checkStorageSize();
 
-             expect(chrome.notifications.create).toHaveBeenCalled();
+             expect(chrome.notifications.create).toHaveBeenCalledWith(
+                 'storage-warning',
+                 expect.objectContaining({ iconUrl: NOTIFICATION_ICON_URL })
+             );
         });
     });
 
@@ -599,6 +603,7 @@ describe('snoozeLogic.js (V2)', () => {
                 'restore-failed',
                 expect.objectContaining({
                     type: 'basic',
+                    iconUrl: NOTIFICATION_ICON_URL,
                     title: expect.stringContaining('restore'),
                     message: expect.any(String)
                 })
@@ -700,18 +705,42 @@ describe('snoozeLogic.js (V2)', () => {
                 if (url === badItem.url) throw new Error('Permanent failure');
                 return { id: 1 };
             });
-            chromeMock.notifications.create.mockRejectedValue(new Error('Unable to download all specified images.'));
+            // Snapshot storage at notification time: cleanup must already have happened
+            let storedAtNotify: TestStorageV2 | undefined;
+            chromeMock.notifications.create.mockImplementation(async () => {
+                storedAtNotify = structuredClone(stored);
+                throw new Error('Unable to download all specified images.');
+            });
 
             try {
-                await expect(runPopCheckWithTimers()).resolves.toEqual({ count: 2 });
+                await expect(runPopCheckWithTimers()).resolves.toBe(0);
+
+                expect(chromeMock.notifications.create).toHaveBeenCalledWith('restore-failed', expect.anything());
+                expect(storedAtNotify!.items[okItem.id]).toBeUndefined();
 
                 expect(stored.items[okItem.id]).toBeUndefined();
-                expect(stored.items[badItem.id]).toBeDefined();
+                const retryAt = stored.items[badItem.id].popTime;
+                expect(retryAt).toBeGreaterThanOrEqual(MOCK_TIME + RESCHEDULE_DELAY_MS);
+                expect(retryAt).toBeLessThan(MOCK_TIME + RESCHEDULE_DELAY_MS + 1000);
+                expect(stored.schedule[retryAt]).toEqual([badItem.id]);
                 expect(stored.schedule[popTime]).toBeUndefined();
             } finally {
                 chromeMock.storage.local.set.mockReset();
                 chromeMock.tabs.create.mockReset();
                 chromeMock.notifications.create.mockReset();
+            }
+        });
+
+        test('should not reject when the initial storage read fails', async () => {
+            // popCheck is called fire-and-forget, so any rejection would be unhandled
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            chromeMock.storage.local.get.mockRejectedValue(new Error('storage unavailable'));
+
+            try {
+                await expect(popCheck()).resolves.toBe(0);
+                expect(consoleError).toHaveBeenCalledWith('Failed to restore snoozed tabs:', expect.any(Error));
+            } finally {
+                consoleError.mockRestore();
             }
         });
     });
