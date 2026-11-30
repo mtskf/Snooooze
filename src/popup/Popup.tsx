@@ -112,9 +112,11 @@ export default function Popup() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
   const [scope, setScope] = useState<Scope>("selected"); // 'selected' | 'window'
-  const [pickDateShortcut, setPickDateShortcut] = useState("P");
-  const [snoozedItemsShortcut, setSnoozedItemsShortcut] = useState("I");
-  const [settingsShortcut, setSettingsShortcut] = useState(",");
+  // Shortcut state starts empty: binding defaults before stored settings arrive
+  // could fire the wrong action for a user who has reassigned keys.
+  const [pickDateShortcut, setPickDateShortcut] = useState("");
+  const [snoozedItemsShortcut, setSnoozedItemsShortcut] = useState("");
+  const [settingsShortcut, setSettingsShortcut] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(-1); // -1 = no focus, 0-6 = items, 7 = pick date
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);

@@ -13,7 +13,7 @@
 
 ## Completed
 
-- [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** - ポップアップの設定読み込みを service worker への GET_SETTINGS 往復から `chrome.storage.local` の直接読み（`getSettingsWithDefaults`）に変更。worker の起動待ちが無くなる。設定が届くまでの一瞬はショートカット空のまま（デフォルトを先に有効にすると、カスタム設定のユーザーで誤スヌーズしうるため）
+- [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** - ポップアップの設定読み込みを service worker への GET_SETTINGS 往復から `chrome.storage.local` の直接読み（`getSettingsWithDefaults`）に変更。worker の起動待ちが無くなる。設定が届くまでの一瞬は Pick Date / Inbox / Settings を含む全ショートカットが空（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [x] 💡✨[S] Favicon欠落時のフォールバック: `SnoozedList` で `favicon` が無い/読込エラー時にGlobeアイコンを表示。
 
 - [x] ⚠️✨[S] Undo削除: グループ/タブ削除後に5秒間「元に戻す」トーストを表示。誤削除防止。
@@ -62,7 +62,7 @@
 - [ ] 💡 🐛 [S] **仮想フォーカスと DOM フォーカスの不一致** - `useKeyboardNavigation.ts:96-105`。Tab で DOM フォーカスを A に移しても `focusedIndex` が B なら Enter で B がスヌーズされる。対応: roving tabindex で実フォーカスに一本化
 - [ ] 💡 🐛 [S] **オプション画面の操作失敗がユーザーに見えない** - `Options.tsx:161-171, :188-196, :198-204`。全消去・削除・グループ復元・設定保存の失敗が `console.error` のみ。`Options.tsx:139` の `storage.removeSession` は await も catch も無い。対応: 各 catch で `toast.error`、`.catch` を追加
 - [ ] 💡 🔧 [M] **storage 使用量が必要量の約 4 倍** - `snoozeLogic.ts:23, :176`。本体＋フルバックアップ 3 世代に加え favicon（data: URI のことが多い）も保存。新バックアップを書いてから古いものを削るため、上限付近でバックアップ書き込みが失敗する。対応: 先に古いバックアップを削る、data: favicon を保存しない（または `unlimitedStorage`）
-- [ ] 💡 🔧 [S] **`SET_SNOOZED_TABS` が検証とバックアップを通らない** - `snoozeLogic.ts:107-137`、`messages.ts:177`。UI で使うのは全消去だけ。全消去がバックアップを更新しないので、後のリカバリーで消したタブが戻る。対応: 公開 action を削除し、全消去を `saveStorageV2` 経由に
+- [ ] 💡 🔧 [S] **全消去がバックアップを更新せず、`SET_SNOOZED_TABS` は検証を通らない** - 全消去（`Options.tsx:200`）は `CLEAR_ALL_SNOOZED_TABS` を送り、ハンドラー（`messages.ts:210`）が共有の `setSnoozedTabs`（`snoozeLogic.ts:107-137`）で空データを書く。この経路はバックアップを更新しないので、後のリカバリーで消したタブが戻りうる。`SET_SNOOZED_TABS`（`messages.ts:177`）は同じヘルパーを検証なしで公開しており、UI からは使われていない。対応: 全消去は成功を返す前にバックアップも空にする（`saveStorageV2` の 2 秒 debounce 任せだと、その間のリカバリーで古いバックアップが選ばれる）。未使用の `SET_SNOOZED_TABS` は削除
 - [ ] 💡 🔧 [S] **「Later today」と早朝判定の時刻計算** - `timeUtils.ts:39` は時計の 1 時間を足すため、夏時間が終わる日は実 2 時間になりうる。:55 の早朝判定は時だけ比較し、start-day 8:30 の 8:15 に「Tomorrow」が今日の 8:30 を飛ばす（SPEC 側も曖昧）。対応: `now + 3600000`、時分で比較、SPEC を明記
 - [ ] 💡 ✨ [M] **アクセシビリティ** - アイコンだけのボタン（`Popup.tsx:339-362`、SnoozedList のゴミ箱、`Options.tsx:310` の検索クリア）に `aria-label` が無い。検索 Input と ShortcutEditor の入力に label が無い。グループ見出し（`SnoozedList.tsx:104-112`）はクリックできる div で、キーボードでグループ復元できない。ゴミ箱ボタンはキーボードフォーカス時も不可視（`focus-visible:opacity-100` を追加）。カレンダーのオーバーレイ（`Popup.tsx:413`）に focus trap と dialog role が無い
 - [ ] 💡 🔧 [S] **キーボードフックの依存配列** - `useKeyboardNavigation.ts:182-196` が `isCalendarOpen` を deps に含まず、`displayItems` とハンドラーが毎 render 新しいことで偶然動いている（毎 render リスナーを張り直す）。対応: deps に追加し、memo 化するか ref 経由で最新値を読む

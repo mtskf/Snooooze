@@ -37,6 +37,7 @@ vi.mock('@/components/ui/calendar', () => ({
 }));
 
 import { snooze } from '../background/snoozeLogic';
+import { getTime } from '../utils/timeUtils';
 
 function mockStoredSettings(settings?: Record<string, unknown>) {
   (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -86,14 +87,45 @@ describe('Popup', () => {
     });
   });
 
-  it('applies stored shortcuts without waiting for the service worker', async () => {
+  it('snoozes with a stored shortcut without waiting for the service worker', async () => {
     // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
     mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
+    vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
 
     render(<Popup />);
+    await screen.findByText('X');
+    fireEvent.keyDown(window, { key: 'x' });
 
-    expect(await screen.findByText('X')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', tab: expect.objectContaining({ id: 1 }) }),
+        expect.any(Function)
+      );
+    });
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'getSettings' }),
+      expect.anything()
+    );
+  });
+
+  it('keeps reassigned keys inactive until stored settings arrive', async () => {
+    // Pick Date moved to X and P given to Tomorrow: P must not open the calendar meanwhile.
+    let resolveStorage: (value: Record<string, unknown>) => void = () => {};
+    (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Promise((resolve) => { resolveStorage = resolve; })
+    );
+
+    render(<Popup />);
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveStorage({ settings: { shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
+    });
+    fireEvent.keyDown(window, { key: 'x' });
+
+    expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
   });
 
   it('falls back to default shortcuts when reading settings fails', async () => {
