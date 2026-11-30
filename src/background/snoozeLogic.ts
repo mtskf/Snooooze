@@ -660,8 +660,9 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
         const { success } = await withRetry(async () => {
           if (windowId === undefined) {
             // No window open: the first tab opens the window, so no blank new-tab page is left behind.
-            // Seeding per tab keeps one failing URL from failing the rest.
-            const win = await windows.create({ url: tab.url });
+            // Seeding per tab keeps one failing URL from failing the rest. incognito: false makes forced-Incognito
+            // Chrome reject before opening the URL, instead of opening it and withholding the window.
+            const win = await windows.create({ url: tab.url, incognito: false });
             // Like the group path: only a window that holds the tab counts as restored
             if (win?.id === undefined || !win.tabs?.length) {
               if (win?.id !== undefined) await windows.remove(win.id).catch(() => { /* ignore */ });

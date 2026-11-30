@@ -763,7 +763,7 @@ describe('snoozeLogic.js (V2)', () => {
 
                 // An empty windows.create({}) would leave a blank new-tab page next to the restored tabs
                 expect(chromeMock.windows.create).toHaveBeenCalledTimes(1);
-                expect(chromeMock.windows.create).toHaveBeenCalledWith({ url: first.url });
+                expect(chromeMock.windows.create).toHaveBeenCalledWith({ url: first.url, incognito: false });
                 expect(chromeMock.tabs.create).toHaveBeenCalledTimes(1);
                 expect(chromeMock.tabs.create).toHaveBeenCalledWith({ windowId: 555, url: second.url, active: false });
                 expect(stored.items).toEqual({});
