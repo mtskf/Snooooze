@@ -174,7 +174,7 @@ interface SanitizedV2Data {
  */
 export function buildSchedule(items: Record<string, SnoozedItemV2>): Record<string, string[]> {
   const schedule: Record<string, string[]> = {};
-  for (const id in items) {
+  for (const id of Object.keys(items)) {
     const key = String(items[id].popTime);
     (schedule[key] ??= []).push(id);
   }
@@ -190,7 +190,8 @@ export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
     return { items: {}, schedule: {} };
   }
 
-  const items: Record<string, SnoozedItemV2> = {};
+  // Null prototype: any stored ID, even "__proto__", stays an own entry
+  const items: Record<string, SnoozedItemV2> = Object.create(null);
   for (const [id, item] of Object.entries(v2Data.items)) {
     if (!isPlainObject(item)) continue;
     if (validateTabEntry(item).valid && item.id === id && isRestorableUrl(item.url)) {

@@ -76,9 +76,10 @@ async function getStorageV2(): Promise<StorageV2> {
   const stored = await storage.getLocal(['snoooze_v2', 'snoozedTabs']);
   const raw = stored.snoooze_v2;
 
-  // Not corruption: an absent key (fresh install), or no V2 object yet beside a legacy
-  // store, which initStorage migrates. A non-object without legacy data is repaired below.
-  if (raw === undefined || (!isPlainObject(raw) && stored.snoozedTabs)) {
+  // Not corruption: an absent key (fresh install), or an empty value beside a legacy store,
+  // which initStorage migrates (the same rule base initStorage used). Anything else invalid,
+  // including a truthy non-object, is repaired below so a V2 backup still wins.
+  if (raw === undefined || (!raw && stored.snoozedTabs)) {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
   if (validateSnoozedTabsV2(raw).valid) {
@@ -310,11 +311,6 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
  * item the current data has but cannot keep. Whole-backup recovery is the fallback for when
  * current data has no usable items map.
  */
-// A store's own schema version, defaulted only when absent: repair must not relabel it
-function versionOf(store: unknown): number {
-  return isPlainObject(store) && typeof store.version === 'number' ? store.version : CURRENT_SCHEMA_VERSION;
-}
-
 function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; result: RecoveryResult } {
   const backups = Object.keys(all)
     .filter(k => k.startsWith(BACKUP_PREFIX))
@@ -334,7 +330,8 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
     }
     const tabCount = Object.keys(items).length;
     return {
-      data: { version: versionOf(current), items, schedule: buildSchedule(items) },
+      // Rebuilt from V2 maps, so it is V2 whatever the old tag said
+      data: { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) },
       result: { recovered: true, tabCount, sanitized: true }
     };
   }
@@ -342,7 +339,8 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   // First pass: newest fully valid backup
   for (const backup of backups) {
     if (validateSnoozedTabsV2(backup).valid) {
-      const data = { ...(backup as StorageV2), version: versionOf(backup) };
+      // Restored as-is, so it keeps its own version tag; only a missing one is filled in
+      const data = { ...(backup as StorageV2), version: (backup as StorageV2).version ?? CURRENT_SCHEMA_VERSION };
       return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
     }
   }
@@ -352,7 +350,7 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   for (const backup of backups) {
     const sanitized = sanitizeSnoozedTabsV2(backup);
     if (Object.keys(sanitized.items).length > Object.keys(best?.items ?? {}).length) {
-      best = { ...sanitized, version: versionOf(backup) };
+      best = { ...sanitized, version: CURRENT_SCHEMA_VERSION }; // rebuilt V2 maps
     }
   }
   if (best) {

@@ -390,16 +390,47 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(mockStorage.snoozedTabs_legacy_backup).toBeDefined();
     });
 
-    it('recovery keeps an explicit version even when the backup needs sanitizing', async () => {
+    it('a rebuilt backup is stored as V2 even if tagged otherwise, and survives startup', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       mockStorage = {
-        [backupKey]: { version: 3, items: { t1 }, schedule: { [t1.popTime + 1]: ['t1'] } },
+        // V2-shaped but tagged version 1, with a dangling ID: needs sanitizing
+        [backupKey]: { version: 1, items: { t1 }, schedule: { [t1.popTime]: ['t1', 'dangling'] } },
         snoooze_v2: { items: 'broken', schedule: {} },
+        settings: {},
       };
 
-      await getSnoozedTabsV2();
+      await initStorage();
 
-      expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(3);
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+    });
+
+    it('a truthy corrupt V2 value with leftover legacy data still recovers the V2 backup', async () => {
+      const recent = createItem('recent', MOCK_TIME + 1000);
+      mockStorage = {
+        [backupKey]: { version: 2, items: { recent }, schedule: { [recent.popTime]: ['recent'] } },
+        snoooze_v2: 'corrupt',
+        snoozedTabs: { tabCount: 1, [MOCK_TIME + 5000]: [{ id: 'legacy', url: TAB_URL, popTime: MOCK_TIME + 5000, creationTime: 1 }] },
+        settings: {},
+      };
+
+      await initStorage();
+
+      expect(Object.keys((mockStorage.snoooze_v2 as TestStorageV2).items)).toEqual(['recent']);
+    });
+
+    it('a broken live item with ID "__proto__" is replaced by its backup copy', async () => {
+      const proto = createItem('__proto__', MOCK_TIME + 1000);
+      // JSON.parse makes "__proto__" an own key, as stored data would have it
+      const live = JSON.parse(`{"version":2,"items":{"__proto__":${JSON.stringify({ ...proto, popTime: 'bad' })}},"schedule":{}}`);
+      const backup = JSON.parse(`{"version":2,"items":{"__proto__":${JSON.stringify(proto)}},"schedule":{"${proto.popTime}":["__proto__"]}}`);
+      mockStorage = { [backupKey]: backup, snoooze_v2: live };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(Object.hasOwn(result.items, '__proto__')).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(result.items, '__proto__')?.value).toEqual(proto);
+      expect(result.schedule).toEqual({ [proto.popTime]: ['__proto__'] });
+      expect(Object.hasOwn((mockStorage.snoooze_v2 as TestStorageV2).items, '__proto__')).toBe(true);
     });
 
     it('recovery keeps an explicit backup version', async () => {
