@@ -98,7 +98,6 @@ Defined in `constants.ts`:
 - Warning: 8MB (80%), Clear: 7MB (70%) - hysteresis pattern
 - Notify once per 24h (separate cooldown from recovery notifications)
 - In-app banner in Options
-- Firefox: Disabled (`getBytesInUse` unsupported)
 
 **UI Features:**
 
