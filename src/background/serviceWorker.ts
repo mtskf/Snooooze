@@ -124,7 +124,7 @@ async function showPendingRecoveryNotification(): Promise<void> {
         // Show notification
         await notifications.create('recovery-notification', {
           type: 'basic',
-          iconUrl: NOTIFICATION_ICON_URL,
+          iconUrl: runtime.getURL(NOTIFICATION_ICON_URL),
           title: 'Snooooze Data Recovered',
           message: tabCount > 0
             ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''}.`

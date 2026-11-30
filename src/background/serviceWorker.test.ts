@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NOTIFICATION_ICON_URL } from '../utils/constants';
 
+// Chrome resolves a relative iconUrl against the service worker's URL
+// (assets/background.js), so notifications must get the absolute getURL result.
+const EXPECTED_ICON_URL = `chrome-extension://fake-id/${NOTIFICATION_ICON_URL}`;
+
 // Mock snoozeLogic module
 vi.mock('./snoozeLogic', () => ({
   initStorage: vi.fn().mockResolvedValue(undefined),
@@ -294,7 +298,7 @@ describe('serviceWorker onInstalled event', () => {
     // Should create notification
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Recovered 5 snoozed tabs.',
       priority: 1
@@ -346,7 +350,7 @@ describe('serviceWorker onInstalled event', () => {
     // Should create notification (cooldown expired)
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Recovered 3 snoozed tabs.',
       priority: 1
@@ -372,7 +376,7 @@ describe('serviceWorker onInstalled event', () => {
     // Should create notification (first time, no previous notification)
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Recovered 2 snoozed tabs.',
       priority: 1
@@ -421,7 +425,7 @@ describe('serviceWorker onInstalled event', () => {
     // Should create notification with corruption message
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Snoozed tabs data was reset due to corruption.',
       priority: 1
@@ -446,7 +450,7 @@ describe('serviceWorker onInstalled event', () => {
     // Should create notification with singular "tab" (no 's')
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Recovered 1 snoozed tab.',
       priority: 1
@@ -716,7 +720,7 @@ describe('serviceWorker onStartup event', () => {
     // Should create notification
     expect(notificationsCreateMock).toHaveBeenCalledWith('recovery-notification', {
       type: 'basic',
-      iconUrl: NOTIFICATION_ICON_URL,
+      iconUrl: EXPECTED_ICON_URL,
       title: 'Snooooze Data Recovered',
       message: 'Recovered 3 snoozed tabs.',
       priority: 1

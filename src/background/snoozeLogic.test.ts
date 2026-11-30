@@ -15,6 +15,10 @@ import {
 import type { SnoozedItemV2 } from '../types';
 import { NOTIFICATION_ICON_URL } from '../utils/constants';
 
+// Chrome resolves a relative iconUrl against the service worker's URL
+// (assets/background.js), so notifications must get the absolute getURL result.
+const EXPECTED_ICON_URL = `chrome-extension://fake-id/${NOTIFICATION_ICON_URL}`;
+
 // Type for V2 storage data in tests (version is optional for flexibility)
 interface TestStorageV2 {
   version?: number;
@@ -56,6 +60,9 @@ const chromeMock = {
   },
   notifications: {
       create: vi.fn()
+  },
+  runtime: {
+      getURL: vi.fn((path: string) => `chrome-extension://fake-id/${path}`)
   },
   action: {
       setBadgeText: vi.fn(),
@@ -263,7 +270,7 @@ describe('snoozeLogic.js (V2)', () => {
 
              expect(chrome.notifications.create).toHaveBeenCalledWith(
                  'storage-warning',
-                 expect.objectContaining({ iconUrl: NOTIFICATION_ICON_URL })
+                 expect.objectContaining({ iconUrl: EXPECTED_ICON_URL })
              );
         });
     });
@@ -603,7 +610,7 @@ describe('snoozeLogic.js (V2)', () => {
                 'restore-failed',
                 expect.objectContaining({
                     type: 'basic',
-                    iconUrl: NOTIFICATION_ICON_URL,
+                    iconUrl: EXPECTED_ICON_URL,
                     title: expect.stringContaining('restore'),
                     message: expect.any(String)
                 })
