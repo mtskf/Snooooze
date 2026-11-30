@@ -6,6 +6,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   SCHEMA_MIGRATIONS
 } from './schemaVersioning';
+import { validateSnoozedTabsV2 } from '../utils/validation';
 import type { StorageV2 } from '../types';
 
 describe('Schema Versioning', () => {
@@ -107,6 +108,42 @@ describe('Schema Versioning', () => {
       expect(Object.keys(result.items).length).toBe(1);
       const item = Object.values(result.items)[0];
       expect(item.url).toBe('https://example.com');
+    });
+
+    it('V1→V2 migration schedules by each entry\'s popTime and drops invalid times', async () => {
+      // V1 bucket key and entry popTime can disagree; popTime wins
+      const v1Data = {
+        '1000': [
+          { id: 'moved', url: 'https://example.com', popTime: 2000, creationTime: 900 },
+          { id: 'huge', url: 'https://example.com', popTime: 1e21, creationTime: 900 },
+        ]
+      };
+
+      const result = await runMigrations(v1Data, 1, 2);
+
+      expect(Object.keys(result.items)).toEqual(['moved']);
+      expect(result.schedule).toEqual({ '2000': ['moved'] });
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+
+    it('V1→V2 migration keeps a popTime of 0 instead of the bucket time', async () => {
+      const result = await runMigrations({ '9999999999999': [{ id: 'zero', url: 'https://example.com', popTime: 0, creationTime: 1 }] }, 1, 2);
+      expect(result.schedule).toEqual({ '0': ['zero'] });
+    });
+
+    it('V1→V2 migration replaces a non-string id instead of throwing', async () => {
+      const result = await runMigrations({ '2000': [
+        { id: { toString: null }, url: 'https://example.com', popTime: 2000, creationTime: 1 },
+        { id: 'ok', url: 'https://example.com', popTime: 2000, creationTime: 1 },
+      ] }, 1, 2);
+      expect(Object.keys(result.items)).toHaveLength(2);
+      expect(result.items.ok).toBeDefined();
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+
+    it('V1→V2 migration skips non-object entries without throwing', async () => {
+      const result = await runMigrations({ '2000': [null, 'x', { id: 'ok', url: 'https://example.com', popTime: 2000, creationTime: 1 }] }, 1, 2);
+      expect(Object.keys(result.items)).toEqual(['ok']);
     });
 
     it('returns data unchanged if already at target version', async () => {

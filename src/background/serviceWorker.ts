@@ -53,7 +53,9 @@ chrome.runtime.onStartup.addListener(onBoot);
 
 chrome.alarms.onAlarm.addListener((alarm: chrome.alarms.Alarm) => {
   if (alarm.name === POP_CHECK_ALARM) {
-    popCheck();
+    // popCheck's read may repair storage and queue a count, so check after it.
+    // Storage can be repaired on any read, not only at boot; this surfaces it within a minute.
+    popCheck().finally(checkPendingRecoveryNotification);
   }
 });
 
@@ -94,12 +96,20 @@ async function handleMessage(
   }
 }
 
+// Boot and the alarm both check; chaining keeps one pending count from showing twice
+let recoveryNotificationCheck = Promise.resolve();
+
+function checkPendingRecoveryNotification(): Promise<void> {
+  recoveryNotificationCheck = recoveryNotificationCheck.then(showPendingRecoveryNotification);
+  return recoveryNotificationCheck;
+}
+
 /**
- * Check for pending recovery notification and show it (with deduplication)
+ * Show a pending recovery notification (with deduplication). Never throws.
  */
-async function checkPendingRecoveryNotification(): Promise<void> {
+async function showPendingRecoveryNotification(): Promise<void> {
   try {
-    // Check if there's a pending notification from initStorage
+    // Check if there's a pending notification from a storage repair
     const session = await storage.getSession(['pendingRecoveryNotification', 'lastRecoveryNotifiedAt']);
 
     if (session.pendingRecoveryNotification !== undefined) {
@@ -117,7 +127,7 @@ async function checkPendingRecoveryNotification(): Promise<void> {
           iconUrl: runtime.getURL(NOTIFICATION_ICON_URL),
           title: 'Snooooze Data Recovered',
           message: tabCount > 0
-            ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''} from backup.`
+            ? `Recovered ${tabCount} snoozed tab${tabCount > 1 ? 's' : ''}.`
             : 'Snoozed tabs data was reset due to corruption.',
           priority: 1
         });

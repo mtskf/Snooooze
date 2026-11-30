@@ -131,6 +131,71 @@ describe('validation', () => {
     });
   });
 
+  describe('validateSnoozedTabsV2 schedule consistency', () => {
+    const POP = 1704067200000;
+    const item = (id: string, popTime: number = POP) =>
+      ({ id, url: 'https://example.com', creationTime: 1704000000000, popTime });
+
+    it('accepts a canonical store', () => {
+      expect(validateSnoozedTabsV2({ items: { a: item('a') }, schedule: { [POP]: ['a'] } }).valid).toBe(true);
+    });
+
+    it('rejects values that cannot be stringified without throwing', () => {
+      const bad = { id: 'a', url: 'https://example.com', creationTime: 1, popTime: { toString: null } };
+      expect(() => validateSnoozedTabsV2({ items: { a: bad }, schedule: { x: ['a'] } })).not.toThrow();
+      expect(validateSnoozedTabsV2({ items: { a: bad }, schedule: { x: ['a'] } }).valid).toBe(false);
+      const badId = { ...item('a'), id: { toString: null } };
+      expect(validateSnoozedTabsV2({ items: { a: badId }, schedule: { [POP]: ['a'] } }).valid).toBe(false);
+    });
+
+    it('rejects an own popTime that is undefined, and sanitize drops it', () => {
+      const bad = { id: 'a', url: 'https://example.com', creationTime: 1, popTime: undefined };
+      expect(validateTabEntry(bad).valid).toBe(false);
+      const result = sanitizeSnoozedTabsV2({ items: { a: bad }, schedule: {} });
+      expect(result.items).toEqual({});
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+
+    it('rejects a non-string schedule entry without throwing', () => {
+      const data = { items: { a: item('a') }, schedule: { [POP]: ['a', { toString: null }] } };
+      expect(() => validateSnoozedTabsV2(data)).not.toThrow();
+      expect(validateSnoozedTabsV2(data).valid).toBe(false);
+    });
+
+    it('accepts an item whose ID is an Object.prototype name', () => {
+      const data = { items: { constructor: item('constructor') }, schedule: { [POP]: ['constructor'] } };
+      expect(validateSnoozedTabsV2(data).valid).toBe(true);
+    });
+
+    it.each([
+      ['an item in no bucket', { items: { a: item('a') }, schedule: {} }],
+      ['an item only under a "NaN" key', { items: { a: item('a') }, schedule: { NaN: ['a'] } }],
+      ['an item under another time', { items: { a: item('a') }, schedule: { [POP + 1]: ['a'] } }],
+      ['the same ID twice', { items: { a: item('a') }, schedule: { [POP]: ['a', 'a'] } }],
+      ['popTime NaN', { items: { a: item('a', NaN) }, schedule: { NaN: ['a'] } }],
+      ['popTime 1e21', { items: { a: item('a', 1e21) }, schedule: { [String(1e21)]: ['a'] } }],
+      ['popTime past the Date range', { items: { a: item('a', 8_640_000_000_000_001) }, schedule: { '8640000000000001': ['a'] } }],
+      ['items as an array', { items: [], schedule: {} }],
+    ])('rejects %s', (_label, data) => {
+      expect(validateSnoozedTabsV2(data).valid).toBe(false);
+    });
+  });
+
+  describe('sanitizeSnoozedTabsV2 rebuilds the schedule from popTime', () => {
+    const POP = 1704067200000;
+    const a = { id: 'a', url: 'https://example.com', creationTime: 1704000000000, popTime: POP };
+
+    it.each([
+      ['a bucket that is not an array', { [POP]: 'not-array' }],
+      ['an item only under a "NaN" key', { NaN: ['a'] }],
+      ['an item listed twice', { [POP]: ['a'], [POP + 1]: ['a'] }],
+    ])('fixes %s', (_label, schedule) => {
+      const result = sanitizeSnoozedTabsV2({ items: { a }, schedule });
+      expect(result.schedule).toEqual({ [String(POP)]: ['a'] });
+      expect(validateSnoozedTabsV2(result).valid).toBe(true);
+    });
+  });
+
   describe('sanitizeSnoozedTabsV2', () => {
     it('should return empty structure for null/undefined', () => {
       expect(sanitizeSnoozedTabsV2(null)).toEqual({ items: {}, schedule: {} });

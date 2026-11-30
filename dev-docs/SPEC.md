@@ -78,10 +78,18 @@ Defined in `constants.ts`:
 
 **Recovery:**
 
-- On startup: Validate `snoooze_v2`
-- If invalid → `recoverFromBackup` (valid → sanitized with most items → empty reset)
+- Every read of `snoooze_v2` (startup, UI, alarm, writers) validates it under the storage lock and repairs or migrates it first, so the first writer, not only startup, builds on the right data:
+  - An absent key with no legacy data is a fresh install: nothing is written
+  - No V2 data (absent or empty) next to legacy `snoozedTabs`: the legacy tabs are migrated (as before), then archived to `snoozedTabs_legacy_backup` and removed (no recovery notification)
+  - Any other invalid value is corruption and is repaired
+- Valid means every item has a valid `popTime` (non-negative integer within the Date range) and is listed exactly once in `schedule`, under `String(popTime)`; `schedule` is an index derived from item `popTime`
+- If invalid and `items` is a map → keep the current valid items, take a backup copy only for current items that are broken, rebuild `schedule` from `popTime`. Tabs snoozed after the corruption are kept; items not in current data are not brought back
+- If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
-- Notify user with recovered item count (5-min cooldown for recovery notifications)
+- `snooze` rejects an invalid `popTime` before saving or closing the tab
+- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write if the repair write hit the quota
+- If the repaired store doesn't fit in storage, deletions and restore cleanup remove the items straight from the stored value instead, which only shrinks it
+- Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)
 
 **Import:**
 
