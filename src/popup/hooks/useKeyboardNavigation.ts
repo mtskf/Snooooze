@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { runtime, tabs } from "@/utils/ChromeApi";
+import { OPTIONS_PAGE_PATH } from "@/utils/constants";
 import type { Scope } from "../components/ScopeSelector";
 
 interface SnoozeItem {
@@ -152,7 +153,7 @@ export function useKeyboardNavigation({
       // Settings shortcut
       if (settingsShortcut && e.key.toUpperCase() === settingsShortcut.toUpperCase()) {
         tabs.create({
-          url: runtime.getURL("options/index.html#settings"),
+          url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
         }).catch((error) => {
           console.error('Failed to open settings:', error);
         });

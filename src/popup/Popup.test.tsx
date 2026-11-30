@@ -37,10 +37,18 @@ vi.mock('@/components/ui/calendar', () => ({
 }));
 
 import { snooze } from '../background/snoozeLogic';
+import { getTime } from '../utils/timeUtils';
+
+function mockStoredSettings(settings?: Record<string, unknown>) {
+  (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(
+    settings ? { settings } : {}
+  );
+}
 
 describe('Popup', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
 
     // Ensure global chrome mock
     if (!global.chrome) global.chrome = {} as typeof chrome;
@@ -58,16 +66,7 @@ describe('Popup', () => {
     });
 
     // Mock runtime.sendMessage to support callback
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-        if (msg?.action === 'getSettings') {
-            if (callback) {
-                callback({
-                    'start-day': '8:00 AM',
-                    timezone: 'UTC',
-                });
-            }
-            return;
-        }
+    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((_msg: unknown, callback?: (response: unknown) => void) => {
         if (callback) callback(undefined);
     });
   });
@@ -88,47 +87,83 @@ describe('Popup', () => {
     });
   });
 
-  it('requests settings via runtime message on mount', async () => {
-    render(<Popup />);
+  it('opens the built options page on the settings tab from the Settings button', async () => {
+    const { container } = render(<Popup />);
+    const settingsButton = container.querySelector('svg.lucide-settings')?.closest('button');
+    expect(settingsButton).toBeTruthy();
 
-    await waitFor(() => {
-      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'getSettings' }),
-        expect.any(Function)
-      );
+    fireEvent.click(settingsButton!);
+
+    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#settings',
     });
   });
 
-  it('applies default settings when getSettings returns null/error', async () => {
-      // Mock runtime.sendMessage to return null or error
-      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-          if (msg?.action === 'getSettings') {
-              if (callback) callback(null); // Simulate missing settings
-              return;
-          }
-          if (callback) callback(undefined);
-      });
+  it('snoozes with a stored shortcut without waiting for the service worker', async () => {
+    // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
+    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+    mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
+    const tomorrow = new Date('2024-01-02T08:00:00Z');
+    vi.mocked(getTime).mockImplementation(async (key: string) => (key === 'tomorrow' ? tomorrow : new Date(0)));
 
-      render(<Popup />);
+    render(<Popup />);
+    await screen.findByText('X');
+    fireEvent.keyDown(window, { key: 'x' });
 
-      await waitFor(() => {
-          // Verify that default start-day (8:00 AM) is recognized
-          // We can't verify state directly, but we can verify derivation.
-          // For example, if default is 8AM and current time is 7AM, "Later today" might be shown.
-          // Or we can verify that no crash occurs and defaults are used for other logic.
-          // Since we can't inspect hooks, we rely on the fact that it renders without error
-          // and potentially check for a side effect if possible.
-          // For now, ensuring it doesn't crash is a good step, and we can check if it calls
-          // sendMessage successfully.
-         expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-              expect.objectContaining({ action: 'getSettings' }),
-              expect.any(Function)
-          );
-      });
-      // Further validation would require inspecting the component state or finding a UI element
-      // that depends solely on a default setting.
-      // E.g., if 'appearance' default is 'default' (not vivid/heatmap), we could check class names if we rendered those.
-      // But given the constraints, this confirms the null check path is taken without error.
+    await waitFor(() => {
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'snooze',
+          tab: expect.objectContaining({ id: 1 }),
+          popTime: tomorrow.getTime(),
+        }),
+        expect.any(Function)
+      );
+    });
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'getSettings' }),
+      expect.anything()
+    );
+  });
+
+  it('keeps reassigned keys inactive until stored settings arrive', async () => {
+    // Pick Date moved to X and P given to Tomorrow: P must not open the calendar meanwhile.
+    let resolveStorage: (value: Record<string, unknown>) => void = () => {};
+    (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Promise((resolve) => { resolveStorage = resolve; })
+    );
+
+    vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
+
+    render(<Popup />);
+    // Default keys for Pick Date, Inbox, Settings and a snooze option: none may act yet.
+    for (const key of ['p', 'i', ',', 't']) {
+      fireEvent.keyDown(window, { key });
+    }
+    await act(async () => {});
+    expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    expect(getTime).not.toHaveBeenCalled();
+    expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+    expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveStorage({ settings: { shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
+    });
+    fireEvent.keyDown(window, { key: 'x' });
+
+    expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
+  });
+
+  it('falls back to default shortcuts when reading settings fails', async () => {
+    (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('storage unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    render(<Popup />);
+
+    expect(await screen.findByText('T')).toBeInTheDocument();
   });
 
   it('uses unified defaults when settings are missing (Start Day = 8am)', async () => {
@@ -140,13 +175,7 @@ describe('Popup', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-01T08:30:00')); // 8:30 AM
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) callback(null); // Simulate missing settings
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    mockStoredSettings(); // nothing stored yet
 
     render(<Popup />);
     await act(async () => {
@@ -188,19 +217,7 @@ describe('Popup', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-06T06:00:00'));
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) {
-          callback({
-            'start-day': '8:00 AM',
-            'end-day': '6:00 PM',
-            timezone: 'UTC',
-          });
-        }
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
     await act(async () => {
@@ -219,6 +236,22 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  it('keeps This evening until the stored end-day, not the default one', async () => {
+    // 5:30 PM is past the default end-day (5 PM) but before the stored one (6 PM).
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2024-01-05T17:30:00'));
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByText('This evening')).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-05T20:00:00'));
@@ -226,19 +259,8 @@ describe('Popup', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.123456789);
     vi.spyOn(window, 'close').mockImplementation(() => {});
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) {
-          callback({
-            'start-day': '8:00 AM',
-            'end-day': '6:00 PM',
-            timezone: 'UTC',
-          });
-        }
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    // Non-default start time, so the picked date proves the stored value is used.
+    mockStoredSettings({ 'start-day': '9:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
     await act(async () => {
@@ -251,7 +273,7 @@ describe('Popup', () => {
     fireEvent.click(screen.getByText('Pick Date'));
     fireEvent.click(screen.getByText('Mock Calendar'));
 
-    const expectedTime = new Date(2024, 1, 1, 8, 0, 0, 0).getTime();
+    const expectedTime = new Date(2024, 1, 1, 9, 0, 0, 0).getTime();
 
     await act(async () => {
       await vi.runAllTimersAsync();
