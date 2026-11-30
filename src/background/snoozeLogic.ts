@@ -662,7 +662,11 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
             // No window open: the first tab opens the window, so no blank new-tab page is left behind.
             // Seeding per tab keeps one failing URL from failing the rest.
             const win = await windows.create({ url: tab.url });
-            if (win?.id === undefined) throw new Error('Created window has no id');
+            // Like the group path: only a window that holds the tab counts as restored
+            if (win?.id === undefined || !win.tabs?.length) {
+              if (win?.id !== undefined) await windows.remove(win.id).catch(() => { /* ignore */ });
+              throw new Error('Created window has no tab');
+            }
             windowId = win.id;
           } else {
             await tabs.create({ windowId, url: tab.url, active: false });
