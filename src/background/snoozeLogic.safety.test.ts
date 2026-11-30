@@ -446,16 +446,30 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(result).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
     });
 
-    it('recovery keeps an explicit backup version', async () => {
+    it.each([[1], [3]])('a fully valid backup tagged version %s is restored as V2 and survives startup', async (version) => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       mockStorage = {
-        [backupKey]: { version: 3, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
+        [backupKey]: { version, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } },
         snoooze_v2: { items: 'broken', schedule: {} },
+        settings: {},
       };
 
-      await getSnoozedTabsV2();
+      await initStorage();
 
-      expect((mockStorage.snoooze_v2 as TestStorageV2).version).toBe(3);
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
+    });
+
+    it('a read repair is backed up after the debounce', async () => {
+      const fresh = createItem('fresh', MOCK_TIME + 1000);
+      // "fresh" is in no backup yet; its bucket is broken
+      mockStorage = { snoooze_v2: { version: 2, items: { fresh }, schedule: { NaN: ['fresh'] } } };
+
+      await getSnoozedTabsV2();
+      await vi.advanceTimersByTimeAsync(2000);
+
+      const backups = Object.keys(mockStorage).filter(k => k.startsWith('snoozedTabs_backup_'));
+      expect(backups).toHaveLength(1);
+      expect((mockStorage[backups[0]] as TestStorageV2).items.fresh).toEqual(fresh);
     });
 
     it('handleFailedTabs skips a removed item named "constructor"', async () => {

@@ -339,8 +339,9 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   // First pass: newest fully valid backup
   for (const backup of backups) {
     if (validateSnoozedTabsV2(backup).valid) {
-      // Restored as-is, so it keeps its own version tag; only a missing one is filled in
-      const data = { ...(backup as StorageV2), version: (backup as StorageV2).version ?? CURRENT_SCHEMA_VERSION };
+      // Its maps are valid V2, so it is stored as V2: an old tag would send it to the V1 migrator,
+      // and future versions are unsupported (no downgrade path)
+      const data = { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
       return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
     }
   }
@@ -363,7 +364,8 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
 
 async function writeRecoveredData(): Promise<{ data: StorageV2; result: RecoveryResult }> {
   const recovered = chooseRecoveredData(await storage.getLocal(null));
-  await storage.setLocal({ snoooze_v2: recovered.data });
+  // saveStorageV2 also queues a backup, so tabs kept only in current data get one
+  await saveStorageV2(recovered.data);
   return recovered;
 }
 
