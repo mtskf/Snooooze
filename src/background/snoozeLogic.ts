@@ -85,12 +85,13 @@ async function getStorageV2(): Promise<StorageV2> {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
 
-  const recovered = chooseRecoveredData(await storage.getLocal(null));
-  // No V2 data beside legacy V1 data: a V2 backup with tabs wins, since nothing writes the
-  // legacy key so it is never newer; otherwise the legacy tabs are migrated
-  if (!raw && stored.snoozedTabs && recovered.result.tabCount === 0) {
+  // No V2 data beside legacy V1 data: migrate the legacy tabs (as before), here on the first
+  // read so the first writer builds on them too
+  if (!raw && stored.snoozedTabs) {
     return migrateLegacy(stored.snoozedTabs);
   }
+
+  const recovered = chooseRecoveredData(await storage.getLocal(null));
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
   await saveStorageV2(recovered.data);
