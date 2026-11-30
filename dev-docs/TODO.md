@@ -3,6 +3,9 @@
 > [!IMPORTANT]
 > **Priority順でソート。シンプルさ優先、過度な抽象化は避ける。**
 
+> [!NOTE]
+> 完了したタスクは `- [x]` にして [TODO-archive.md](TODO-archive.md) の「✅ Completed」先頭へ移す（このファイルには残さない）。/next-todo 経由の PR は merge 時に自動で移動される。
+
 **凡例**: 🚨 High | ⚠️ Medium | 💡 Low · ✨ Feature | 🔧 Refactor | 🐛 Bug | 🧪 Test · [S] Small | [M] Medium | [L] Large
 
 ---
@@ -10,18 +13,6 @@
 ## Active
 
 (No active tasks)
-
-## Completed
-
-- [x] 💡✨[S] Favicon欠落時のフォールバック: `SnoozedList` で `favicon` が無い/読込エラー時にGlobeアイコンを表示。
-
-- [x] ⚠️✨[S] Undo削除: グループ/タブ削除後に5秒間「元に戻す」トーストを表示。誤削除防止。
-- [x] 💡 🔧 [S] **重複コード統合** - `getHex` が `Options.tsx` と `SnoozedList.tsx` で重複 → `utils/colorUtils.ts` に共通化
-- [x] ⚠️ 🐛 [S] **非復元URLのサニタイズ漏れ** - `sanitizeSnoozedTabsV2` で `isRestorableUrl` を適用し、インポート/復元時に chrome:// 等を除外
-- [x] 🚨 🐛 [S] **storageLock未適用の書き込み経路 (ユーザー操作)** - `importTabs`, `setSnoozedTabs` が `storageLock` を経由せず `popCheck`/`snooze` と競合しうる。ロック経由に統一
-- [x] 💡 🔧 [S] **ドキュメント更新** - ARCHITECTURE/SPEC を現行TS実装に合わせて更新（React 18、.ts拡張子、storageLockパターン）
-- [x] 💡 🧪 [S] **serviceWorker結合テスト** - `onInstalled`/`onStartup` での `initStorage` ・アラーム登録・通知処理の確認
-
 
 ## Backlog
 
@@ -36,7 +27,6 @@
 - [ ] ⚠️ 🐛 [M] **リカバリーが破損後にスヌーズしたタブを消す** - `snoozeLogic.ts:393` と `recoverFromBackup`（:330）。検証エラー時に現データを捨てて最新バックアップで全置換するため、破損後にスヌーズしたタブ（既に閉じている）が失われる。破損の入口の一つは :737 で、復元中に削除された item の ID を schedule に push する。対応: 現データを優先して修復する。ただし sanitize（`validation.ts:143-169`）は item を schedule と独立に残し、壊れた schedule バケットを捨てるので、「item が残った」だけで採用すると `popCheck` から見えない item ができる。各 item が有限な `popTime` の正規キーのバケットにちょうど 1 回だけ載っていることを検証する（`"NaN"` のような不正キーのバケットは sanitize を通るが、`popCheck` の `parseInt` で選ばれない）。この検証は起動時に、構造検証（`validateSnoozedTabsV2`）が通った場合も必ず行う。構造検証はバケットの形と item 参照しか見ず、`initStorage` は構造検証が落ちた時しかリカバリーに入らないため（`validation.ts:109-123`、`snoozeLogic.ts:391-397`）。載っていない・不正キーにしか無い item は自身の `popTime` から schedule を再構築し、現データから正しい schedule を作れない item だけバックアップを参照する。:737 に `if (v2Data.items[tab.id])` を追加。受入条件に「item は正しいが schedule バケットが壊れている」「item が不正なタイムスタンプキーのバケットにだけ載っていて、他に破損が無い」ケースを含める
 - [ ] ⚠️ 🐛 [S] **全タブ失敗でもポップアップが閉じる** - `Popup.tsx:268-276`。SNOOZE がすべて reject しても `window.close()` され、ユーザーはスヌーズできたと思い込む。制限 URL も黙ってスキップされる。対応: 1 件以上成功した時だけ閉じ、それ以外は `isSnoozing` を戻してエラー表示
 - [ ] ⚠️ 🐛 [S] **スヌーズの二重送信** - `Popup.tsx:212-241`、`useKeyboardNavigation.ts:162-166`。`isSnoozing` 中のオーバーレイはクリックしか防がず、キー連打で同じタブに SNOOZE が 2 回送られて重複 item ができる。対応: ref の in-flight フラグで先頭ガード
-- [x] ⚠️ ✨ [S] **ポップアップ直後にショートカットが効かない** (PR #152) - `Popup.tsx`。ショートカットが service worker への GET_SETTINGS 往復（cold start 含む）が終わるまで無反応。対応: ポップアップは `chrome.storage.local` から直接読む（`getSettingsWithDefaults`）。設定が届くまでは Pick Date / Inbox / Settings を含む全ショートカットを空にする（デフォルトを先に有効にすると、キーを入れ替えているユーザーで誤動作しうるため）
 - [ ] ⚠️ 🐛 [S] **Undo トーストと実削除のタイミングずれ** - `useUndoDelete.ts:83-109, :126-152`。実削除は固定 5 秒の `setTimeout` だが、sonner はホバー中・ページ非表示中にトーストのタイマーを止める。削除済みなのに Undo ボタンが残り、押しても戻らない。対応: トーストの `onAutoClose` / `onDismiss` で削除を駆動
 - [ ] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装
 - [ ] ⚠️ 🐛 [S] **修飾キー付きの入力でもスヌーズが発火する** - `useKeyboardNavigation.ts:46-166` が `ctrlKey` / `metaKey` / `altKey` を見ていない。`Alt+T` 等でスヌーズされる（未検証: Chrome がポップアップより先に横取りする組み合わせの範囲）。対応: 修飾キーがあれば早期 return
