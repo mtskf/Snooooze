@@ -36,6 +36,7 @@ import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { ScopeSelector, type Scope } from "./components/ScopeSelector";
 import { SnoozeItem } from "./components/SnoozeItem";
 import { tabs, runtime } from "@/utils/ChromeApi";
+import { getSettingsWithDefaults } from "@/utils/settingsHelper";
 
 type Appearance = "default" | "vivid" | "heatmap";
 
@@ -126,9 +127,9 @@ export default function Popup() {
     // Fetch settings and apply shortcuts/colors
     const loadSettings = async () => {
       try {
-        const result = await sendMessage(MESSAGE_ACTIONS.GET_SETTINGS) as Settings | null;
-        // Background now handles defaults merging
-        const settings: Settings = result || DEFAULT_SETTINGS;
+        // Read storage directly: a round-trip through the service worker would leave
+        // shortcuts dead until the worker has woken up (slow under memory pressure).
+        const settings: Settings = await getSettingsWithDefaults();
 
         // Merge shortcuts (spread to convert readonly arrays to mutable)
         const userShortcuts = settings.shortcuts || {};

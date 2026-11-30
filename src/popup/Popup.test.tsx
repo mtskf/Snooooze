@@ -38,9 +38,16 @@ vi.mock('@/components/ui/calendar', () => ({
 
 import { snooze } from '../background/snoozeLogic';
 
+function mockStoredSettings(settings?: Record<string, unknown>) {
+  (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(
+    settings ? { settings } : {}
+  );
+}
+
 describe('Popup', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
 
     // Ensure global chrome mock
     if (!global.chrome) global.chrome = {} as typeof chrome;
@@ -58,16 +65,7 @@ describe('Popup', () => {
     });
 
     // Mock runtime.sendMessage to support callback
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-        if (msg?.action === 'getSettings') {
-            if (callback) {
-                callback({
-                    'start-day': '8:00 AM',
-                    timezone: 'UTC',
-                });
-            }
-            return;
-        }
+    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((_msg: unknown, callback?: (response: unknown) => void) => {
         if (callback) callback(undefined);
     });
   });
@@ -88,47 +86,24 @@ describe('Popup', () => {
     });
   });
 
-  it('requests settings via runtime message on mount', async () => {
+  it('applies stored shortcuts without waiting for the service worker', async () => {
+    // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
+    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+    mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
+
     render(<Popup />);
 
-    await waitFor(() => {
-      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'getSettings' }),
-        expect.any(Function)
-      );
-    });
+    expect(await screen.findByText('X')).toBeInTheDocument();
   });
 
-  it('applies default settings when getSettings returns null/error', async () => {
-      // Mock runtime.sendMessage to return null or error
-      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-          if (msg?.action === 'getSettings') {
-              if (callback) callback(null); // Simulate missing settings
-              return;
-          }
-          if (callback) callback(undefined);
-      });
+  it('falls back to default shortcuts when reading settings fails', async () => {
+    (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('storage unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      render(<Popup />);
+    render(<Popup />);
 
-      await waitFor(() => {
-          // Verify that default start-day (8:00 AM) is recognized
-          // We can't verify state directly, but we can verify derivation.
-          // For example, if default is 8AM and current time is 7AM, "Later today" might be shown.
-          // Or we can verify that no crash occurs and defaults are used for other logic.
-          // Since we can't inspect hooks, we rely on the fact that it renders without error
-          // and potentially check for a side effect if possible.
-          // For now, ensuring it doesn't crash is a good step, and we can check if it calls
-          // sendMessage successfully.
-         expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-              expect.objectContaining({ action: 'getSettings' }),
-              expect.any(Function)
-          );
-      });
-      // Further validation would require inspecting the component state or finding a UI element
-      // that depends solely on a default setting.
-      // E.g., if 'appearance' default is 'default' (not vivid/heatmap), we could check class names if we rendered those.
-      // But given the constraints, this confirms the null check path is taken without error.
+    expect(await screen.findByText('T')).toBeInTheDocument();
   });
 
   it('uses unified defaults when settings are missing (Start Day = 8am)', async () => {
@@ -140,13 +115,7 @@ describe('Popup', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-01T08:30:00')); // 8:30 AM
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) callback(null); // Simulate missing settings
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    mockStoredSettings(); // nothing stored yet
 
     render(<Popup />);
     await act(async () => {
@@ -188,19 +157,7 @@ describe('Popup', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-06T06:00:00'));
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) {
-          callback({
-            'start-day': '8:00 AM',
-            'end-day': '6:00 PM',
-            timezone: 'UTC',
-          });
-        }
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
     await act(async () => {
@@ -226,19 +183,7 @@ describe('Popup', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.123456789);
     vi.spyOn(window, 'close').mockImplementation(() => {});
 
-    (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation((msg: { action: string }, callback?: (response: unknown) => void) => {
-      if (msg?.action === 'getSettings') {
-        if (callback) {
-          callback({
-            'start-day': '8:00 AM',
-            'end-day': '6:00 PM',
-            timezone: 'UTC',
-          });
-        }
-        return;
-      }
-      if (callback) callback(undefined);
-    });
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
     await act(async () => {
