@@ -653,36 +653,32 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
 
     // Process ungrouped tabs with retry
     if (ungrouped.length > 0) {
-      let targetWindow: chrome.windows.Window | null | undefined = null;
-      try {
-        targetWindow = await windows.getLastFocused();
-      } catch (e) {
-        try {
-          targetWindow = await windows.create({});
-        } catch (e2) {
-          targetWindow = null;
-        }
-      }
+      // A focused popup is fine as a target: Chrome redirects tabs.create into a normal window.
+      let windowId = await windows.getLastFocused().then((w) => w.id, () => undefined);
 
-      if (targetWindow) {
-        for (const tab of ungrouped) {
-          const { success } = await withRetry(async () => {
-            await tabs.create({
-              windowId: targetWindow!.id,
-              url: tab.url,
-              active: false,
-            });
-          });
-
-          if (success) {
-            restoredTabs.push(tab);
+      for (const tab of ungrouped) {
+        const { success } = await withRetry(async () => {
+          if (windowId === undefined) {
+            // No window open: the first tab opens the window, so no blank new-tab page is left behind.
+            // Seeding per tab keeps one failing URL from failing the rest. incognito: false makes forced-Incognito
+            // Chrome reject before opening the URL, instead of opening it and withholding the window.
+            const win = await windows.create({ url: tab.url, incognito: false });
+            // Like the group path: only a window that holds the tab counts as restored
+            if (win?.id === undefined || !win.tabs?.length) {
+              if (win?.id !== undefined) await windows.remove(win.id).catch(() => { /* ignore */ });
+              throw new Error('Created window has no tab');
+            }
+            windowId = win.id;
           } else {
-            failedTabs.push(tab);
+            await tabs.create({ windowId, url: tab.url, active: false });
           }
+        });
+
+        if (success) {
+          restoredTabs.push(tab);
+        } else {
+          failedTabs.push(tab);
         }
-      } else {
-        // No window available, all ungrouped tabs fail
-        failedTabs.push(...ungrouped);
       }
     }
   } finally {

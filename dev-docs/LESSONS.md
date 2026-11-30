@@ -19,6 +19,7 @@ Key insights and patterns learned during development. Read this before starting 
 - **Promise Safety**: Always `.catch()` inside promise chains when using the mutex pattern (`p = p.then(...)`) to prevent permanent locks.
 - **Infinite Loops**: In periodic tasks (`popCheck`), ensure failed items are modified/flagged to prevent retry loops.
 - **Error Handling**: Wrap critical reads (`getSettings`) in try-catch with safe fallbacks.
+- **Restore Target Window** (verified in Chromium 145): `tabs.create({ windowId })` aimed at a popup lands in a normal window, so filtering `getLastFocused` is unnecessary. With no window open, `tabs.create` without `windowId` throws "No current window", and `windows.create({})` leaves a blank new-tab page; open the window with the first URL instead.
 
 ## 🧪 Testing & Process
 - **Global Stubbing**: Use `vi.stubGlobal` / `vi.unstubAllGlobals` in tests to prevent state leakage (e.g. `chrome` object).
