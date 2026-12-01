@@ -18,6 +18,11 @@
 - Skip invalid/restricted URLs (e.g., `chrome://`, `chrome-extension://`)
 - Tab remains open if URL is not restorable
 
+**Popup after snooze:**
+
+- Closes only when at least one tab in scope was snoozed
+- If none were (all failed, or only restricted URLs), stays open with an error message so the user can retry
+
 **Timing:**
 
 All times use user's timezone (settings → system fallback).
