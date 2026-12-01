@@ -6,7 +6,7 @@ Key insights and patterns learned during development. Read this before starting 
 - **Calendar & Dropdowns**: For `react-day-picker`, wrap native selects with styled containers (`relative > absolute invisible select`) to keep accessibility while matching design.
 - **Modals**: Stop propagation on `Escape` (`onKeyDown`) and use `tabIndex={-1}` to manage focus/closing behavior correctly (prevents closing parent popups).
 - **Modal Isolation**: Disable global keyboard handlers when modals are open to prevent conflicts.
-- **Undo Toasts**: Let the toast drive the deferred action (`onAutoClose` / `onDismiss`), never a parallel `setTimeout`. sonner pauses its timer on hover and while the page is hidden, so a wall-clock timer drifts from the visible Undo button. In sonner 2.x the `action` click fires neither callback.
+- **Undo Toasts**: Let the toast drive the deferred action (`onAutoClose` / `onDismiss`), never a parallel `setTimeout`. sonner pauses its timer on hover and while the page is hidden, so a wall-clock timer drifts from the visible Undo button. In sonner 2.x the `action` click fires neither callback. Because the timer stays paused while the page is hidden, flush pending actions on `visibilitychange` → hidden, or they wait indefinitely and are lost when the tab closes.
 - **Defaults**: Do not hardcode UI fallbacks (e.g. `8`). Always derive initial state from `DEFAULT_SETTINGS` constants.
 
 ## 🏗️ Architecture & State

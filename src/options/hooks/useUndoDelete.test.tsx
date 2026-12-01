@@ -319,6 +319,90 @@ describe('useUndoDelete', () => {
     expect(onDeleteGroup).toHaveBeenCalledTimes(1);
   });
 
+  describe('when the page becomes hidden', () => {
+    const setVisibility = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+
+    afterEach(() => {
+      setVisibility('visible');
+    });
+
+    // sonner pauses its timer while hidden, so without a flush the delete
+    // would wait forever and be lost if the tab is then closed.
+    it('commits all pending deletions and closes their toasts', () => {
+      const { result, onDeleteTab, onDeleteGroup } = setup();
+
+      act(() => {
+        result.current.scheduleTabDelete(mockTab);
+        result.current.scheduleGroupDelete('group-1', mockGroupTabs);
+      });
+
+      act(() => {
+        setVisibility('hidden');
+      });
+
+      expect(onDeleteTab).toHaveBeenCalledWith(mockTab);
+      expect(onDeleteGroup).toHaveBeenCalledWith('group-1');
+      expect(toast.dismiss).toHaveBeenCalledWith('toast-1');
+      expect(toast.dismiss).toHaveBeenCalledWith('toast-2');
+      expect(result.current.pendingTabIds.size).toBe(0);
+
+      // The onDismiss that toast.dismiss() triggers must not delete again
+      act(() => {
+        dismiss(0);
+        dismiss(1);
+      });
+      expect(onDeleteTab).toHaveBeenCalledTimes(1);
+      expect(onDeleteGroup).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not delete items that were already undone', () => {
+      const { result, onDeleteTab } = setup();
+
+      act(() => {
+        result.current.scheduleTabDelete(mockTab);
+      });
+      act(() => {
+        undo();
+      });
+
+      act(() => {
+        setVisibility('hidden');
+      });
+
+      expect(onDeleteTab).not.toHaveBeenCalled();
+    });
+
+    it('ignores the page becoming visible', () => {
+      const { result, onDeleteTab } = setup();
+
+      act(() => {
+        result.current.scheduleTabDelete(mockTab);
+      });
+
+      act(() => {
+        setVisibility('visible');
+      });
+
+      expect(onDeleteTab).not.toHaveBeenCalled();
+      expect(result.current.pendingTabIds.has(mockTab.id)).toBe(true);
+    });
+
+    it('stops listening after unmount', () => {
+      const { result, unmount, onDeleteTab } = setup();
+
+      act(() => {
+        result.current.scheduleTabDelete(mockTab);
+      });
+      unmount();
+      setVisibility('hidden');
+
+      expect(onDeleteTab).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('does not delete on unmount after Undo', () => {
     const { result, unmount, onDeleteTab } = setup();
 

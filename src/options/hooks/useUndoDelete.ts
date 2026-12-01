@@ -13,6 +13,7 @@ function truncateTitle(title: string | undefined): string {
 interface PendingDeletion {
   tabIds: string[];
   commit: () => void;
+  toastId?: string | number;
 }
 
 interface UseUndoDeleteProps {
@@ -34,6 +35,12 @@ interface UseUndoDeleteReturn {
  * A separate wall-clock timer would drift from the toast, because sonner
  * pauses its timer on hover and while the page is hidden, leaving an Undo
  * button on screen for an item that was already deleted.
+ *
+ * Since that pause also holds while hidden, pending deletes are flushed as
+ * soon as the page becomes hidden (tab switch, tab close, browser quit).
+ * Otherwise a delete made just before leaving would wait indefinitely, be
+ * lost when the tab closes, and a due alarm could restore the still-stored
+ * item.
  */
 export function useUndoDelete({
   onDeleteTab,
@@ -87,15 +94,32 @@ export function useUndoDelete({
     [takePending, removePendingTabIds]
   );
 
-  // Execute pending deletions on unmount (user left without clicking Undo).
-  // Empty dependency array ensures this only runs on actual component unmount.
-  useEffect(() => {
+  // Commit every pending deletion now and close its toast. Used when the user
+  // leaves (page hidden or unmount): leaving without Undo confirms the delete.
+  const flushPending = useCallback(() => {
     const pendingDeletions = pendingDeletionsRef.current;
-    return () => {
-      pendingDeletions.forEach((pending) => pending.commit());
-      pendingDeletions.clear();
+    if (pendingDeletions.size === 0) return;
+    const flushed = [...pendingDeletions.values()];
+    // Clear first so the onDismiss fired by toast.dismiss() below is a no-op
+    pendingDeletions.clear();
+    flushed.forEach((pending) => {
+      pending.commit();
+      if (pending.toastId !== undefined) toast.dismiss(pending.toastId);
+    });
+    removePendingTabIds(flushed.flatMap((pending) => pending.tabIds));
+  }, [removePendingTabIds]);
+
+  // flushPending is stable, so this subscribes once and flushes on real unmount
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPending();
     };
-  }, []);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      flushPending();
+    };
+  }, [flushPending]);
 
   const schedule = useCallback(
     (key: string, tabIds: string[], commit: () => void, message: string) => {
@@ -104,9 +128,10 @@ export function useUndoDelete({
         tabIds.forEach((id) => next.add(id));
         return next;
       });
-      pendingDeletionsRef.current.set(key, { tabIds, commit });
+      const pending: PendingDeletion = { tabIds, commit };
+      pendingDeletionsRef.current.set(key, pending);
 
-      toast(message, {
+      pending.toastId = toast(message, {
         duration: UNDO_DELAY_MS,
         action: {
           label: 'Undo',
