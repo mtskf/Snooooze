@@ -304,6 +304,56 @@ describe('Popup', () => {
     });
   });
 
+  describe('repeated snooze input', () => {
+    async function renderWithShortcut() {
+      mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
+      vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
+      render(<Popup />);
+      await screen.findByText('X');
+    }
+
+    const snoozeCalls = () =>
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([msg]) => (msg as { action?: string }).action === 'snooze'
+      );
+
+    async function flush() {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    it('sends one snooze per tab when the shortcut is pressed twice in a row', async () => {
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      // The service worker has not answered yet, so the first snooze is still in flight.
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+      await renderWithShortcut();
+
+      fireEvent.keyDown(window, { key: 'x' });
+      fireEvent.keyDown(window, { key: 'x' });
+      await waitFor(() => expect(snoozeCalls()).toHaveLength(1));
+      fireEvent.keyDown(window, { key: 'x' });
+      await flush();
+
+      expect(snoozeCalls()).toHaveLength(1);
+    });
+
+    it('lets the user retry after a snooze fails', async () => {
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(
+        (_msg: unknown, callback?: (response: unknown) => void) => callback?.({ error: 'boom' })
+      );
+      await renderWithShortcut();
+
+      fireEvent.keyDown(window, { key: 'x' });
+      await screen.findByRole('alert');
+      fireEvent.keyDown(window, { key: 'x' });
+
+      await waitFor(() => expect(snoozeCalls()).toHaveLength(2));
+    });
+  });
+
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-05T20:00:00'));
