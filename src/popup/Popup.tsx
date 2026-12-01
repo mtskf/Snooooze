@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import logo from "../assets/logo.svg";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -122,6 +122,10 @@ export default function Popup() {
   const [focusedIndex, setFocusedIndex] = useState(-1); // -1 = no focus, 0-6 = items, 7 = pick date
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);
+  // The overlay only blocks clicks; keydown handlers still fire while a snooze is
+  // in flight. A ref (not state) is read synchronously, so a second key press in
+  // the same tick is rejected before it can send a duplicate SNOOZE.
+  const snoozeInFlightRef = useRef(false);
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
   /* Default to 8/17 to match DEFAULT_SETTINGS */
   const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
@@ -244,6 +248,8 @@ export default function Popup() {
 
   const snoozeTabsWithScope = async (time: Date | null | undefined, targetScope: Scope) => {
     if (!time) return; // Safety check
+    if (snoozeInFlightRef.current) return;
+    snoozeInFlightRef.current = true;
     setSnoozeError(null);
     setIsSnoozing(true); // Show loading state
 
@@ -292,6 +298,8 @@ export default function Popup() {
       console.error('Unexpected error during snooze:', error);
       setSnoozeError("Couldn't snooze these tabs. Please try again.");
     }
+    // Reached only when nothing was snoozed (success closes the popup), so allow a retry.
+    snoozeInFlightRef.current = false;
     setIsSnoozing(false);
   };
 
