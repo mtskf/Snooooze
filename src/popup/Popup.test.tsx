@@ -252,6 +252,58 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  describe('closing after a snooze', () => {
+    async function clickLaterToday() {
+      (getTime as ReturnType<typeof vi.fn>).mockResolvedValue(new Date('2024-01-01T10:00:00Z'));
+      render(<Popup />);
+      fireEvent.click((await screen.findByText('Later today')).closest('button')!);
+    }
+
+    it('keeps the popup open and shows an error when every snooze fails', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(
+        (_msg: unknown, callback?: (response: unknown) => void) => callback?.({ error: 'boom' })
+      );
+
+      await clickLaterToday();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't snooze/i);
+      expect(screen.queryByText('Snoozing...')).not.toBeInTheDocument();
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('keeps the popup open when only restricted pages are in scope', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, url: 'chrome://extensions', title: 'Extensions', index: 0 },
+      ]);
+
+      await clickLaterToday();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/can't be snoozed/i);
+      expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('closes the popup when at least one tab is snoozed', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, url: 'chrome://extensions', title: 'Extensions', index: 0 },
+        { id: 2, url: 'https://example.com', title: 'Example', index: 1 },
+      ]);
+
+      await clickLaterToday();
+
+      await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ tab: expect.objectContaining({ id: 2 }) }),
+        expect.any(Function)
+      );
+    });
+  });
+
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-05T20:00:00'));

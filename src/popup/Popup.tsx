@@ -38,6 +38,7 @@ import { ScopeSelector, type Scope } from "./components/ScopeSelector";
 import { SnoozeItem } from "./components/SnoozeItem";
 import { tabs, runtime } from "@/utils/ChromeApi";
 import { getSettingsWithDefaults } from "@/utils/settingsHelper";
+import { isRestorableUrl } from "@/utils/validation";
 
 type Appearance = "default" | "vivid" | "heatmap";
 
@@ -121,6 +122,7 @@ export default function Popup() {
   const [focusedIndex, setFocusedIndex] = useState(-1); // -1 = no focus, 0-6 = items, 7 = pick date
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);
+  const [snoozeError, setSnoozeError] = useState<string | null>(null);
   /* Default to 8/17 to match DEFAULT_SETTINGS */
   const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
   const [endDayHour, setEndDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["end-day"]));
@@ -242,6 +244,7 @@ export default function Popup() {
 
   const snoozeTabsWithScope = async (time: Date | null | undefined, targetScope: Scope) => {
     if (!time) return; // Safety check
+    setSnoozeError(null);
     setIsSnoozing(true); // Show loading state
 
     const query =
@@ -252,6 +255,10 @@ export default function Popup() {
     try {
       const tabsResult = await tabs.query(query);
 
+      // The background skips restricted pages (chrome://, etc.) without an error,
+      // so filter them here: only tabs actually sent can count as snoozed.
+      const snoozable = tabsResult.filter((tab) => isRestorableUrl(tab.url));
+
       // Generate groupId if multiple tabs or window scope
       // We use a simple timestamp + random suffix for unique ID
       const groupId =
@@ -259,30 +266,33 @@ export default function Popup() {
           ? `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
           : null;
 
-      const promises = tabsResult.map((tab) => {
-        return performSnooze(tab, time, groupId);
-      });
-
       // Use allSettled to handle partial failures gracefully
-      const results = await Promise.allSettled(promises);
-
-      // Check for failures
-      const failures = results.filter(r => r.status === 'rejected');
+      const results = await Promise.allSettled(
+        snoozable.map((tab) => performSnooze(tab, time, groupId))
+      );
+      const failures = results.filter((r) => r.status === "rejected");
 
       if (failures.length > 0) {
-        console.error(`Failed to snooze ${failures.length} of ${tabsResult.length} tabs:`, failures);
-        // Note: Successfully snoozed tabs are already closed by the background script
-        // Failed tabs remain open for user to retry
+        console.error(`Failed to snooze ${failures.length} of ${snoozable.length} tabs:`, failures);
       }
 
-      // Always close popup, even if some tabs failed
-      // (successfully snoozed tabs are already handled)
-      window.close();
+      // Close only when something was snoozed (those tabs are already closed by the
+      // background). Otherwise stay open so the user knows nothing happened.
+      if (failures.length < snoozable.length) {
+        window.close();
+        return;
+      }
+
+      setSnoozeError(
+        snoozable.length === 0
+          ? "This page can't be snoozed."
+          : "Couldn't snooze these tabs. Please try again."
+      );
     } catch (error) {
       console.error('Unexpected error during snooze:', error);
-      setIsSnoozing(false); // Reset loading state
-      // Keep popup open so user can retry
+      setSnoozeError("Couldn't snooze these tabs. Please try again.");
     }
+    setIsSnoozing(false);
   };
 
   const performSnooze = async (tab: chrome.tabs.Tab, time: Date, groupId: string | null = null) => {
@@ -369,6 +379,12 @@ export default function Popup() {
 
         {/* Scope Selection */}
         <ScopeSelector scope={scope} setScope={setScope} />
+
+        {snoozeError && (
+          <p role="alert" className="text-sm text-destructive">
+            {snoozeError}
+          </p>
+        )}
 
         {/* Sub info */}
 
