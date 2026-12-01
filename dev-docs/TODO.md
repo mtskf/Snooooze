@@ -22,13 +22,14 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **Undo トーストと実削除のタイミングずれ** - `useUndoDelete.ts:83-109, :126-152`。実削除は固定 5 秒の `setTimeout` だが、sonner はホバー中・ページ非表示中にトーストのタイマーを止める。削除済みなのに Undo ボタンが残り、押しても戻らない。対応: トーストの `onAutoClose` / `onDismiss` で削除を駆動 (branch: fix/undo-toast-drives-delete)
 - [ ] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装
+  - #167 で一部解決: ページが hidden になった時（`visibilitychange`）に保留中の削除を確定する。別タブに移ってから閉じる経路は直った。残り: 表示中のタブを削除から 5 秒以内に直接閉じた時、teardown 中の `chrome.runtime.sendMessage` が service worker に届くかは未検証。Done when: 実 Chrome でこの経路を確認し、届かなければ対処する（E2E 必須）
 - [ ] ⚠️ 🐛 [S] **修飾キー付きの入力でもスヌーズが発火する** - `useKeyboardNavigation.ts:46-166` が `ctrlKey` / `metaKey` / `altKey` を見ていない。`Alt+T` 等でスヌーズされる（未検証: Chrome がポップアップより先に横取りする組み合わせの範囲）。対応: 修飾キーがあれば早期 return
 - [ ] ⚠️ 🐛 [S] **カレンダーで過去日を選べる** - `Popup.tsx:430-439`。過去日が無効化されておらず、`snooze()` も過去の `popTime` を拒否しない。昨日や、start-day を過ぎた今日を選ぶと次のアラームですぐ戻る。対応: `disabled={{ before: today }}`、今日かつ start-day 経過後は翌 start-day に寄せるか無効化
 
 ### 💡 Low
 
+- [ ] 💡 🧪 [S] **Undo 削除の hidden flush を実 `<Toaster>` で pin**（#167 レビューの残り） - hidden 時の flush は sonner をモックしたテストだけで固定している。また `toast.dismiss` は `requestAnimationFrame` 待ちなので、復帰直後の 1 フレーム＋退場アニメの間、押しても効かない Undo が見える（`node_modules/sonner/dist/index.mjs:185`、推論）。Done when: 実 `<Toaster>` のテストで hidden flush を固定し、死んだ Undo の表示を許容するか消すかを決める
 - [ ] 💡 🐛 [S] **SNOOZE 応答が返らないとポップアップが固まる**（#166 レビューの残り） - `Popup.tsx:315` の `sendMessage` にタイムアウトが無く、service worker が応答しないと in-flight フラグ（:251）が立ったままになり、ポップアップを開き直すまで入力を受け付けない。Done when: 応答が無い場合の扱いを決め、テストで固定する
 - [ ] 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある
 - [ ] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える
