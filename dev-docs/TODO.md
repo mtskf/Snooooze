@@ -22,7 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **全タブ失敗でもポップアップが閉じる** - `Popup.tsx:268-276`。SNOOZE がすべて reject しても `window.close()` され、ユーザーはスヌーズできたと思い込む。制限 URL も黙ってスキップされる。対応: 1 件以上成功した時だけ閉じ、それ以外は `isSnoozing` を戻してエラー表示 (branch: fix/popup-close-only-on-success)
 - [ ] ⚠️ 🐛 [S] **スヌーズの二重送信** - `Popup.tsx:212-241`、`useKeyboardNavigation.ts:162-166`。`isSnoozing` 中のオーバーレイはクリックしか防がず、キー連打で同じタブに SNOOZE が 2 回送られて重複 item ができる。対応: ref の in-flight フラグで先頭ガード
 - [ ] ⚠️ 🐛 [S] **Undo トーストと実削除のタイミングずれ** - `useUndoDelete.ts:83-109, :126-152`。実削除は固定 5 秒の `setTimeout` だが、sonner はホバー中・ページ非表示中にトーストのタイマーを止める。削除済みなのに Undo ボタンが残り、押しても戻らない。対応: トーストの `onAutoClose` / `onDismiss` で削除を駆動
 - [ ] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装
@@ -31,6 +30,8 @@
 
 ### 💡 Low
 
+- [ ] 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある
+- [ ] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える
 - [ ] 💡 🔧 [S] **storageLock未適用の初期化経路** - `initStorage`, `recoverFromBackup` が `storageLock` を経由しない。`snoozeLogic.ts:401-404` の read→write の間にスヌーズが入ると上書きされ、閉じたタブが失われる（窓は小さい）。対応: read-modify-write を `storageLock` 内で実行
 - [ ] 💡 🐛 [S] **`popTime` に NaN / Infinity が通る** - `messages.ts:86`、`snoozeLogic.ts:487` の `typeof popTime === 'number'`。start-day 設定が壊れていると `parseTimeString` が NaN を返し、タブは閉じるが schedule キーが `"NaN"` になり永久に復元されない。対応: `Number.isFinite` と設定の時刻文字列バリデーション
 - [ ] 💡 🐛 [S] **インポート時に URL チェックを通らない経路** - `snoozeLogic.ts:259-263`。`isRestorableUrl` は構造が不正な時しか走らず、正しい V2 形式なら `chrome://` 等がそのまま保存され、復元失敗→再スケジュール→通知が 5 分ごとに続く。ブロックリスト（`constants.ts:76`）も `javascript:` `data:` `view-source:` `moz-extension:` を含まない。対応: インポートは常に sanitize し、allowlist（http / https / ftp）に変更
