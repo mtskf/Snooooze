@@ -22,7 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **スヌーズの二重送信** - `Popup.tsx:212-241`、`useKeyboardNavigation.ts:162-166`。`isSnoozing` 中のオーバーレイはクリックしか防がず、キー連打で同じタブに SNOOZE が 2 回送られて重複 item ができる。対応: ref の in-flight フラグで先頭ガード (branch: fix/popup-double-snooze-guard)
 - [ ] ⚠️ 🐛 [S] **Undo トーストと実削除のタイミングずれ** - `useUndoDelete.ts:83-109, :126-152`。実削除は固定 5 秒の `setTimeout` だが、sonner はホバー中・ページ非表示中にトーストのタイマーを止める。削除済みなのに Undo ボタンが残り、押しても戻らない。対応: トーストの `onAutoClose` / `onDismiss` で削除を駆動
 - [ ] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装
 - [ ] ⚠️ 🐛 [S] **修飾キー付きの入力でもスヌーズが発火する** - `useKeyboardNavigation.ts:46-166` が `ctrlKey` / `metaKey` / `altKey` を見ていない。`Alt+T` 等でスヌーズされる（未検証: Chrome がポップアップより先に横取りする組み合わせの範囲）。対応: 修飾キーがあれば早期 return
@@ -30,6 +29,7 @@
 
 ### 💡 Low
 
+- [ ] 💡 🐛 [S] **SNOOZE 応答が返らないとポップアップが固まる**（#166 レビューの残り） - `Popup.tsx:315` の `sendMessage` にタイムアウトが無く、service worker が応答しないと in-flight フラグ（:251）が立ったままになり、ポップアップを開き直すまで入力を受け付けない。Done when: 応答が無い場合の扱いを決め、テストで固定する
 - [ ] 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある
 - [ ] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える
 - [ ] 💡 🔧 [S] **storageLock未適用の初期化経路** - `initStorage`, `recoverFromBackup` が `storageLock` を経由しない。`snoozeLogic.ts:401-404` の read→write の間にスヌーズが入ると上書きされ、閉じたタブが失われる（窓は小さい）。対応: read-modify-write を `storageLock` 内で実行
