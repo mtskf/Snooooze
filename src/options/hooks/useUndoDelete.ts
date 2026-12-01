@@ -11,11 +11,9 @@ function truncateTitle(title: string | undefined): string {
 }
 
 interface PendingDeletion {
-  type: 'tab' | 'group';
-  tab?: SnoozedItemV2;
-  groupId?: string;
   tabIds: string[];
-  timeoutId: ReturnType<typeof setTimeout>;
+  commit: () => void;
+  toastId?: string | number;
 }
 
 interface UseUndoDeleteProps {
@@ -29,6 +27,21 @@ interface UseUndoDeleteReturn {
   pendingTabIds: Set<string>;
 }
 
+/**
+ * Deferred delete with an Undo toast.
+ *
+ * The toast is the single source of truth for when a delete commits: it
+ * commits on the toast's onAutoClose / onDismiss, and Undo cancels it.
+ * A separate wall-clock timer would drift from the toast, because sonner
+ * pauses its timer on hover and while the page is hidden, leaving an Undo
+ * button on screen for an item that was already deleted.
+ *
+ * Since that pause also holds while hidden, pending deletes are flushed as
+ * soon as the page becomes hidden (tab switch, tab close, browser quit).
+ * Otherwise a delete made just before leaving would wait indefinitely, be
+ * lost when the tab closes, and a due alarm could restore the still-stored
+ * item.
+ */
 export function useUndoDelete({
   onDeleteTab,
   onDeleteGroup,
@@ -36,34 +49,15 @@ export function useUndoDelete({
   const [pendingTabIds, setPendingTabIds] = useState<Set<string>>(new Set());
   const pendingDeletionsRef = useRef<Map<string, PendingDeletion>>(new Map());
 
-  // Store callbacks in refs to avoid dependency issues
-  // This prevents cleanup from running when callbacks change (e.g., due to re-renders)
+  // Store callbacks in refs so commits always use the latest callbacks and
+  // the unmount cleanup below does not re-run when they change.
   const onDeleteTabRef = useRef(onDeleteTab);
   const onDeleteGroupRef = useRef(onDeleteGroup);
 
-  // Keep refs in sync with latest callbacks
   useEffect(() => {
     onDeleteTabRef.current = onDeleteTab;
     onDeleteGroupRef.current = onDeleteGroup;
   });
-
-  // Execute pending deletions on unmount (user left without clicking Undo)
-  // Empty dependency array ensures this only runs on actual component unmount,
-  // not when callbacks change (which would cause unexpected deletions)
-  useEffect(() => {
-    return () => {
-      pendingDeletionsRef.current.forEach((pending) => {
-        clearTimeout(pending.timeoutId);
-        // Execute deletion immediately - user confirmed by leaving the page
-        if (pending.type === 'tab' && pending.tab) {
-          onDeleteTabRef.current(pending.tab);
-        } else if (pending.type === 'group' && pending.groupId) {
-          onDeleteGroupRef.current(pending.groupId);
-        }
-      });
-      pendingDeletionsRef.current.clear();
-    };
-  }, []);
 
   const removePendingTabIds = useCallback((tabIds: string[]) => {
     setPendingTabIds((prev) => {
@@ -73,85 +67,108 @@ export function useUndoDelete({
     });
   }, []);
 
-  const scheduleTabDelete = useCallback(
-    (tab: SnoozedItemV2) => {
-      const deletionKey = `tab-${tab.id}`;
+  // Takes the deletion out of the pending map. Returns it only the first time,
+  // so commit and Undo are idempotent against repeated toast events.
+  const takePending = useCallback((key: string): PendingDeletion | undefined => {
+    const pending = pendingDeletionsRef.current.get(key);
+    pendingDeletionsRef.current.delete(key);
+    return pending;
+  }, []);
 
-      // Add to pending
-      setPendingTabIds((prev) => new Set(prev).add(tab.id));
-
-      const timeoutId = setTimeout(() => {
-        // Execute the actual delete
-        onDeleteTab(tab);
-        removePendingTabIds([tab.id]);
-        pendingDeletionsRef.current.delete(deletionKey);
-      }, UNDO_DELAY_MS);
-
-      const pending: PendingDeletion = {
-        type: 'tab',
-        tab,
-        tabIds: [tab.id],
-        timeoutId,
-      };
-      pendingDeletionsRef.current.set(deletionKey, pending);
-
-      toast(`"${truncateTitle(tab.title)}" deleted`, {
-        duration: UNDO_DELAY_MS,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            // Cancel the deletion
-            clearTimeout(timeoutId);
-            removePendingTabIds([tab.id]);
-            pendingDeletionsRef.current.delete(deletionKey);
-          },
-        },
-      });
+  const commitPending = useCallback(
+    (key: string) => {
+      const pending = takePending(key);
+      if (!pending) return;
+      pending.commit();
+      removePendingTabIds(pending.tabIds);
     },
-    [onDeleteTab, removePendingTabIds]
+    [takePending, removePendingTabIds]
   );
 
-  const scheduleGroupDelete = useCallback(
-    (groupId: string, tabs: SnoozedItemV2[]) => {
-      const deletionKey = `group-${groupId}`;
-      const tabIds = tabs.map((t) => t.id);
+  const cancelPending = useCallback(
+    (key: string) => {
+      const pending = takePending(key);
+      if (!pending) return;
+      removePendingTabIds(pending.tabIds);
+    },
+    [takePending, removePendingTabIds]
+  );
 
-      // Add all tabs to pending
+  // Commit every pending deletion now and close its toast. Used when the user
+  // leaves (page hidden or unmount): leaving without Undo confirms the delete.
+  const flushPending = useCallback(() => {
+    const pendingDeletions = pendingDeletionsRef.current;
+    if (pendingDeletions.size === 0) return;
+    const flushed = [...pendingDeletions.values()];
+    // Clear first so the onDismiss fired by toast.dismiss() below is a no-op
+    pendingDeletions.clear();
+    flushed.forEach((pending) => {
+      pending.commit();
+      if (pending.toastId !== undefined) toast.dismiss(pending.toastId);
+    });
+    removePendingTabIds(flushed.flatMap((pending) => pending.tabIds));
+  }, [removePendingTabIds]);
+
+  // flushPending is stable, so this subscribes once and flushes on real unmount
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      flushPending();
+    };
+  }, [flushPending]);
+
+  const schedule = useCallback(
+    (key: string, tabIds: string[], commit: () => void, message: string) => {
       setPendingTabIds((prev) => {
         const next = new Set(prev);
         tabIds.forEach((id) => next.add(id));
         return next;
       });
+      const pending: PendingDeletion = { tabIds, commit };
+      pendingDeletionsRef.current.set(key, pending);
 
-      const timeoutId = setTimeout(() => {
-        // Execute the actual group delete
-        onDeleteGroup(groupId);
-        removePendingTabIds(tabIds);
-        pendingDeletionsRef.current.delete(deletionKey);
-      }, UNDO_DELAY_MS);
-
-      const pending: PendingDeletion = {
-        type: 'group',
-        groupId,
-        tabIds,
-        timeoutId,
-      };
-      pendingDeletionsRef.current.set(deletionKey, pending);
-
-      toast(`Window group (${tabs.length} tabs) deleted`, {
+      pending.toastId = toast(message, {
         duration: UNDO_DELAY_MS,
         action: {
           label: 'Undo',
-          onClick: () => {
-            // Cancel the deletion
-            clearTimeout(timeoutId);
-            removePendingTabIds(tabIds);
-            pendingDeletionsRef.current.delete(deletionKey);
-          },
+          onClick: () => cancelPending(key),
         },
+        // sonner fires onAutoClose when its (pausable) timer ends, and
+        // onDismiss for close button, swipe, or toast.dismiss(). The Undo
+        // action fires neither.
+        onAutoClose: () => commitPending(key),
+        onDismiss: () => commitPending(key),
       });
     },
-    [onDeleteGroup, removePendingTabIds]
+    [cancelPending, commitPending]
+  );
+
+  const scheduleTabDelete = useCallback(
+    (tab: SnoozedItemV2) => {
+      schedule(
+        `tab-${tab.id}`,
+        [tab.id],
+        () => onDeleteTabRef.current(tab),
+        `"${truncateTitle(tab.title)}" deleted`
+      );
+    },
+    [schedule]
+  );
+
+  const scheduleGroupDelete = useCallback(
+    (groupId: string, tabs: SnoozedItemV2[]) => {
+      schedule(
+        `group-${groupId}`,
+        tabs.map((t) => t.id),
+        () => onDeleteGroupRef.current(groupId),
+        `Window group (${tabs.length} tabs) deleted`
+      );
+    },
+    [schedule]
   );
 
   return {
