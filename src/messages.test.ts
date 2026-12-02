@@ -71,6 +71,16 @@ describe('messages', () => {
       expect(result.errors.some(e => e.includes('popTime'))).toBe(true);
     });
 
+    it.each([NaN, Infinity, -1, 1.5])('rejects snooze with non-storable popTime %p', (popTime) => {
+      const result = validateMessageRequest({
+        action: MESSAGE_ACTIONS.SNOOZE,
+        tab: { url: 'https://example.com' },
+        popTime,
+      });
+      expect(result.valid).toBe(false);
+      expect(result.errors.some(e => e.includes('popTime'))).toBe(true);
+    });
+
     it('accepts valid snooze request', () => {
       const request = {
         action: MESSAGE_ACTIONS.SNOOZE,

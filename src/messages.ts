@@ -15,6 +15,7 @@ import type {
   MessageRequest,
   MessageResponse,
 } from './types';
+import { isValidPopTime } from './utils/validation';
 
 // Re-export types for consumers
 export type { StorageV2, Settings, SnoozedItemV2 };
@@ -84,8 +85,8 @@ export function validateMessageRequest(request: unknown): ValidationResult {
       if (!req.tab) {
         errors.push('snooze requires tab property');
       }
-      if (typeof req.popTime !== 'number') {
-        errors.push('snooze requires popTime (number)');
+      if (!isValidPopTime(req.popTime)) {
+        errors.push('snooze requires popTime (non-negative integer ms)');
       }
       break;
 
