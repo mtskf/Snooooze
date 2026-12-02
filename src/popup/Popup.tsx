@@ -129,6 +129,10 @@ export default function Popup() {
   // in flight. A ref (not state) is read synchronously, so a second key press in
   // the same tick is rejected before it can send a duplicate SNOOZE.
   const snoozeInFlightRef = useRef(false);
+  // Tabs whose SNOOZE timed out. The message can't be recalled, so the worker
+  // may still store it; resending would store the tab twice. A worker that is
+  // stuck would hang on a resend too, so skipping these loses nothing.
+  const unansweredTabIdsRef = useRef(new Set<number>());
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
   /* Default to 8/17 to match DEFAULT_SETTINGS */
   const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
@@ -283,7 +287,11 @@ export default function Popup() {
 
       // The background skips restricted pages (chrome://, etc.) without an error,
       // so filter them here: only tabs actually sent can count as snoozed.
-      const snoozable = tabsResult.filter((tab) => isRestorableUrl(tab.url));
+      const snoozable = tabsResult.filter(
+        (tab) =>
+          isRestorableUrl(tab.url) &&
+          !(tab.id !== undefined && unansweredTabIdsRef.current.has(tab.id))
+      );
 
       // Generate groupId if multiple tabs or window scope
       // We use a simple timestamp + random suffix for unique ID
@@ -310,9 +318,11 @@ export default function Popup() {
       }
 
       setSnoozeError(
-        snoozable.length === 0
-          ? "This page can't be snoozed."
-          : "Couldn't snooze these tabs. Please try again."
+        unansweredTabIdsRef.current.size > 0
+          ? "Not responding. If these tabs don't close soon, reopen this popup and try again."
+          : snoozable.length === 0
+            ? "This page can't be snoozed."
+            : "Couldn't snooze these tabs. Please try again."
       );
     } catch (error) {
       console.error('Unexpected error during snooze:', error);
@@ -334,11 +344,14 @@ export default function Popup() {
 
     // A stuck service worker never calls back, which would leave the in-flight
     // guard set and the popup dead until reopened. Treat silence as a failure so
-    // the user sees the error and can retry. If the worker finishes late, it
-    // closes the tab, so a retry no longer picks that tab up.
+    // the popup takes input again, but never resend this tab (see
+    // unansweredTabIdsRef).
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Snooze timed out")), SNOOZE_TIMEOUT_MS);
+      timer = setTimeout(() => {
+        if (tab.id !== undefined) unansweredTabIdsRef.current.add(tab.id);
+        reject(new Error("Snooze timed out"));
+      }, SNOOZE_TIMEOUT_MS);
     });
     try {
       await Promise.race([
