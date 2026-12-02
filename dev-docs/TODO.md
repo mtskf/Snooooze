@@ -20,7 +20,7 @@
 
 ### 🚨 High
 
-- [ ] 🚨 🔧 [M] **GitHub Pages の事実修正・プライバシーポリシー・掃除**（2026-12-03 サイトレビューの 1 本目。見た目の作り直しは次の entry で行うので、ここではレイアウトと配色を変えない） - 対象は `docs/index.html`、`docs/landing.css`、`docs/assets/`、`docs/STORE_DESCRIPTION.txt`。行番号は起票時点
+- [ ] 🚧 🚨 🔧 [M] **GitHub Pages の事実修正・プライバシーポリシー・掃除**（2026-12-03 サイトレビューの 1 本目。見た目の作り直しは次の entry で行うので、ここではレイアウトと配色を変えない） - 対象は `docs/index.html`、`docs/landing.css`、`docs/assets/`、`docs/STORE_DESCRIPTION.txt`。行番号は起票時点 (branch: chore/pages-facts-privacy)
   - プライバシーポリシー: `docs/privacy.html` を追加し、フッターからリンクする。内容は実装と `public/manifest.json` から確認して書く（保存するもの = タブの URL / タイトル / favicon、保存先 = `chrome.storage.local`、外部送信なし、各 permission の用途、連絡先）。Chrome Web Store ダッシュボードへの URL 登録はこの entry に含めない（外向きの操作。別に go を取る）
   - 事実修正: "feels like native macOS"（`index.html:180`、`:297`）を削る。ショートカットが `Cmd + .` だけの箇所（`:224`、`:244`、`:305`、`:308`、`:333`）に Windows / Linux の `Ctrl + .` を併記する。コピーライトは静的 HTML と JS の上書き（`:285`、`:315`、`:340`）で表記が違うので "© 2026 Mitsuki Fukunaga" に揃える。効いていない Tailwind クラス（`:276`）を削るか CSS に書く。ストア URL の 2 形式（`:183` と `:46`、`:120`）を slug ありに揃える。`STORE_DESCRIPTION.txt:43-49` のショートカット一覧に W（In a Week）/ M（In a Month）を足す（`README.md:65-66`、`dev-docs/SPEC.md:42-43` が正）
   - 掃除: JSON-LD は SoftwareApplication だけ残し、FAQPage / HowTo / WebPage(speakable) を削る（`:55-154`）。`meta keywords`（`:8`）と、参照されていない `docs/assets/twitter.png` を削る。Product Hunt バッジ（`:283`、唯一の第三者リクエスト）はテキストリンクにするか外す
