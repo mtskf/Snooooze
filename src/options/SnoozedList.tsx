@@ -16,6 +16,8 @@ interface SnoozedListProps {
   onClearGroup?: (groupId: string, groupItems: SnoozedItemV2[]) => void;
   onRestoreGroup?: (groupId: string) => void;
   appearance?: "default" | "vivid" | "heatmap";
+  /** Timezone days and times are shown in (see resolveTimezone). */
+  timezone: string;
 }
 
 const SnoozedList = React.memo(
@@ -25,6 +27,7 @@ const SnoozedList = React.memo(
     onClearGroup,
     onRestoreGroup,
     appearance = "default",
+    timezone,
   }: SnoozedListProps) => {
     // Memoized delete button hover style based on appearance theme
     const deleteHoverStyle = useMemo(() => {
@@ -52,7 +55,7 @@ const SnoozedList = React.memo(
         return (
           <div key={day.key} className="mb-6">
             <h3 className="text-sm font-medium mb-2 ml-1 text-muted-foreground">
-              {formatDay(day.date)}
+              {formatDay(day.date, timezone)}
             </h3>
             <div className="grid gap-2">
               {displayItems.map((item, index) => {
@@ -86,7 +89,7 @@ const SnoozedList = React.memo(
                             <span className="text-xs text-muted-foreground flex gap-2">
                               <span>{groupItems.length} tabs</span>
                               <span>•</span>
-                              <span>{formatTime(groupItems[0].popTime)}</span>
+                              <span>{formatTime(groupItems[0].popTime, timezone)}</span>
                             </span>
                           </div>
                         </div>
@@ -173,7 +176,7 @@ const SnoozedList = React.memo(
                           <span className="text-xs text-muted-foreground flex gap-2">
                             <span>{getHostname(tab.url)}</span>
                             <span>•</span>
-                            <span>{formatTime(tab.popTime)}</span>
+                            <span>{formatTime(tab.popTime, timezone)}</span>
                           </span>
                         </div>
                       </div>

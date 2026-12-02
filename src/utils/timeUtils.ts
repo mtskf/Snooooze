@@ -13,10 +13,27 @@ export type TimeName =
   | "in-a-month"
   | "pick-date";
 
+/**
+ * The IANA timezone all snooze times are computed and shown in: the stored setting,
+ * or the system timezone when it is missing or not a timezone Intl accepts.
+ * Settings come from storage, so they can be corrupt; an invalid `timeZone` makes
+ * toLocale*String throw a RangeError, which would crash the page rendering it.
+ */
+export function resolveTimezone(timezone: unknown): string {
+  if (typeof timezone === "string" && timezone !== "") {
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: timezone });
+      return timezone;
+    } catch {
+      // Not a timezone Intl knows: fall through to the system one.
+    }
+  }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export async function getTime(timeName: TimeName | string): Promise<Date | undefined> {
   const settings = await getSettingsWithDefaults();
-  const timezone =
-    settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timezone = resolveTimezone(settings.timezone);
 
   // Current system time in UTC
   const now = new Date();
