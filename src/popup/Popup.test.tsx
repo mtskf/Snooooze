@@ -33,10 +33,16 @@ vi.mock('../utils/timeUtils', () => ({
 const calendarState = vi.hoisted(() => ({
   pick: null as Date | null,
   disabled: undefined as ((day: Date) => boolean) | undefined,
+  defaultMonth: undefined as Date | undefined,
 }));
 vi.mock('@/components/ui/calendar', () => ({
-  Calendar: ({ onSelect, disabled }: { onSelect: (date: Date) => void; disabled?: (day: Date) => boolean }) => {
+  Calendar: ({ onSelect, disabled, defaultMonth }: {
+    onSelect: (date: Date) => void;
+    disabled?: (day: Date) => boolean;
+    defaultMonth?: Date;
+  }) => {
     calendarState.disabled = disabled;
+    calendarState.defaultMonth = defaultMonth;
     return (
       <button type="button" onClick={() => onSelect(calendarState.pick ?? new Date(2024, 1, 1))}>
         Mock Calendar
@@ -59,6 +65,7 @@ describe('Popup', () => {
     vi.resetAllMocks();
     calendarState.pick = null;
     calendarState.disabled = undefined;
+    calendarState.defaultMonth = undefined;
     mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
 
     // Ensure global chrome mock
@@ -432,6 +439,14 @@ describe('Popup', () => {
 
       expect(isDisabled(new Date(2024, 0, 10))).toBe(true);
       expect(isDisabled(new Date(2024, 0, 11))).toBe(false);
+    });
+
+    it('opens on next month when no day is left in this one', async () => {
+      // Otherwise the calendar has no day to focus, and keyboard use breaks.
+      await openCalendarAt(new Date(2024, 0, 31, 9, 0));
+
+      expect(calendarState.defaultMonth?.getFullYear()).toBe(2024);
+      expect(calendarState.defaultMonth?.getMonth()).toBe(1);
     });
 
     it('does not snooze when a past day is chosen anyway', async () => {

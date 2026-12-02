@@ -237,6 +237,13 @@ export default function Popup() {
   // still can't snooze into the past.
   const isPastPick = (day: Date) => startDayOn(day).getTime() <= Date.now();
 
+  // Open the calendar on the month holding the first pickable day. On the last
+  // day of a month after start-day, the current month has none, and the
+  // calendar would get no initial keyboard focus.
+  const firstPickableDay = new Date(Date.now());
+  firstPickableDay.setHours(0, 0, 0, 0);
+  if (isPastPick(firstPickableDay)) firstPickableDay.setDate(firstPickableDay.getDate() + 1);
+
   const handleDateSelect = (selectedDate: Date | undefined) => {
     if (!selectedDate || isPastPick(selectedDate)) return;
 
@@ -470,6 +477,7 @@ export default function Popup() {
                   selected={date}
                   onSelect={handleDateSelect}
                   disabled={isPastPick}
+                  defaultMonth={firstPickableDay}
                   initialFocus
                   weekStartsOn={1}
                   captionLayout="dropdown-buttons"
