@@ -46,6 +46,8 @@ All data is stored locally on your device. No cloud ☁️, no tracking 👀, co
 🔹 T → Snooze for Tomorrow
 🔹 S → Snooze for This Weekend
 🔹 N → Snooze for Next Monday
+🔹 W → Snooze for a Week
+🔹 M → Snooze for a Month
 🔹 P → Pick a Custom Date
 
 💡 Pro Tip: Hold Shift while pressing any shortcut to snooze your entire window at once! 🪟
