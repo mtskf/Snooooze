@@ -40,4 +40,11 @@ describe('importing items with mistyped optional fields', () => {
     const { items } = sanitizeSnoozedTabsV2({ items: { a: item }, schedule: {} });
     expect(items.a.title!.length).toBeLessThan(10_000);
   });
+
+  it('drops an item whose URL is over Chrome\'s 2 MB limit', () => {
+    const limit = 2 * 1024 * 1024;
+    const withUrlLength = (n: number) => ({ ...v2File.items.a, url: 'https://example.com/'.padEnd(n, 'a') });
+    const { items } = sanitizeSnoozedTabsV2({ items: { a: withUrlLength(limit), b: { ...withUrlLength(limit + 1), id: 'b' } }, schedule: {} });
+    expect(Object.keys(items)).toEqual(['a']);
+  });
 });

@@ -783,6 +783,17 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
     });
 
+    it('stores only the known, well-typed fields of a reinserted item (the payload comes from a page)', async () => {
+      const popTime = MOCK_TIME + 3600000;
+      const item = createItem('t1', popTime);
+      mockStorage = createV2Data({}, {});
+
+      const bad = { ...item, title: { x: 1 }, favicon: 42, groupId: ['g'], index: 'first', extra: 1 };
+      await reinsertSnoozedItems([bad as unknown as SnoozedItemV2]);
+
+      expect({ ...stored().items.t1 }).toEqual({ id: 't1', url: item.url, creationTime: item.creationTime, popTime });
+    });
+
     it('skips an id that is already stored, so a repeated Undo adds no duplicate', async () => {
       const popTime = MOCK_TIME + 3600000;
       const item = createItem('t1', popTime);
