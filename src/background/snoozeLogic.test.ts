@@ -116,6 +116,7 @@ describe('snoozeLogic.js (V2)', () => {
                 snoooze_v2: { version: 2, items: {}, schedule: {} }
             })
         );
+        expect(chromeMock.storage.session.set).not.toHaveBeenCalled();
     });
 
     test('initStorage - migration from legacy', async () => {
@@ -144,6 +145,7 @@ describe('snoozeLogic.js (V2)', () => {
                 snoozedTabs_legacy_backup: legacy.snoozedTabs
             })
         );
+        expect(chromeMock.storage.session.set).not.toHaveBeenCalled();
     });
 
     test('initStorage - migration resolves duplicate tab ids', async () => {
