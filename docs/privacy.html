@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy policy - Snooooze</title>
+    <meta name="description" content="What the Snooooze Chrome extension stores, where it keeps it, and why it asks for each permission.">
+    <link rel="canonical" href="https://mtskf.github.io/Snooooze/privacy.html">
+    <link rel="stylesheet" href="landing.css">
+    <link rel="icon" type="image/png" href="assets/favicon-32.png" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+</head>
+<body>
+    <main class="container legal">
+        <p><a href="./">&larr; Snooooze</a> · <a href="#ja" lang="ja">日本語</a></p>
+
+        <section aria-labelledby="en-title">
+            <h1 id="en-title">Privacy policy</h1>
+            <p>Last updated: 3 December 2026</p>
+            <p>Snooooze is a Chrome extension that closes tabs and reopens them at a time you choose. This page explains what it keeps, where it keeps it, and why it asks for each permission.</p>
+
+            <h2>What Snooooze stores</h2>
+            <p>When you snooze a tab, Snooooze saves its URL, its title, the address of its favicon, when you snoozed it and when it should come back. It also saves your settings: the times of day you picked, your timezone, your shortcuts and your theme.</p>
+
+            <h2>Where it is stored</h2>
+            <p>All of this stays in Chrome's storage for the extension on your computer (<code>chrome.storage.local</code>). A few short-lived values, such as the list of tabs that could not be reopened, go in <code>chrome.storage.session</code>, which Chrome clears when it closes.</p>
+            <p>There is no account and no Snooooze server. The extension does not send your data anywhere, and it has no analytics or tracking.</p>
+            <p>The snoozed tab list shows each site's favicon. To draw it, Chrome loads the image from the address the site gave, the same way it does when you visit that site.</p>
+            <p>If you export your data, Snooooze saves a JSON file on your computer. What happens to that file afterwards is up to you.</p>
+
+            <h2>Permissions</h2>
+            <ul>
+                <li><code>tabs</code>: read the URL, title and favicon of the tabs you snooze, close them, and open them again later.</li>
+                <li><code>activeTab</code>: work with the tab you are on when you open the popup.</li>
+                <li><code>alarms</code>: wake the extension when a snoozed tab is due back.</li>
+                <li><code>storage</code>: keep your snoozed tabs and settings on your computer.</li>
+                <li><code>notifications</code>: let you know when a tab could not be reopened, when saved data had to be recovered, or when storage is nearly full.</li>
+            </ul>
+
+            <h2>Deleting your data</h2>
+            <p>You can delete snoozed tabs on the Options page. Removing the extension deletes everything it stored.</p>
+
+            <h2>Changes to this policy</h2>
+            <p>If this policy changes, the new version goes on this page with a new date.</p>
+
+            <h2>Contact</h2>
+            <p>If you have a question, open an issue on <a href="https://github.com/mtskf/Snooooze/issues">GitHub</a>.</p>
+        </section>
+
+        <section id="ja" lang="ja" aria-labelledby="ja-title">
+            <h1 id="ja-title">プライバシーポリシー</h1>
+            <p>最終更新: 2026年12月3日</p>
+            <p>Snooooze は、タブを閉じて、指定した時間にもう一度開く Chrome 拡張機能です。このページでは、何をどこに保存するか、各権限を何に使うかを説明します。</p>
+
+            <h2>保存するもの</h2>
+            <p>タブをスヌーズすると、その URL・タイトル・favicon のアドレス、スヌーズした日時、再表示する日時を保存します。設定（時刻、タイムゾーン、ショートカット、テーマ）も保存します。</p>
+
+            <h2>保存場所</h2>
+            <p>どれもお使いのパソコン上の、Chrome が拡張機能に用意する保存領域（<code>chrome.storage.local</code>）に入ります。再表示できなかったタブの一覧など一時的な値は <code>chrome.storage.session</code> に置き、Chrome を閉じると消えます。</p>
+            <p>アカウントも Snooooze のサーバーもありません。データを外部に送ることはなく、アクセス解析やトラッキングもしていません。</p>
+            <p>スヌーズ中のタブ一覧には各サイトの favicon を表示します。この画像は、サイトを開いたときと同じように、Chrome がサイトの指定したアドレスから読み込みます。</p>
+            <p>データをエクスポートすると、JSON ファイルをパソコンに保存します。そのファイルの扱いはご自身で決めてください。</p>
+
+            <h2>権限</h2>
+            <ul>
+                <li><code>tabs</code>: スヌーズするタブの URL・タイトル・favicon を読み、タブを閉じて、あとで開き直すため。</li>
+                <li><code>activeTab</code>: ポップアップを開いたときに見ているタブを操作するため。</li>
+                <li><code>alarms</code>: 再表示の時刻に拡張機能を起こすため。</li>
+                <li><code>storage</code>: スヌーズ中のタブと設定をパソコンに保存するため。</li>
+                <li><code>notifications</code>: タブを開き直せなかったとき、保存データを復旧したとき、保存領域が残り少ないときに知らせるため。</li>
+            </ul>
+
+            <h2>データの削除</h2>
+            <p>スヌーズ中のタブはオプションページから削除できます。拡張機能を削除すると、保存したデータもすべて消えます。</p>
+
+            <h2>このポリシーの変更</h2>
+            <p>内容を変えるときは、このページを新しい日付で更新します。</p>
+
+            <h2>連絡先</h2>
+            <p>質問は <a href="https://github.com/mtskf/Snooooze/issues">GitHub の Issue</a> でお寄せください。</p>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 Mitsuki Fukunaga. Open source, MIT License.</p>
+        </div>
+    </footer>
+</body>
+</html>
