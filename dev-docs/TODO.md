@@ -24,7 +24,7 @@
 
 ### 💡 Low
 
-- [ ] 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある
+- [ ] 🚧 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある (branch: test/mixed-snooze)
 - [ ] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える
 - [ ] 💡 🔧 [S] **storageLock未適用の初期化経路** - `initStorage`, `recoverFromBackup` が `storageLock` を経由しない。`snoozeLogic.ts:401-404` の read→write の間にスヌーズが入ると上書きされ、閉じたタブが失われる（窓は小さい）。対応: read-modify-write を `storageLock` 内で実行
 - [ ] 💡 🐛 [S] **`popTime` に NaN / Infinity が通る** - `messages.ts:86`、`snoozeLogic.ts:487` の `typeof popTime === 'number'`。start-day 設定が壊れていると `parseTimeString` が NaN を返し、タブは閉じるが schedule キーが `"NaN"` になり永久に復元されない。対応: `Number.isFinite` と設定の時刻文字列バリデーション
