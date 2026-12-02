@@ -157,7 +157,6 @@ export default function Options() {
     });
   };
 
-  // Actual delete handlers (called after undo timeout)
   const executeDeleteTab = useCallback((tab: SnoozedItemV2) => {
     sendMessage(MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, { tab }).catch(error => {
       console.error('Failed to clear tab:', error);
@@ -170,19 +169,22 @@ export default function Options() {
     });
   }, []);
 
-  // Undo delete hook
-  const { scheduleTabDelete, scheduleGroupDelete, pendingTabIds } = useUndoDelete({
+  const undoDelete = useCallback(
+    (items: SnoozedItemV2[]) => sendMessage(MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS, { items }),
+    []
+  );
+
+  // Deletes at once; the list refreshes from storage.onChanged
+  const { deleteTab: clearTab, deleteGroup } = useUndoDelete({
     onDeleteTab: executeDeleteTab,
     onDeleteGroup: executeDeleteGroup,
+    onUndo: undoDelete,
   });
 
-  // UI handlers that schedule deletions with undo
-  const clearTab = (tab: SnoozedItemV2) => {
-    scheduleTabDelete(tab);
-  };
-
-  const clearGroup = (groupId: string, groupItems: SnoozedItemV2[]) => {
-    scheduleGroupDelete(groupId, groupItems);
+  // The group delete removes every stored tab of the group, so Undo must carry all of
+  // them, not only the ones the search filter shows
+  const clearGroup = (groupId: string) => {
+    deleteGroup(groupId, Object.values(snoozedData.items).filter(item => item.groupId === groupId));
   };
 
   const restoreGroup = async (groupId: string) => {
@@ -380,7 +382,6 @@ export default function Options() {
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}
                 appearance={settings.appearance || "default"}
-                pendingTabIds={pendingTabIds}
               />
             </CardContent>
           </Card>

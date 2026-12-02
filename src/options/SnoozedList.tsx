@@ -8,7 +8,7 @@ import { formatDay, formatTime, getHostname } from "@/utils/formatUtils";
 import { FaviconImage } from "@/components/FaviconImage";
 import { cn } from "@/lib/utils";
 import type { SnoozedItemV2 } from "@/types";
-import type { DayGroup, DisplayItem } from "@/utils/selectors";
+import type { DayGroup } from "@/utils/selectors";
 
 interface SnoozedListProps {
   dayGroups?: DayGroup[];
@@ -16,7 +16,6 @@ interface SnoozedListProps {
   onClearGroup?: (groupId: string, groupItems: SnoozedItemV2[]) => void;
   onRestoreGroup?: (groupId: string) => void;
   appearance?: "default" | "vivid" | "heatmap";
-  pendingTabIds?: Set<string>;
 }
 
 const SnoozedList = React.memo(
@@ -26,45 +25,7 @@ const SnoozedList = React.memo(
     onClearGroup,
     onRestoreGroup,
     appearance = "default",
-    pendingTabIds = new Set(),
   }: SnoozedListProps) => {
-    // Optimistic UI filtering: Remove tabs pending deletion from display
-    // This provides instant visual feedback while background deletion completes
-    const filteredDayGroups = useMemo(() => {
-      // Fast path: No filtering needed if nothing is pending
-      if (pendingTabIds.size === 0) return dayGroups;
-
-      // Filter at three levels: days → items → group tabs
-      return dayGroups
-        .map((day) => {
-          // Level 2: Filter items within each day
-          const filteredItems = day.displayItems
-            .map((item): DisplayItem | null => {
-              if (item.type === 'tab') {
-                // Skip individual tab if pending deletion
-                if (pendingTabIds.has(item.data.id)) return null;
-                return item;
-              } else {
-                // Level 3: For grouped tabs, filter out pending tabs from the group
-                const remainingTabs = item.groupItems.filter(
-                  (tab) => !pendingTabIds.has(tab.id)
-                );
-                // Skip entire group display if all tabs are pending deletion
-                if (remainingTabs.length === 0) return null;
-                // Return group with reduced tab count
-                return { ...item, groupItems: remainingTabs };
-              }
-            })
-            // Remove null entries (deleted tabs/empty groups)
-            .filter((item): item is DisplayItem => item !== null);
-
-          // Level 1: Return day with filtered items
-          return { ...day, displayItems: filteredItems };
-        })
-        // Remove days that have no visible items left after filtering
-        .filter((day) => day.displayItems.length > 0);
-    }, [dayGroups, pendingTabIds]);
-
     // Memoized delete button hover style based on appearance theme
     const deleteHoverStyle = useMemo(() => {
       if (appearance === "vivid" && VIVID_COLORS?.delete) {
@@ -77,7 +38,7 @@ const SnoozedList = React.memo(
     }, [appearance]);
 
     const renderList = () => {
-      if (!filteredDayGroups || filteredDayGroups.length === 0) {
+      if (!dayGroups || dayGroups.length === 0) {
         return (
           <div className="text-center p-8 text-muted-foreground">
             No snoozed tabs.
@@ -85,7 +46,7 @@ const SnoozedList = React.memo(
         );
       }
 
-      return filteredDayGroups.map((day) => {
+      return dayGroups.map((day) => {
         const { displayItems } = day;
 
         return (

@@ -7,7 +7,7 @@
 import type { SnoozedItemV2, StorageV2, Settings, RecoveryResult } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
-import { validateSnoozedTabsV2, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
+import { validateSnoozedTabsV2, validateTabEntry, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
@@ -902,4 +902,23 @@ export async function removeWindowGroup(groupId: string): Promise<void> {
       console.warn("Error removing window group:", err);
     });
   return storageLock;
+}
+
+/**
+ * Puts deleted items back unchanged (Undo delete): same id, popTime, group and index.
+ * Unlike the removers it rejects on failure, so the page can tell the user the Undo failed.
+ * Skips ids already stored (a repeated Undo) and invalid entries (the payload comes from a page).
+ * A popTime that passed meanwhile is kept: the next popCheck restores the item as it would have.
+ */
+export async function reinsertSnoozedItems(items: SnoozedItemV2[]): Promise<void> {
+  return withStorageLock(async () => {
+    const v2Data = await getStorageV2();
+    for (const item of items) {
+      if (!validateTabEntry(item).valid || typeof item.id !== 'string' || !isRestorableUrl(item.url)) continue;
+      if (Object.hasOwn(v2Data.items, item.id)) continue;
+      v2Data.items[item.id] = item;
+      (v2Data.schedule[item.popTime] ??= []).push(item.id);
+    }
+    await saveStorageV2(v2Data);
+  });
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, removeWindowGroup, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
+import { removeSnoozedTabWrapper, removeWindowGroup, reinsertSnoozedItems, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 import { validateSnoozedTabsV2 } from '../utils/validation';
 
@@ -654,6 +654,94 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     it('should not throw if storage is empty/null', async () => {
       (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
       await expect(removeWindowGroup('some-group-id')).resolves.not.toThrow();
+    });
+  });
+
+  describe('reinsertSnoozedItems (Undo delete)', () => {
+    const stored = () => mockStorage.snoooze_v2 as TestStorageV2;
+
+    it('puts a deleted tab back with its original id and popTime', async () => {
+      const popTime = MOCK_TIME + 3600000;
+      const item = createItem('t1', popTime, { title: 'Kept', index: 3 });
+      mockStorage = createV2Data({ t1: item }, { [popTime]: ['t1'] });
+
+      await removeSnoozedTabWrapper(item);
+      expect(stored().items.t1).toBeUndefined();
+
+      await reinsertSnoozedItems([item]);
+
+      expect(stored().items.t1).toEqual(item);
+      expect(stored().schedule[popTime]).toEqual(['t1']);
+      expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+    });
+
+    it('puts every tab of a deleted group back, keeping the group', async () => {
+      const popTime = MOCK_TIME + 3600000;
+      const g1 = createItem('g1', popTime, { groupId: 'grp', index: 0 });
+      const g2 = createItem('g2', popTime, { groupId: 'grp', index: 1 });
+      const other = createItem('o1', popTime);
+      mockStorage = createV2Data({ g1, g2, o1: other }, { [popTime]: ['g1', 'g2', 'o1'] });
+
+      await removeWindowGroup('grp');
+      await reinsertSnoozedItems([g1, g2]);
+
+      expect(stored().items).toEqual({ g1, g2, o1: other });
+      expect([...stored().schedule[popTime]].sort()).toEqual(['g1', 'g2', 'o1']);
+      expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+    });
+
+    it('skips an id that is already stored, so a repeated Undo adds no duplicate', async () => {
+      const popTime = MOCK_TIME + 3600000;
+      const item = createItem('t1', popTime);
+      mockStorage = createV2Data({}, {});
+
+      await reinsertSnoozedItems([item]);
+      await reinsertSnoozedItems([item]);
+
+      expect(stored().schedule[popTime]).toEqual(['t1']);
+      expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+    });
+
+    it('skips invalid or unrestorable entries from the page', async () => {
+      const popTime = MOCK_TIME + 3600000;
+      const good = createItem('ok', popTime);
+      mockStorage = createV2Data({}, {});
+
+      await reinsertSnoozedItems([
+        createItem('bad-url', popTime, { url: 'chrome://settings' }),
+        { id: 'no-poptime', url: TAB_URL, creationTime: 0 } as unknown as SnoozedItemV2,
+        good,
+      ]);
+
+      expect(Object.keys(stored().items)).toEqual(['ok']);
+      expect(stored().schedule[popTime]).toEqual(['ok']);
+    });
+
+    it('rejects when the save fails, so the page can report the failed Undo', async () => {
+      mockStorage = createV2Data({}, {});
+      (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('Storage full'));
+
+      await expect(reinsertSnoozedItems([createItem('t1', MOCK_TIME + 3600000)])).rejects.toThrow('Storage full');
+    });
+
+    it('Undo after popTime: keeps the popTime and the next popCheck restores the tab', async () => {
+      // Deleted before its popTime, undone after it passed
+      const popTime = MOCK_TIME + 1000;
+      const item = createItem('late', popTime);
+      mockStorage = createV2Data({ late: item }, { [popTime]: ['late'] });
+      await removeSnoozedTabWrapper(item);
+      vi.setSystemTime(popTime + 60000);
+
+      await reinsertSnoozedItems([item]);
+      expect(stored().items.late.popTime).toBe(popTime);
+
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 999 });
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: TAB_URL }));
+      expect(stored().items.late).toBeUndefined();
     });
   });
 

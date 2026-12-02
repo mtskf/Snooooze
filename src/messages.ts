@@ -35,6 +35,7 @@ export const MESSAGE_ACTIONS = {
   RESTORE_WINDOW_GROUP: 'restoreWindowGroup',
   IMPORT_TABS: 'importTabs',
   EXPORT_TABS: 'exportTabs',
+  REINSERT_SNOOZED_ITEMS: 'reinsertSnoozedItems',
 } as const;
 
 export type MessageAction = typeof MESSAGE_ACTIONS[keyof typeof MESSAGE_ACTIONS];
@@ -106,6 +107,12 @@ export function validateMessageRequest(request: unknown): ValidationResult {
       }
       break;
 
+    case MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS:
+      if (!Array.isArray(req.items) || req.items.length === 0) {
+        errors.push('reinsertSnoozedItems requires a non-empty items array');
+      }
+      break;
+
     case MESSAGE_ACTIONS.IMPORT_TABS:
       if (!req.data || typeof req.data !== 'object') {
         errors.push('importTabs requires data object');
@@ -161,6 +168,7 @@ export interface MessageServices {
   restoreWindowGroup: (groupId: string) => Promise<void>;
   importTabs: (data: unknown) => Promise<{ success: boolean; addedCount?: number; error?: string }>;
   getExportData: () => Promise<StorageV2>;
+  reinsertSnoozedItems: (items: SnoozedItemV2[]) => Promise<void>;
 }
 
 type MessageHandler = (request: MessageRequest, services: MessageServices) => Promise<MessageResponse>;
@@ -231,6 +239,12 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
 
   [MESSAGE_ACTIONS.EXPORT_TABS]: async (_request, { getExportData }) => {
     return await getExportData();
+  },
+
+  [MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS]: async (request, { reinsertSnoozedItems }) => {
+    const req = request as unknown as { items: SnoozedItemV2[] };
+    await reinsertSnoozedItems(req.items);
+    return { success: true };
   },
 };
 

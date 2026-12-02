@@ -77,6 +77,14 @@ interface Settings {
    - Show notification with click → Options dialog
    - Existing 1-min alarm will detect rescheduled items
 
+### Delete & Undo (Options)
+
+1. Delete sends `REMOVE_SNOOZED_TAB` / `REMOVE_WINDOW_GROUP` at once; the list refreshes from `storage.onChanged`
+2. A 5s toast offers Undo, which sends `REINSERT_SNOOZED_ITEMS` with the deleted items
+3. `reinsertSnoozedItems` puts them back unchanged (id, popTime, groupId, index) under `storageLock`, skipping ids already stored; an overdue popTime is restored by the next alarm
+
+**Why not defer the delete to the toast closing**: a message sent while the page is torn down is dropped when the service worker is asleep, so nothing may depend on the page staying alive (ADR-030).
+
 ### Backup & Recovery
 
 **Backup**:
@@ -115,7 +123,7 @@ interface Settings {
 
 ### Storage Mutex (Promise Chain)
 
-Used for: snooze, restore, import, manual remove
+Used for: snooze, restore, import, manual remove, undo reinsert
 
 ```typescript
 let storageLock = Promise.resolve();
