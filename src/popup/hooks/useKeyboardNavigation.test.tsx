@@ -44,6 +44,7 @@ function Harness({
     focusedIndex,
     setFocusedIndex,
     setScope,
+    selectScope: setScope,
     scope,
     handleSnooze: handlers.handleSnooze,
     handleSnoozeWithScope: handlers.handleSnoozeWithScope,
