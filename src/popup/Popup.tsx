@@ -139,7 +139,7 @@ export default function Popup() {
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
   /* Default to 8/17 to match DEFAULT_SETTINGS */
   const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
-  const [endDayHour, setEndDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["end-day"]));
+  const [endDayHour, setEndDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["end-day"], "end-day"));
   const [currentHour, setCurrentHour] = useState(new Date().getHours());
 
   useEffect(() => {
@@ -184,7 +184,7 @@ export default function Popup() {
 
         // Parse start-day and end-day hours for visibility logic
         setStartDayHour(parseTimeString(settings["start-day"]));
-        setEndDayHour(parseTimeString(settings["end-day"]));
+        setEndDayHour(parseTimeString(settings["end-day"], "end-day"));
       } catch (error) {
         console.error('Failed to load settings:', error);
         // Use defaults on error

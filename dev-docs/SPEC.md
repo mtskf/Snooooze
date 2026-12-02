@@ -28,6 +28,7 @@
 **Timing:**
 
 All times use user's timezone (settings → system fallback).
+A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back to its default below.
 
 **Day-of-week reference**: Uses JavaScript `Date.getDay()` convention (0=Sunday, 6=Saturday)
 

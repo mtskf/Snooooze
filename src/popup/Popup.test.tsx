@@ -11,21 +11,10 @@ vi.mock('../background/snoozeLogic', () => ({
   initStorage: vi.fn(),
 }));
 
-vi.mock('../utils/timeUtils', () => ({
+// parseTimeString stays real: the Popup's start-day/end-day hours depend on its fallbacks
+vi.mock('../utils/timeUtils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/timeUtils')>()),
   getTime: vi.fn().mockResolvedValue(new Date('2024-01-01T10:00:00Z')),
-  getSettings: vi.fn().mockResolvedValue({
-      'start-day': '8:00 AM',
-      'timezone': 'UTC'
-  }),
-  parseTimeString: vi.fn((timeStr: string | undefined) => {
-    if (!timeStr) return 8;
-    const parts = timeStr.split(/[\s:]+/);
-    let hour = parseInt(parts[0]);
-    const meridian = parts[2];
-    if (meridian === 'AM' && hour === 12) hour = 0;
-    if (meridian === 'PM' && hour < 12) hour += 12;
-    return hour;
-  }),
 }));
 
 // The mock records `disabled` and picks `calendarPick`, so tests can check both
@@ -250,6 +239,24 @@ describe('Popup', () => {
     expect(
       morning.compareDocumentPosition(evening) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['10:00', true],
+    ['17:30', false],
+  ])('treats a corrupt end-day as the default 5 PM (at %s, This evening shown: %s)', async (clock, shown) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`2024-01-05T${clock}:00`));
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': 'garbage', timezone: 'UTC' });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.queryByText('This evening') !== null).toBe(shown);
 
     vi.useRealTimers();
   });
