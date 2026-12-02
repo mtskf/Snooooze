@@ -29,7 +29,9 @@ const POP_CHECK_ALARM = "popCheck";
 // The alarm is ensured first so restores keep running even if initStorage throws.
 async function onBoot(): Promise<void> {
   await ensurePopCheckAlarm();
-  await initStorage();
+  // A failed init (e.g. a write over the storage quota) must not skip the checks below:
+  // popCheck reads and repairs storage on its own
+  await initStorage().catch(e => console.error('Storage init failed:', e));
   // Check for overdue tabs immediately
   setTimeout(() => popCheck(), 1000);
   await checkPendingRecoveryNotification();

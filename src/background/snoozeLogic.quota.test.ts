@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, popCheck, initStorage, restoreWindowGroup } from './snoozeLogic';
+import { removeSnoozedTabWrapper, popCheck, initStorage, restoreWindowGroup, snooze, reinsertSnoozedItems, importTabs } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
+import { DEFAULT_SETTINGS } from '../utils/constants';
 
 // Storage near quota. The mock counts bytes as key length + JSON length and rejects a set
 // over the limit, so a repair that rebuilds a missing schedule can fail to save.
@@ -56,6 +57,7 @@ beforeEach(() => {
     },
     action: { setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn() },
     notifications: { create: vi.fn() },
+    runtime: { getURL: vi.fn((path: string) => `chrome-extension://fake-id/${path}`) },
   } as unknown as typeof chrome;
 });
 
@@ -169,7 +171,7 @@ describe('repair that does not fit in storage', () => {
     };
     limit = bytes(store) - bytes({ snoooze_v2: current }) + 15700;
 
-    await initStorage().catch(() => { /* its own write can fail at quota */ });
+    await initStorage();
     for (let n = 0; n < 2; n++) {
       const p = popCheck();
       await vi.advanceTimersByTimeAsync(1000);
@@ -178,5 +180,114 @@ describe('repair that does not fit in storage', () => {
 
     expect(storedItemCount()).toBe(N);
     expect(sessionSets).toContainEqual({ pendingRecoveryNotification: expect.any(Number) });
+  });
+  // Room for one more item (~300 bytes) but not for the rebuilt schedule (~2.9KB)
+  const roomForOneItem = () => { limit = bytes(store) + 600; };
+
+  async function runPopCheck() {
+    const p = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+  }
+
+  it('a new snooze is saved, closes its tab and is restored when due', async () => {
+    unlistedItemsNearQuota(NOW + 999999);
+    roomForOneItem();
+
+    await snooze({ url: 'https://example.com/new', title: 'New', id: 7 }, NOW + 60000);
+
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(7);
+    expect(storedItemCount()).toBe(N + 2);
+    // The repair is still unsaved: no recovery notice and no backup of the patched value
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sessionSets).not.toContainEqual({ pendingRecoveryNotification: expect.anything() });
+    expect(Object.keys(store).some(k => k.startsWith('snoozedTabs_backup_'))).toBe(false);
+
+    vi.setSystemTime(NOW + 120000);
+    await runPopCheck();
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://example.com/new' }));
+  });
+
+  it('a failed restore is rescheduled five minutes later instead of reopening every alarm', async () => {
+    unlistedItemsNearQuota(NOW - 1000);
+    (chrome.tabs.create as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('cannot open'));
+
+    await runPopCheck();
+    const attempts = (chrome.tabs.create as ReturnType<typeof vi.fn>).mock.calls.length;
+    await runPopCheck();
+
+    const stored = (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    // Five minutes after the failed attempts (the retries take a few hundred ms)
+    expect(stored[uuid(0)].popTime).toBeGreaterThanOrEqual(NOW + 5 * 60 * 1000);
+    expect(chrome.notifications.create).toHaveBeenCalledWith('restore-failed', expect.anything());
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(attempts);
+  });
+
+  it('Undo puts a deleted item back', async () => {
+    unlistedItemsNearQuota(NOW + 999999);
+    const deleted = item(1, NOW + 3600000);
+
+    await removeSnoozedTabWrapper(deleted);
+    await reinsertSnoozedItems([deleted]);
+
+    expect(storedItemCount()).toBe(N + 1);
+  });
+
+  it('an import is saved, including an item whose ID is already stored', async () => {
+    unlistedItemsNearQuota(NOW + 999999);
+    limit = bytes(store) + 1000;
+    const fresh = item(100, NOW + 7200000);
+    const clash = { ...item(1, NOW + 9000000), title: 'Imported copy' };
+
+    const result = await importTabs({
+      version: 2,
+      items: { [fresh.id]: fresh, [clash.id]: clash },
+      schedule: { [fresh.popTime]: [fresh.id], [clash.popTime]: [clash.id] },
+    });
+
+    expect(result).toEqual({ success: true, addedCount: 2 });
+    const stored = (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(Object.keys(stored)).toHaveLength(N + 3);
+    expect(stored[fresh.id]).toBeDefined();
+    expect(stored[uuid(1)].title).toBe('Example page 1');
+    expect(Object.values(stored).filter(i => i.title === 'Imported copy')).toHaveLength(1);
+  });
+
+  it('a snooze still fails at a genuine quota and leaves the tab open', async () => {
+    const only = item(1, NOW + 3600000);
+    store = { snoooze_v2: { version: 2, items: { [only.id]: only }, schedule: { [only.popTime]: [only.id] } } };
+    limit = bytes(store);
+
+    await expect(snooze({ url: 'https://example.com/new', id: 7 }, NOW + 60000)).rejects.toThrow('quota');
+
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+    expect(storedItemCount()).toBe(1);
+  });
+
+  it('a snooze is not written onto unusable stored items', async () => {
+    const items: Record<string, SnoozedItemV2> = {};
+    for (let i = 1; i <= N; i++) items[uuid(i)] = item(i, NOW + i * 3600000);
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = {
+      snoooze_v2: { version: 2, items: 'broken', schedule: {} },
+      snoozedTabs_backup_1625000000000: { version: 2, items, schedule },
+    };
+    limit = bytes(store) + 600;
+
+    await expect(snooze({ url: 'https://example.com/new', id: 7 }, NOW + 60000)).rejects.toThrow('quota');
+
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+    expect((store.snoooze_v2 as { items: unknown }).items).toBe('broken');
+  });
+
+  it('startup completes when the repair does not fit', async () => {
+    unlistedItemsNearQuota(NOW + 999999);
+    // The default settings fit, the rebuilt schedule does not
+    limit = bytes(store) + bytes({ settings: DEFAULT_SETTINGS }) + 100;
+
+    await expect(initStorage()).resolves.toBeUndefined();
+
+    expect(store.settings).toEqual(DEFAULT_SETTINGS);
   });
 });

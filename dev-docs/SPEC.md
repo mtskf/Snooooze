@@ -98,7 +98,8 @@ Defined in `constants.ts`:
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
 - Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write if the repair write hit the quota
-- If the repaired store doesn't fit in storage, deletions and restore cleanup remove the items straight from the stored value instead, which only shrinks it
+- If the repaired store doesn't fit in storage, every write applies just its own change to the stored items as they are: deletions and restore cleanup remove items, and snoozes, failed-restore reschedules, Undo and import add or update them. The stored schedule is left alone, so the next read repairs it again and each item is restored at its `popTime`. Such a write neither announces the recovery nor queues a backup, so a tab snoozed meanwhile has no backup copy until the repair is saved. It is rejected only if even that change doesn't fit, or if the stored items are unusable (whole-backup recovery); a rejected snooze leaves its tab open
+- Startup never stops on a storage write failure (e.g. the repair or the default settings over the quota): it retries an unsaved repair once, then still runs the overdue check 1 second later and the recovery notice check
 - Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)
 
 **Import:**

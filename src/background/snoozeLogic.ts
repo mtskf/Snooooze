@@ -306,6 +306,7 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
     // Merge with collision handling
     const mergedItems = { ...existingData.items };
     const mergedSchedule = { ...existingData.schedule };
+    const addedIds: string[] = [];
 
     for (const [originalId, item] of Object.entries(importV2Data.items)) {
       let finalId = originalId;
@@ -324,6 +325,7 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
         mergedSchedule[popTime] = [];
       }
       mergedSchedule[popTime].push(finalId);
+      addedIds.push(finalId);
     }
 
     // Save merged data
@@ -332,7 +334,7 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
       items: mergedItems,
       schedule: mergedSchedule
     };
-    await saveStorageV2(mergedData);
+    await saveChanges(mergedData, addedIds);
   });
 
   storageLock = task.catch(() => { /* ignore */ });
@@ -436,9 +438,14 @@ export async function initStorage(): Promise<void> {
   await withStorageLock(async () => {
     // Repairs corrupt data or migrates legacy data first, then persists it with its version field
     const data = await getStorageV2();
-    // An unsaved repair goes through saveStorageV2, so its first commit is announced and backed up
-    if (unsavedRepairs.has(data)) await saveStorageV2(data);
-    else await storage.setLocal({ snoooze_v2: data });
+    // Still unsaved means getStorageV2's repair write just failed. Retry it once through saveStorageV2,
+    // so a transient failure is committed, announced and backed up. A failure that persists (e.g. quota)
+    // must not abort startup: every later read keeps the repair in memory and retries it.
+    if (unsavedRepairs.has(data)) {
+      await saveStorageV2(data).catch(e => console.error('Failed to save repaired storage at startup:', e));
+    } else {
+      await storage.setLocal({ snoooze_v2: data });
+    }
   });
 
   // Initialize settings if missing from storage
@@ -487,14 +494,34 @@ async function removeItemsAndSave(pickIds: (v2Data: StorageV2) => string[]): Pro
   const v2Data = await getStorageV2();
   const ids = pickIds(v2Data);
   ids.forEach(id => removeSnoozedTabV2(id, v2Data));
+  await saveChanges(v2Data, ids);
+}
+
+/**
+ * Saves v2Data, read by getStorageV2, after the items in changedIds were added, changed or removed.
+ * Caller must hold storageLock.
+ *
+ * While a repair is unsaved, the repaired store carries a rebuilt schedule and can exceed the quota
+ * even when the change itself is small. Then only the changed items are written into the stored
+ * items map as it is. The stored schedule is left alone, so the value stays invalid and the next
+ * read repairs it again, rebuilding the schedule from the items: a new or moved item is restored at
+ * its popTime. Nothing is announced or backed up, since the repair itself is still not saved.
+ * Rejects if the stored items are unusable (whole-backup repair) or even the patch does not fit.
+ */
+async function saveChanges(v2Data: StorageV2, changedIds: string[]): Promise<void> {
   try {
     await saveStorageV2(v2Data);
   } catch (e) {
-    // Quota while a repair is still unsaved: the rebuilt schedule can outweigh the removal.
-    // Remove from the stored items as they are, which only shrinks the store; the next read repairs it.
     const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
     if (!isPlainObject(raw) || !isPlainObject(raw.items) || validateSnoozedTabsV2(raw).valid) throw e;
-    for (const id of ids) delete raw.items[id];
+    for (const id of changedIds) {
+      if (Object.hasOwn(v2Data.items, id)) {
+        // An own property even for an ID like "__proto__", which plain assignment would turn into a prototype
+        Object.defineProperty(raw.items, id, { value: v2Data.items[id], enumerable: true, writable: true, configurable: true });
+      } else {
+        delete raw.items[id];
+      }
+    }
     await storage.setLocal({ snoooze_v2: raw });
   }
 }
@@ -532,7 +559,7 @@ async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | nul
     }
     v2Data.schedule[timeKey].push(id);
 
-    await saveStorageV2(v2Data);
+    await saveChanges(v2Data, [id]);
   });
 
   storageLock = task.catch(() => { /* ignore */ });
@@ -807,7 +834,7 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
       done.push(tab);
     }
 
-    await saveStorageV2(v2Data);
+    await saveChanges(v2Data, done.map(tab => tab.id));
     return done;
   }).catch(err => {
     // The tabs stay at their old time, so the next alarm retries them anyway
@@ -906,12 +933,14 @@ export function removeWindowGroup(groupId: string): Promise<void> {
 export async function reinsertSnoozedItems(items: SnoozedItemV2[]): Promise<void> {
   return withStorageLock(async () => {
     const v2Data = await getStorageV2();
+    const inserted: string[] = [];
     for (const item of items) {
       if (!validateTabEntry(item).valid || typeof item.id !== 'string' || !isRestorableUrl(item.url)) continue;
       if (Object.hasOwn(v2Data.items, item.id)) continue;
       v2Data.items[item.id] = item;
       (v2Data.schedule[item.popTime] ??= []).push(item.id);
+      inserted.push(item.id);
     }
-    await saveStorageV2(v2Data);
+    await saveChanges(v2Data, inserted);
   });
 }
