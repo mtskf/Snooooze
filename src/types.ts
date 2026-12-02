@@ -268,6 +268,15 @@ export interface RestoreWindowGroupRequest {
 }
 
 /**
+ * Request: Put deleted items back unchanged (Undo delete)
+ */
+export interface ReinsertSnoozedItemsRequest {
+  action: 'reinsertSnoozedItems';
+  /** Items as they were stored before the delete */
+  items: SnoozedItemV2[];
+}
+
+/**
  * Request: Clear all snoozed tabs
  */
 export interface ClearAllSnoozedTabsRequest {
@@ -288,7 +297,8 @@ export type MessageRequest =
   | RestoreWindowGroupRequest
   | ClearAllSnoozedTabsRequest
   | ImportTabsRequest
-  | ExportTabsRequest;
+  | ExportTabsRequest
+  | ReinsertSnoozedItemsRequest;
 
 /**
  * Standard success response

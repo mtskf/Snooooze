@@ -428,6 +428,40 @@ describe('Options', () => {
     });
   });
 
+  it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        g1: { id: 'g1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' },
+        g2: { id: 'g2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'grp' },
+      },
+      schedule: { [popTime]: ['g1', 'g2'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Alpha' } });
+    await waitFor(() => expect(screen.queryByText('Beta')).not.toBeInTheDocument());
+
+    const clearGroupButton = screen.getAllByRole('button').find((btn) => btn.className.includes('h-8 w-8'));
+    fireEvent.click(clearGroupButton!);
+
+    expect(sendMessageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'removeWindowGroup', groupId: 'grp' }),
+      expect.any(Function)
+    );
+
+    fireEvent.click(await screen.findByText('Undo'));
+
+    const reinsert = sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string; items?: { id: string }[] })
+      .find((message) => message.action === 'reinsertSnoozedItems');
+    expect(reinsert?.items?.map((item) => item.id).sort()).toEqual(['g1', 'g2']);
+  });
+
   it('should use setSettings message API instead of direct chrome.storage.local.set', async () => {
     const localSetSpy = vi.spyOn(testGlobals.chrome.storage.local, 'set');
     const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
