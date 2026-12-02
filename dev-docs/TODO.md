@@ -25,7 +25,6 @@
 ### 💡 Low
 
 - [ ] 💡 🔧 [S] **storageLock未適用の初期化経路** - `initStorage`, `recoverFromBackup` が `storageLock` を経由しない。`snoozeLogic.ts:401-404` の read→write の間にスヌーズが入ると上書きされ、閉じたタブが失われる（窓は小さい）。対応: read-modify-write を `storageLock` 内で実行
-- [ ] 🚧 💡 🐛 [S] **インポート時に URL チェックを通らない経路** - `snoozeLogic.ts:259-263`。`isRestorableUrl` は構造が不正な時しか走らず、正しい V2 形式なら `chrome://` 等がそのまま保存され、復元失敗→再スケジュール→通知が 5 分ごとに続く。ブロックリスト（`constants.ts:76`）も `javascript:` `data:` `view-source:` `moz-extension:` を含まない。対応: インポートは常に sanitize し、allowlist（http / https / ftp）に変更 (branch: fix/import-url-check)
 - [ ] 💡 🐛 [S] **手動グループ復元が自動復元と重複しうる** - `snoozeLogic.ts:796` の `restoreWindowGroup` が `isRestoring` とロックを見ない。`popCheck` と重なるとウィンドウが 2 つ開き、失敗時は部分的なウィンドウが残る（:816）。対応: 復元フラグを共有し、部分ウィンドウを閉じる
 - [ ] 💡 🐛 [M] **タイムゾーン設定が一覧・カレンダー・表示ロジックに効いていない** - スヌーズ時刻は `settings.timezone` で計算するが、`selectors.ts:89` / `formatUtils.ts:26, :64` の日付グループと表示時刻、`Popup.tsx:221` の日付選択、`Popup.tsx:183-186` の This evening / This morning 判定はシステムのタイムゾーン。両者が違うと日付と時刻がずれる（SPEC は「All times use user's timezone」）。対応: 同じ zoned ヘルパーに統一
 - [ ] 💡 🐛 [S] **削除失敗が成功として返る** - `snoozeLogic.ts:822-831, :835-852` が `.catch` でエラーを握りつぶし、書き込み失敗でも UI に成功を返す。対応: ロックは `storageLock = task.catch(() => {})` で保ちつつ task 自体を返す
