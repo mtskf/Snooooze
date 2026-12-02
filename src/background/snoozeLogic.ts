@@ -877,31 +877,20 @@ export async function restoreWindowGroup(groupId: string): Promise<void> {
 }
 
 
-export async function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void> {
-  storageLock = storageLock
-    .then(async () => {
-      await removeItemsAndSave(() => [tab.id]);
-    })
-    .catch((err) => {
-      console.warn("Error removing snoozed tab:", err);
-    });
-  return storageLock;
+// Both reject when the write fails, so the page does not report a delete that never happened
+export function removeSnoozedTabWrapper(tab: SnoozedItemV2): Promise<void> {
+  return withStorageLock(() => removeItemsAndSave(() => [tab.id]));
 }
 
-export async function removeWindowGroup(groupId: string): Promise<void> {
-  storageLock = storageLock
-    .then(async () => {
-      await removeItemsAndSave(v2Data => Object.keys(v2Data.items).filter(id => v2Data.items[id].groupId === groupId));
-    })
-    .catch((err) => {
-      console.warn("Error removing window group:", err);
-    });
-  return storageLock;
+export function removeWindowGroup(groupId: string): Promise<void> {
+  return withStorageLock(() =>
+    removeItemsAndSave(v2Data => Object.keys(v2Data.items).filter(id => v2Data.items[id].groupId === groupId))
+  );
 }
 
 /**
  * Puts deleted items back unchanged (Undo delete): same id, popTime, group and index.
- * Unlike the removers it rejects on failure, so the page can tell the user the Undo failed.
+ * Like the removers it rejects on failure, so the page can tell the user the Undo failed.
  * Skips ids already stored (a repeated Undo) and invalid entries (the payload comes from a page).
  * A popTime that passed meanwhile is kept: the next popCheck restores the item as it would have.
  */

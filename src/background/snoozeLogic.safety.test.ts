@@ -659,6 +659,40 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     });
   });
 
+  describe('a failed delete write', () => {
+    const localSet = () => chrome.storage.local.set as ReturnType<typeof vi.fn>;
+    const failWritesOnce = () => localSet().mockRejectedValueOnce(new Error('write failed'));
+
+    // Only the rejected write happens: no fallback write commits the delete afterwards
+    it('rejects removeSnoozedTabWrapper', async () => {
+      const item = createItem('t1', MOCK_TIME + 3600000);
+      mockStorage = createV2Data({ t1: item }, { [item.popTime]: ['t1'] });
+      failWritesOnce();
+
+      await expect(removeSnoozedTabWrapper(item)).rejects.toThrow('write failed');
+      expect(localSet()).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects removeWindowGroup', async () => {
+      const g1 = createItem('g1', MOCK_TIME + 3600000, { groupId: 'grp' });
+      mockStorage = createV2Data({ g1 }, { [g1.popTime]: ['g1'] });
+      failWritesOnce();
+
+      await expect(removeWindowGroup('grp')).rejects.toThrow('write failed');
+      expect(localSet()).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not block the next storage operation', async () => {
+      const item = createItem('t1', MOCK_TIME + 3600000);
+      mockStorage = createV2Data({ t1: item }, { [item.popTime]: ['t1'] });
+      failWritesOnce();
+
+      await expect(removeSnoozedTabWrapper(item)).rejects.toThrow();
+      await removeSnoozedTabWrapper(item);
+      expect((mockStorage.snoooze_v2 as TestStorageV2).items.t1).toBeUndefined();
+    });
+  });
+
   describe('reinsertSnoozedItems (Undo delete)', () => {
     const stored = () => mockStorage.snoooze_v2 as TestStorageV2;
 
