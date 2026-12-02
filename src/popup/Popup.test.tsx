@@ -320,6 +320,25 @@ describe('Popup', () => {
         expect.any(Function)
       );
     });
+
+    it('closes the popup when some snoozes succeed and others fail', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, url: 'https://ok.example.com', title: 'OK', index: 0 },
+        { id: 2, url: 'https://fail.example.com', title: 'Fail', index: 1 },
+      ]);
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(
+        (msg: { tab?: { id?: number } }, callback?: (response: unknown) => void) =>
+          callback?.(msg.tab?.id === 2 ? { error: 'boom' } : undefined)
+      );
+
+      await clickLaterToday();
+
+      await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 
   describe('repeated snooze input', () => {
