@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.3.5 - 2026-12-02
+
+### Fixed
+- **Popup closing without snoozing**: The popup closes only when at least one tab was snoozed. Otherwise it stays open with an error, including for pages that can't be snoozed such as `chrome://` (#165).
+- **Duplicate snoozes**: Pressing a snooze shortcut twice no longer snoozes the same tab twice (#166).
+- **Popup stuck after no response**: A snooze the background doesn't answer within 10 seconds now shows an error instead of leaving the popup unresponsive (#171).
+- **Popup error messages**: Errors match the number of tabs and clear when you switch scope (#173).
+- **Shortcuts with modifier keys**: Popup shortcuts are ignored while Ctrl, Cmd or Alt is held, so browser combos like `Cmd+L` no longer snooze tabs (#169).
+- **Picking past dates**: The calendar no longer lets you pick a day whose start-day time has passed, which made tabs come straight back (#170).
+- **Delete and Undo in Options**: Deleting a snoozed tab takes effect at once and Undo puts it back, so closing the page right after a delete can't lose it or bring it back later (#167, #168).
+
 ## v0.3.4 - 2026-11-30
 
 ### Fixed

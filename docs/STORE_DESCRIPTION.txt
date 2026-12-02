@@ -54,6 +54,8 @@ All data is stored locally on your device. No cloud ☁️, no tracking 👀, co
 
 == 🆕 WHAT'S NEW ==
 
+v0.3.5 🛠 Fixes: The popup no longer closes when nothing was snoozed, ignores double presses and Ctrl/Cmd/Alt combos, and won't let you pick a date that has already passed. Deleting in Options now sticks, with Undo to bring tabs back.
+
 v0.3.4 🛠 Reliability: Notifications now show, snoozed tabs restore reliably after a browser restart or with no open window, and data recovery no longer loses recently snoozed tabs.
 
 v0.3.3 ✨ UX Improvements: Undo toast for accidental deletions—restore tabs and groups instantly! Favicon fallback with Globe icon for cleaner visuals.
