@@ -123,3 +123,4 @@ Defined in `constants.ts`:
 - Failed restore dialog (session storage → Options)
 - Undo delete (via `useUndoDelete`): delete is immediate; Undo in the 5s toast re-inserts the items with their original id, popTime and group (an overdue popTime restores on the next alarm)
 - Clear all (with confirmation)
+- If the Options page fails to render (e.g. a damaged stored item), it shows an error notice with Export and Delete All instead of a blank page

@@ -159,7 +159,9 @@ src/
 │   ├── snoozeLogic.ts        # Core logic, mutex
 │   └── schemaVersioning.ts   # V1→V2, sanitize
 ├── popup/Popup.tsx           # Snooze UI
-├── options/Options.tsx       # Settings, list
+├── options/
+│   ├── Options.tsx           # Settings, list
+│   └── OptionsErrorBoundary.tsx # Render-error fallback: Export + Delete All
 ├── utils/
 │   ├── ChromeApi.ts          # Promise-based wrappers
 │   ├── timeUtils.ts          # Time calculations
