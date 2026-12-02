@@ -20,14 +20,6 @@
 
 ### 🚨 High
 
-- [ ] 🚧 🚨 ✨ [M] **GitHub Pages の構成とビジュアルの組み直し**（2026-12-03 サイトレビューの 2 本目。ユーザーが案 A「Night desk」を選択、フォントは現行のまま） - ヒーローを 2 カラムにしてポップアップ画像を first view に出し、h1 の直下に「何をするか」を 1 文で書く（`index.html:175-181`、`:236`、`landing.css:112-126`）。均等な 3 カード（`:203-225`）をやめ、入れる理由（ローカル保存でアカウント不要、無料で OSS、Chrome を閉じていても戻る、Shift でウィンドウごと、一覧と Undo）を本文に出す。日本語版を `docs/ja/index.html` に静的に分けて `hreflang` と日本語の OGP を付け、JS の文言差し替えと `position: fixed` の切替（`:158-166`、`:345-380`、`landing.css:379-384`）をやめる。素の HTML + CSS、ビルドなし、依存なしは変えない。サイトの文章（英語も日本語も）は `/humanize` skill を通す（ユーザー指示 2026-12-03）。Done when: 選ばれた案どおりに組み直され、実ブラウザでモバイル幅と OGP カードを確認している (branch: feat/pages-rebuild)
-  - デザイン（案 A）: 配色は背景 `#090C11`、面 `#0E1420`、罫線 `#232A36`、本文 `#EEF1F5`、補助文字 `#98A2B3`、アクセントはロゴの cyan `#00DEFF` 1 色（CTA は cyan 地に `#020B0D` の文字）、リンク `#6CB0F5`。黄色（`landing.css:9`）と h1 のグラデーション文字（`:51-58`）はやめる。shadcn のトークン 22 個（`:2-22`）は使う 7 色ほどに絞り、意味のある名前にする
-  - フォント: 現行の `font-family`（`landing.css:29`）をそのまま使う。Web フォントは足さない（ユーザー指示。プレビューの Bricolage Grotesque は採用しない）
-  - レイアウト: 上端に小さいワードマークと言語リンク（EN / 日本語）だけのバー。500px のロゴとバージョンバッジはやめ、バージョンはフッターに小さく。ヒーローは左揃えの 2 カラム（コピー 7 : 画像 5、モバイルはコピー → CTA → 画像）。スクリーンショットは実寸 351px 幅、角丸と 1px の枠、cyan を帯びた影、上に CSS だけのツールバー風の帯。入れる理由は枠なしの 2 カラムの項目リスト（細い罫線で区切る）。使い方は 3 ステップとキー一覧（L / E / T / S / N / W / M / P、Shift でウィンドウ。キーは実装と SPEC で確認する）。セクションは罫線でなく余白と面の色の差で区切り、余白は一律 4rem をやめて節ごとに変える
-  - コピー: h1 は "Close a tab now. It reopens when you say."、説明は "Snooooze is a Chrome extension. Snooze a tab and it closes, then reopens at the time you chose, such as tomorrow morning or next Monday." を基準にする。日本語版も同じ内容で書き、どちらも `/humanize` を通す
-  - 参考: プレビューの HTML（案 A は `.dir-a` の部分。一時ファイルなので無ければこの entry の記述に従う） `/private/tmp/claude-501/-Users-m-Dev-Chrome-extensions-Snooooze/ade8607d-2249-4bc0-bcc1-07783bfacbe8/scratchpad/pages-preview/index.html`
-  - 1 本目（事実修正・プライバシーポリシー・掃除）の merge 後に着手する。`docs/privacy.html` があればフッターからリンクし、同じ配色に揃える
-
 ### ⚠️ Medium
 
 - [ ] ⚠️ 🔒 [S] **インポートした item の任意フィールドを検証しておらず、細工した JSON でオプション画面が開けなくなる** - `src/utils/validation.ts:50-81`（`validateTabEntry`）と `:184-199`（`sanitizeSnoozedTabsV2`）は `url` / `creationTime` / `popTime` / `id` しか見ず、item を丸ごと保存する（未知のフィールドも残る）。`title` がオブジェクト（例 `{"x":1}`）の item をインポートすると、一覧の `{tab.title}`（`src/options/SnoozedList.tsx:134`、`:174`）で React が "Objects are not valid as a React child" を投げ、ErrorBoundary が無いのでオプション画面全体が白くなる。検索も `src/utils/selectors.ts:53` の `.toLowerCase()` で落ちる。保存データとしては「正しい」ので修復も走らず、`popTime` を遠い未来にされると、削除・Delete All・エクスポートのどれにも画面から届かない（直すには再インストールで全データを失う）。成立条件: 他人から渡された JSON をユーザーが Import する。scratchpad の PoC テストで確認済み（sanitize を通る・描画で throw・検索で throw）。実ブラウザでは未検証
