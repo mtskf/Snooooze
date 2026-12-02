@@ -55,6 +55,7 @@ All times use user's timezone (settings → system fallback).
 - Single key (e.g., `T`) → Snooze selected tabs
 - `Shift` + key → Snooze entire window
 - `Shift + P` or window scope → DatePicker preserves scope
+- Any key with `Ctrl` / `Cmd` / `Alt` held → ignored (left to the browser/OS)
 - Customizable in Options UI
 
 ## Restore
