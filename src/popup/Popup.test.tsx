@@ -370,6 +370,50 @@ describe('Popup', () => {
 
       await waitFor(() => expect(snoozeCalls()).toHaveLength(2));
     });
+
+    it('stops waiting for a snooze the service worker never answers, without resending that tab', async () => {
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      // No callback ever: the worker is stuck and never responds.
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+      await renderWithShortcut();
+      vi.useFakeTimers();
+      const press = async () => {
+        fireEvent.keyDown(window, { key: 'x' });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      };
+      const sentTabIds = () =>
+        snoozeCalls().map(([msg]) => (msg as { tab: { id: number } }).tab.id);
+      try {
+        await press();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(9_999);
+        });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent('Not responding');
+        expect(window.close).not.toHaveBeenCalled();
+
+        // The first message may still be stored by a slow worker, so the same
+        // tab is not sent again...
+        await press();
+        expect(sentTabIds()).toEqual([1]);
+
+        // ...but the popup takes input again, so another tab can be snoozed.
+        (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+          { id: 2, url: 'https://example.org', title: 'Other' },
+        ]);
+        await press();
+        expect(sentTabIds()).toEqual([1, 2]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
