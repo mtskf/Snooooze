@@ -275,22 +275,16 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
   }
 
   // Migrate to V2 if needed (can be done outside lock)
-  let importV2Data: StorageV2 = sourceVersion === CURRENT_SCHEMA_VERSION
-    ? rawData as StorageV2
+  const migrated = sourceVersion === CURRENT_SCHEMA_VERSION
+    ? rawData
     : await runMigrations(rawData, sourceVersion, CURRENT_SCHEMA_VERSION);
 
-  // Ensure version field
-  importV2Data = { ...importV2Data, version: CURRENT_SCHEMA_VERSION };
-
-  // Validate and sanitize import data (can be done outside lock)
-  const validation = validateSnoozedTabsV2(importV2Data);
-  if (!validation.valid) {
-    console.warn('Import data validation errors, sanitizing:', validation.errors);
-    importV2Data = { ...sanitizeSnoozedTabsV2(importV2Data), version: CURRENT_SCHEMA_VERSION };
-  }
+  // Always sanitize (can be done outside lock): structurally valid data can still hold
+  // non-restorable URLs, which would fail and reschedule on every restore attempt
+  const importV2Data = sanitizeSnoozedTabsV2(migrated);
 
   // Count items to add
-  const itemsToImport = Object.keys(importV2Data.items || {}).length;
+  const itemsToImport = Object.keys(importV2Data.items).length;
   if (itemsToImport === 0) {
     return { success: true, addedCount: 0 };
   }

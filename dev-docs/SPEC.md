@@ -15,7 +15,7 @@
 
 **URL Validation:**
 
-- Skip invalid/restricted URLs (e.g., `chrome://`, `chrome-extension://`)
+- Only `http:`, `https:` and `ftp:` URLs can be snoozed; others (e.g., `chrome://`, `chrome-extension://`, `javascript:`, `data:`) are skipped
 - Tab remains open if URL is not restorable
 
 **Popup after snooze:**
@@ -103,9 +103,8 @@ Defined in `constants.ts`:
 **Import:**
 
 - Reject future schema versions (> current version)
-- Validation (no URL validation for existing entries)
+- Every imported item is checked, even when the file is well-formed: items with an invalid structure or a non-restorable URL are dropped
 - Regenerate UUIDs on collision
-- Repair mode for minor issues
 - Merge with existing data (no overwrite)
 
 ## Storage & UI Features

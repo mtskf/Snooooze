@@ -1,8 +1,8 @@
 import type { SnoozedItemV2, ValidationResult } from '../types';
-import { RESTRICTED_PROTOCOLS } from './constants';
+import { RESTORABLE_PROTOCOLS } from './constants';
 
 /**
- * Validates if a URL is restorable (valid format, not restricted protocol)
+ * Validates if a URL is restorable (valid format, allowlisted protocol)
  * Used by both snooze logic and schema migration
  */
 export function isRestorableUrl(url: unknown): url is string {
@@ -10,11 +10,8 @@ export function isRestorableUrl(url: unknown): url is string {
     return false;
   }
   try {
-    const parsed = new URL(url);
-    if (RESTRICTED_PROTOCOLS.some(p => parsed.protocol === p)) {
-      return false;
-    }
-    return true;
+    const { protocol } = new URL(url);
+    return RESTORABLE_PROTOCOLS.some(p => p === protocol);
   } catch {
     return false;
   }
@@ -45,12 +42,10 @@ const REQUIRED_TAB_FIELDS = ['url', 'creationTime', 'popTime'] as const;
  * Validates a single tab entry for structural correctness.
  *
  * Note: This function validates data structure only, NOT URL restorability.
- * URL restorability (empty URLs, restricted protocols) is checked at:
+ * URL restorability (isRestorableUrl) is checked at:
  * - Snooze time: snoozeLogic.ts snooze()
  * - V1->V2 migration: schemaVersioning.ts migrateV1ToV2()
- *
- * If invalid URLs in V2 data become an issue (e.g., from direct V2 imports),
- * consider adding isRestorableUrl() check here or in sanitizeSnoozedTabsV2().
+ * - Import and repair: sanitizeSnoozedTabsV2()
  */
 export function validateTabEntry(tab: unknown): ValidationResult {
   const errors: string[] = [];

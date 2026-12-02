@@ -40,6 +40,15 @@ describe('validation', () => {
       expect(isRestorableUrl('edge://settings')).toBe(false);
       expect(isRestorableUrl('brave://settings')).toBe(false);
     });
+
+    it('should accept only http, https and ftp', () => {
+      expect(isRestorableUrl('ftp://example.com/file')).toBe(true);
+      expect(isRestorableUrl('javascript:alert(1)')).toBe(false);
+      expect(isRestorableUrl('data:text/html,<p>x</p>')).toBe(false);
+      expect(isRestorableUrl('view-source:https://example.com')).toBe(false);
+      expect(isRestorableUrl('moz-extension://id/page.html')).toBe(false);
+      expect(isRestorableUrl('blob:https://example.com/uuid')).toBe(false);
+    });
   });
 
 
