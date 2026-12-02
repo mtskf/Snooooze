@@ -22,8 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🐛 [S] **カレンダーで過去日を選べる** - `Popup.tsx:430-439`。過去日が無効化されておらず、`snooze()` も過去の `popTime` を拒否しない。昨日や、start-day を過ぎた今日を選ぶと次のアラームですぐ戻る。対応: `disabled={{ before: today }}`、今日かつ start-day 経過後は翌 start-day に寄せるか無効化 (branch: fix/past-date-pick)
-
 ### 💡 Low
 
 - [ ] 💡 🐛 [S] **SNOOZE 応答が返らないとポップアップが固まる**（#166 レビューの残り） - `Popup.tsx:315` の `sendMessage` にタイムアウトが無く、service worker が応答しないと in-flight フラグ（:251）が立ったままになり、ポップアップを開き直すまで入力を受け付けない。Done when: 応答が無い場合の扱いを決め、テストで固定する
