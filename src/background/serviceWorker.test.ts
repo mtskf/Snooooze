@@ -19,6 +19,7 @@ vi.mock('./snoozeLogic', () => ({
   setSettings: vi.fn(),
   importTabs: vi.fn(),
   getExportData: vi.fn(),
+  reinsertSnoozedItems: vi.fn(),
 }));
 
 describe('serviceWorker notification click handler', () => {

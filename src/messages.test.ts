@@ -23,6 +23,7 @@ describe('messages', () => {
       expect(MESSAGE_ACTIONS).toHaveProperty('RESTORE_WINDOW_GROUP');
       expect(MESSAGE_ACTIONS).toHaveProperty('IMPORT_TABS');
       expect(MESSAGE_ACTIONS).toHaveProperty('EXPORT_TABS');
+      expect(MESSAGE_ACTIONS).toHaveProperty('REINSERT_SNOOZED_ITEMS');
     });
 
     it('uses correct action string values', () => {
@@ -98,6 +99,24 @@ describe('messages', () => {
         data: { version: 2, items: {}, schedule: {} },
       };
       const result = validateMessageRequest(request);
+      expect(result.valid).toBe(true);
+    });
+
+    it.each([
+      ['missing', {}],
+      ['not an array', { items: { id: 'tab-1' } }],
+      ['empty', { items: [] }],
+    ])('rejects reinsertSnoozedItems with items %s', (_label, payload) => {
+      const result = validateMessageRequest({ action: MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS, ...payload });
+      expect(result.valid).toBe(false);
+      expect(result.errors.some(e => e.includes('items'))).toBe(true);
+    });
+
+    it('accepts reinsertSnoozedItems with a non-empty items array', () => {
+      const result = validateMessageRequest({
+        action: MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS,
+        items: [{ id: 'tab-1', url: 'https://example.com', creationTime: 0, popTime: 0 }],
+      });
       expect(result.valid).toBe(true);
     });
 
@@ -230,6 +249,30 @@ describe('messages', () => {
 
       expect(mockService.getExportData).toHaveBeenCalled();
       expect(result).toEqual(mockV2Data);
+    });
+  });
+
+  describe('reinsertSnoozedItems handler', () => {
+    it('passes the items to reinsertSnoozedItems', async () => {
+      const items = [{ id: 'tab-1', url: 'https://example.com', creationTime: 0, popTime: 0, groupId: 'g1' }];
+      const mockService = { reinsertSnoozedItems: vi.fn().mockResolvedValue(undefined) };
+
+      const result = await dispatchMessage(
+        { action: MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS, items },
+        mockService as never
+      );
+
+      expect(mockService.reinsertSnoozedItems).toHaveBeenCalledWith(items);
+      expect(result).toEqual({ success: true });
+    });
+
+    it('propagates a reinsert failure so the page can report it', async () => {
+      const mockService = { reinsertSnoozedItems: vi.fn().mockRejectedValue(new Error('quota')) };
+
+      await expect(dispatchMessage(
+        { action: MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS, items: [{ id: 'tab-1', url: 'https://example.com', creationTime: 0, popTime: 0 }] },
+        mockService as never
+      )).rejects.toThrow('quota');
     });
   });
 

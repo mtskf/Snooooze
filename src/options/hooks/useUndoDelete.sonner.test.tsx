@@ -4,9 +4,9 @@ import { Toaster } from 'sonner';
 import { useUndoDelete } from './useUndoDelete';
 import type { SnoozedItemV2 } from '@/types';
 
-// Pins the sonner semantics useUndoDelete relies on, against the real library
-// (the unit tests mock it): auto-close commits the delete, and the Undo action
-// fires neither onAutoClose nor onDismiss. Catches a behaviour change on upgrade.
+// Runs useUndoDelete against the real sonner Toaster (the unit tests mock it):
+// the delete is sent before the toast closes, closing sends nothing more, and
+// the Undo button reaches the reinsert callback. Catches a behaviour change on upgrade.
 
 const tab: SnoozedItemV2 = {
   id: 'tab-1',
@@ -16,58 +16,76 @@ const tab: SnoozedItemV2 = {
   popTime: 3600000,
 };
 
-function Harness({ onDeleteTab }: { onDeleteTab: (tab: SnoozedItemV2) => void }) {
-  const { scheduleTabDelete } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn() });
+interface HarnessProps {
+  onDeleteTab: (tab: SnoozedItemV2) => void;
+  onUndo: (items: SnoozedItemV2[]) => Promise<unknown>;
+}
+
+function Harness({ onDeleteTab, onUndo }: HarnessProps) {
+  const { deleteTab } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn(), onUndo });
   return (
     <>
-      <button onClick={() => scheduleTabDelete(tab)}>delete</button>
+      <button onClick={() => deleteTab(tab)}>delete</button>
       <Toaster />
     </>
   );
 }
 
 describe('useUndoDelete with the real sonner Toaster', () => {
+  let onDeleteTab: ReturnType<typeof vi.fn<(tab: SnoozedItemV2) => void>>;
+  let onUndo: ReturnType<typeof vi.fn<(items: SnoozedItemV2[]) => Promise<unknown>>>;
+
   beforeEach(() => {
     vi.useFakeTimers();
+    onDeleteTab = vi.fn();
+    onUndo = vi.fn().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('commits the delete when the toast auto-closes', () => {
-    const onDeleteTab = vi.fn();
-    render(<Harness onDeleteTab={onDeleteTab} />);
-
+  const deleteAndShowToast = () => {
+    render(<Harness onDeleteTab={onDeleteTab} onUndo={onUndo} />);
     fireEvent.click(screen.getByText('delete'));
     act(() => {
       vi.advanceTimersByTime(100);
     });
+  };
+
+  it('deletes before the toast closes, and sends nothing more when it auto-closes', () => {
+    deleteAndShowToast();
     expect(screen.getByText('Undo')).toBeTruthy();
-    expect(onDeleteTab).not.toHaveBeenCalled();
+    expect(onDeleteTab).toHaveBeenCalledWith(tab);
 
     act(() => {
       vi.advanceTimersByTime(6000);
     });
 
+    expect(screen.queryByText('Undo')).toBeNull();
     expect(onDeleteTab).toHaveBeenCalledTimes(1);
-    expect(onDeleteTab).toHaveBeenCalledWith(tab);
+    expect(onUndo).not.toHaveBeenCalled();
   });
 
-  it('does not delete after Undo is clicked', () => {
-    const onDeleteTab = vi.fn();
-    render(<Harness onDeleteTab={onDeleteTab} />);
-
-    fireEvent.click(screen.getByText('delete'));
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
+  it('puts the tab back when Undo is clicked', () => {
+    deleteAndShowToast();
     fireEvent.click(screen.getByText('Undo'));
 
-    act(() => {
-      vi.advanceTimersByTime(20000);
+    expect(onUndo).toHaveBeenCalledWith([tab]);
+    expect(onDeleteTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error toast when Undo fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onUndo.mockRejectedValue(new Error('worker unavailable'));
+    deleteAndShowToast();
+
+    fireEvent.click(screen.getByText('Undo'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
     });
 
-    expect(onDeleteTab).not.toHaveBeenCalled();
+    expect(screen.getByText("Couldn't undo delete")).toBeTruthy();
+    consoleError.mockRestore();
   });
 });
