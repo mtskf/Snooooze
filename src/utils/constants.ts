@@ -68,14 +68,9 @@ export const HEATMAP_COLORS = {
   "delete": "text-[#FF2F6D]",         // Critical
 } as const;
 
-export const RESTRICTED_PROTOCOLS = [
-  'chrome:',
-  'edge:',
-  'brave:',
-  'about:',
-  'chrome-extension:',
-  'file:'
-] as const;
+// Allowlist, not blocklist: any other scheme (chrome:, javascript:, data:, ...) can't be
+// reopened by tabs.create and would fail on every retry
+export const RESTORABLE_PROTOCOLS = ['http:', 'https:', 'ftp:'] as const;
 
 // Backup configuration
 export const BACKUP_COUNT = 3;
