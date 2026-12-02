@@ -3,6 +3,13 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 🚨 🔧 [M] **GitHub Pages の事実修正・プライバシーポリシー・掃除**（2026-12-03 サイトレビューの 1 本目。見た目の作り直しは次の entry で行うので、ここではレイアウトと配色を変えない） - 対象は `docs/index.html`、`docs/landing.css`、`docs/assets/`、`docs/STORE_DESCRIPTION.txt`。行番号は起票時点 (PR #182)
+  - プライバシーポリシー: `docs/privacy.html` を追加し、フッターからリンクする。内容は実装と `public/manifest.json` から確認して書く（保存するもの = タブの URL / タイトル / favicon、保存先 = `chrome.storage.local`、外部送信なし、各 permission の用途、連絡先）。Chrome Web Store ダッシュボードへの URL 登録はこの entry に含めない（外向きの操作。別に go を取る）
+  - 事実修正: "feels like native macOS"（`index.html:180`、`:297`）を削る。ショートカットが `Cmd + .` だけの箇所（`:224`、`:244`、`:305`、`:308`、`:333`）に Windows / Linux の `Ctrl + .` を併記する。コピーライトは静的 HTML と JS の上書き（`:285`、`:315`、`:340`）で表記が違うので "© 2026 Mitsuki Fukunaga" に揃える。効いていない Tailwind クラス（`:276`）を削るか CSS に書く。ストア URL の 2 形式（`:183` と `:46`、`:120`）を slug ありに揃える。`STORE_DESCRIPTION.txt:43-49` のショートカット一覧に W（In a Week）/ M（In a Month）を足す（`README.md:65-66`、`dev-docs/SPEC.md:42-43` が正）
+  - 掃除: JSON-LD は SoftwareApplication だけ残し、FAQPage / HowTo / WebPage(speakable) を削る（`:55-154`）。`meta keywords`（`:8`）と、参照されていない `docs/assets/twitter.png` を削る。Product Hunt バッジ（`:283`、唯一の第三者リクエスト）はテキストリンクにするか外す
+  - アクセシビリティとモバイル: 見出し順（h1 → h3 → h2、`:207`、`:240`）を直す。`.footer-links` に `flex-wrap`（`landing.css:345-350`）。画像に `width` / `height` と中身を説明する alt（`:176`、`:236`）。フッターの文字サイズ（`landing.css:340-343`）。`prefers-reduced-motion`（`landing.css:25`、`:98`）
+  - 文章: 新しく書く・書き直す文（プライバシーポリシー、直したコピー、英語も日本語も）は `/humanize` skill を通し、AI っぽい言い回しを抜く（ユーザー指示 2026-12-03）
+  - Done when: 上の各項目が反映され、リンク先のローカルパスがすべて実在し、400px 幅で横スクロールが出ないことを確認している（実ブラウザで見られない場合は PR に未検証と書く）
 - [x] 💡 🐛 [S] **quota 超過時の修復と、データを増やす書き込み** - 破損データの修復書き込み（`getStorageV2`）が quota で失敗すると、修復済みデータはメモリ上でだけ使われる。削除と復元後の cleanup は、保存されている items から直接消す fallback（`removeItemsAndSave`）で縮むので解消済み。残り: (1) 新しいスヌーズは、削除で再構築した schedule の分の空きができるまで拒否され、タブは開いたまま残る (2) 復元に失敗したタブの 5 分後の再スケジュールも同じ理由で失敗しうる (3) 起動時は `initStorage` 自身の書き込みが失敗するので、起動直後の `popCheck` が予約されない。次に届く `popCheck` alarm が再試行する（コードを読んだだけで、alarm 側の追いつきはテストしていない）。既知の穴: 修復を初めて保存したのが `importTabs` の場合、回復通知は出ない。Done when: データを増やす書き込みでも quota 超過時の挙動を決め、テストで固定する (PR #181)
 - [x] 💡 🐛 [S] **V2 キー消失時のバックアップと legacy の優先順位** - `snoooze_v2` が無い / null で legacy `snoozedTabs` がある時は legacy を移行する（main と同じ。`getStorageV2`）。残存リスク: バックアップにだけあって legacy に無いタブは、バックアップのローテーション（最大 3 回）で消えうる。V2 キーが外部から消された場合のみ起きる（`src` に V2 キーを空にする経路は無い）。Done when: バックアップと legacy のどちらを優先するか（または統合するか）を決め、決めた方針をテストで固定する (PR #180)
 - [x] 💡 🐛 [S] **削除失敗が成功として返る** - `snoozeLogic.ts:822-831, :835-852` が `.catch` でエラーを握りつぶし、書き込み失敗でも UI に成功を返す。対応: ロックは `storageLock = task.catch(() => {})` で保ちつつ task 自体を返す (PR #179)

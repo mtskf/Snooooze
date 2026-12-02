@@ -20,13 +20,6 @@
 
 ### 🚨 High
 
-- [ ] 🚧 🚨 🔧 [M] **GitHub Pages の事実修正・プライバシーポリシー・掃除**（2026-12-03 サイトレビューの 1 本目。見た目の作り直しは次の entry で行うので、ここではレイアウトと配色を変えない） - 対象は `docs/index.html`、`docs/landing.css`、`docs/assets/`、`docs/STORE_DESCRIPTION.txt`。行番号は起票時点 (branch: chore/pages-facts-privacy)
-  - プライバシーポリシー: `docs/privacy.html` を追加し、フッターからリンクする。内容は実装と `public/manifest.json` から確認して書く（保存するもの = タブの URL / タイトル / favicon、保存先 = `chrome.storage.local`、外部送信なし、各 permission の用途、連絡先）。Chrome Web Store ダッシュボードへの URL 登録はこの entry に含めない（外向きの操作。別に go を取る）
-  - 事実修正: "feels like native macOS"（`index.html:180`、`:297`）を削る。ショートカットが `Cmd + .` だけの箇所（`:224`、`:244`、`:305`、`:308`、`:333`）に Windows / Linux の `Ctrl + .` を併記する。コピーライトは静的 HTML と JS の上書き（`:285`、`:315`、`:340`）で表記が違うので "© 2026 Mitsuki Fukunaga" に揃える。効いていない Tailwind クラス（`:276`）を削るか CSS に書く。ストア URL の 2 形式（`:183` と `:46`、`:120`）を slug ありに揃える。`STORE_DESCRIPTION.txt:43-49` のショートカット一覧に W（In a Week）/ M（In a Month）を足す（`README.md:65-66`、`dev-docs/SPEC.md:42-43` が正）
-  - 掃除: JSON-LD は SoftwareApplication だけ残し、FAQPage / HowTo / WebPage(speakable) を削る（`:55-154`）。`meta keywords`（`:8`）と、参照されていない `docs/assets/twitter.png` を削る。Product Hunt バッジ（`:283`、唯一の第三者リクエスト）はテキストリンクにするか外す
-  - アクセシビリティとモバイル: 見出し順（h1 → h3 → h2、`:207`、`:240`）を直す。`.footer-links` に `flex-wrap`（`landing.css:345-350`）。画像に `width` / `height` と中身を説明する alt（`:176`、`:236`）。フッターの文字サイズ（`landing.css:340-343`）。`prefers-reduced-motion`（`landing.css:25`、`:98`）
-  - 文章: 新しく書く・書き直す文（プライバシーポリシー、直したコピー、英語も日本語も）は `/humanize` skill を通し、AI っぽい言い回しを抜く（ユーザー指示 2026-12-03）
-  - Done when: 上の各項目が反映され、リンク先のローカルパスがすべて実在し、400px 幅で横スクロールが出ないことを確認している（実ブラウザで見られない場合は PR に未検証と書く）
 - [ ] 🚨 ✨ [M] **GitHub Pages の構成とビジュアルの組み直し**（2026-12-03 サイトレビューの 2 本目。ユーザーが案 A「Night desk」を選択、フォントは現行のまま） - ヒーローを 2 カラムにしてポップアップ画像を first view に出し、h1 の直下に「何をするか」を 1 文で書く（`index.html:175-181`、`:236`、`landing.css:112-126`）。均等な 3 カード（`:203-225`）をやめ、入れる理由（ローカル保存でアカウント不要、無料で OSS、Chrome を閉じていても戻る、Shift でウィンドウごと、一覧と Undo）を本文に出す。日本語版を `docs/ja/index.html` に静的に分けて `hreflang` と日本語の OGP を付け、JS の文言差し替えと `position: fixed` の切替（`:158-166`、`:345-380`、`landing.css:379-384`）をやめる。素の HTML + CSS、ビルドなし、依存なしは変えない。サイトの文章（英語も日本語も）は `/humanize` skill を通す（ユーザー指示 2026-12-03）。Done when: 選ばれた案どおりに組み直され、実ブラウザでモバイル幅と OGP カードを確認している
   - デザイン（案 A）: 配色は背景 `#090C11`、面 `#0E1420`、罫線 `#232A36`、本文 `#EEF1F5`、補助文字 `#98A2B3`、アクセントはロゴの cyan `#00DEFF` 1 色（CTA は cyan 地に `#020B0D` の文字）、リンク `#6CB0F5`。黄色（`landing.css:9`）と h1 のグラデーション文字（`:51-58`）はやめる。shadcn のトークン 22 個（`:2-22`）は使う 7 色ほどに絞り、意味のある名前にする
   - フォント: 現行の `font-family`（`landing.css:29`）をそのまま使う。Web フォントは足さない（ユーザー指示。プレビューの Bricolage Grotesque は採用しない）
