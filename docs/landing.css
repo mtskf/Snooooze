@@ -179,10 +179,6 @@ p {
   justify-content: center;
 }
 
-.footer-badge {
-  margin-bottom: 2rem;
-}
-
 /* How to Use Section */
 .how-to-use {
   padding: 4rem 0;
@@ -334,18 +330,19 @@ footer {
   padding: 4rem 0;
   text-align: center;
   color: hsl(var(--muted-foreground));
-  font-size: 0.75rem; /* Reduced from 0.875rem */
+  font-size: 0.875rem;
 }
 
 footer p {
-  font-size: 0.7rem; /* Even smaller for copyright */
+  font-size: 0.8125rem;
   opacity: 0.8;
 }
 
 .footer-links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 2rem;
+  gap: 1rem 2rem;
   margin-bottom: 2rem;
 }
 
@@ -421,4 +418,69 @@ footer p {
 .lang-flag {
   font-size: 1rem;
   line-height: 1;
+}
+
+/* Visually hidden, still read by screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Privacy policy page */
+.legal {
+  max-width: 720px;
+  padding-top: 3rem;
+  padding-bottom: 2rem;
+}
+
+.legal h1 {
+  font-size: 2.25rem;
+  margin-top: 3rem;
+}
+
+.legal h2 {
+  font-size: 1.25rem;
+  text-align: left;
+  margin: 2rem 0 0.75rem;
+}
+
+.legal p,
+.legal li {
+  font-size: 1rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.legal p {
+  margin: 0 0 1rem;
+}
+
+.legal a {
+  color: hsl(var(--primary));
+}
+
+.legal code {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+
+  .btn-primary:hover {
+    transform: none;
+  }
 }
