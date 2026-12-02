@@ -26,7 +26,7 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
   const zonedNow = toZonedTime(now, timezone);
   let result: Date | undefined = new Date(zonedNow); // Copy for manipulation
 
-  setSettingsTime(result, settings["start-day"]); // Default "8:00 AM" or similar
+  setSettingsTime(result, settings["start-day"], "start-day"); // Default "8:00 AM" or similar
 
   // Calculate target zoned time
   switch (timeName) {
@@ -47,12 +47,12 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
       break;
     case "this-evening":
       // Simply set to end-day time. Visibility is controlled by Popup (hidden when past end-day)
-      setSettingsTime(result, settings["end-day"]);
+      setSettingsTime(result, settings["end-day"], "end-day");
       break;
     case "tomorrow":
       // Early Morning Exception: If current hour is before start-day time,
       // treat "Tomorrow" as "Today morning" (don't add a day)
-      if (zonedNow.getHours() < getSettingsTime(settings["start-day"])) {
+      if (zonedNow.getHours() < parseTimeString(settings["start-day"])) {
         // Keeping date as "Today"
       } else {
         result.setDate(result.getDate() + 1);
@@ -111,53 +111,40 @@ function daysToNextDay(currentDay: number, nextDay: number): number {
   }
 }
 
+type TimeSettingKey = "start-day" | "end-day";
+
+const TIME_PATTERN = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
+
+/** "8:00 AM" -> { hour: 8, minute: 0 }; null for anything that is not a valid 12-hour time. */
+function parseClock(timeStr: unknown): { hour: number; minute: number } | null {
+  if (typeof timeStr !== "string") return null;
+  const match = TIME_PATTERN.exec(timeStr.trim());
+  if (!match) return null;
+  const hour12 = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour12 < 1 || hour12 > 12 || minute > 59) return null;
+  return { hour: (hour12 % 12) + (match[3] === "PM" ? 12 : 0), minute };
+}
+
+/**
+ * Reads a start-day/end-day setting, falling back to its default when the stored value
+ * is malformed. Settings come from storage, so they can be corrupt; an unparsed value
+ * would make every snooze time an Invalid Date, which snooze() then rejects.
+ */
+function settingClock(timeStr: unknown, key: TimeSettingKey): { hour: number; minute: number } {
+  return parseClock(timeStr) ?? parseClock(DEFAULT_SETTINGS[key])!;
+}
+
 /**
  * Parses a time string (e.g., "8:00 AM") and returns the hour (0-23).
- * Falls back to DEFAULT_SETTINGS['start-day'] hour if input is falsy.
+ * Falls back to the hour of the default for `key` if the input is missing or malformed.
  */
-export function parseTimeString(timeStr: string | null | undefined): number {
-  // Fallback to DEFAULT_SETTINGS['start-day'] if input is falsy
-  // Use DEFAULT_START_HOUR which is computed at module load to avoid recursion
-  if (!timeStr) return DEFAULT_START_HOUR;
-
-  const timeParts = timeStr.split(/[\s:]+/);
-  let hour = parseInt(timeParts[0]);
-  const meridian = timeParts[2];
-
-  if (meridian === "AM" && hour === 12) {
-    hour = 0;
-  }
-
-  if (meridian === "PM" && hour < 12) {
-    hour = hour + 12;
-  }
-
-  return hour;
+export function parseTimeString(timeStr: unknown, key: TimeSettingKey = "start-day"): number {
+  return settingClock(timeStr, key).hour;
 }
 
-// Compute default start hour once at module load (avoids recursion in parseTimeString)
-const DEFAULT_START_HOUR = ((): number => {
-  const timeStr = DEFAULT_SETTINGS['start-day'];
-  if (!timeStr) return 8; // Ultimate fallback if DEFAULT_SETTINGS is misconfigured
-  const timeParts = timeStr.split(/[\s:]+/);
-  let hour = parseInt(timeParts[0]);
-  const meridian = timeParts[2];
-  if (meridian === 'AM' && hour === 12) hour = 0;
-  if (meridian === 'PM' && hour < 12) hour += 12;
-  return hour;
-})();
-
-// Internal alias for backward compatibility
-function getSettingsTime(settingsTime: string | undefined): number {
-  return parseTimeString(settingsTime);
-}
-
-function setSettingsTime(result: Date, settingsTime: string | undefined): Date {
-  if (!settingsTime) return result;
-  const hour = getSettingsTime(settingsTime);
-  const timeParts = settingsTime.split(/[\s:]+/);
-  const minute = parseInt(timeParts[1]);
+function setSettingsTime(result: Date, timeStr: unknown, key: TimeSettingKey): Date {
+  const { hour, minute } = settingClock(timeStr, key);
   result.setHours(hour, minute, 0, 0);
-
   return result;
 }

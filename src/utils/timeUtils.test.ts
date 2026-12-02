@@ -46,6 +46,25 @@ describe('timeUtils', () => {
         expect(result!.getHours()).toBe(17);
     });
 
+    // A corrupt time setting must not yield an Invalid Date: snooze would reject every tab
+    it.each([
+      ['garbage'],
+      ['25:00 AM'],
+      ['8:75 AM'],
+      ['8:00'],
+      [42],
+    ])('falls back to default start-day/end-day for corrupt setting %p', async (bad) => {
+      getStorageMock().mockResolvedValue({ settings: { 'start-day': bad, 'end-day': bad } });
+
+      const tomorrow = await getTime('tomorrow');
+      expect(tomorrow!.getHours()).toBe(8);
+      expect(tomorrow!.getMinutes()).toBe(0);
+
+      const evening = await getTime('this-evening');
+      expect(evening!.getHours()).toBe(17);
+      expect(evening!.getMinutes()).toBe(0);
+    });
+
     it('should return end-day time for this-evening even when past end-day (visibility handled by UI)', async () => {
         // Set time to 19:00 (7 PM) - past end-day
         vi.setSystemTime(new Date(2024, 0, 15, 19, 0, 0));
@@ -174,6 +193,13 @@ describe('timeUtils', () => {
       expect(parseTimeString(null)).toBe(expectedDefault);
       expect(parseTimeString(undefined)).toBe(expectedDefault);
       expect(parseTimeString('')).toBe(expectedDefault);
+    });
+
+    it('returns the given fallback hour for malformed input', () => {
+      expect(parseTimeString('garbage')).toBe(8);
+      expect(parseTimeString('13:00 PM')).toBe(8);
+      expect(parseTimeString('garbage', 'end-day')).toBe(17);
+      expect(parseTimeString(undefined, 'end-day')).toBe(17);
     });
 
     it('fallback should match DEFAULT_SETTINGS start-day (8:00 AM = 8)', () => {
