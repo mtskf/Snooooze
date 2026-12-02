@@ -218,6 +218,35 @@ describe('useKeyboardNavigation', () => {
     expect(screen.getByTestId('scope')).toHaveTextContent('selected');
   });
 
+  it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+    'ignores every shortcut while %s is held',
+    (modifier) => {
+      const handlers = getHandlers();
+      render(
+        <Harness
+          items={baseItems}
+          handlers={handlers}
+          pickDateShortcut="D"
+          snoozedItemsShortcut="S"
+          settingsShortcut="G"
+        />
+      );
+
+      for (const key of ['t', 'T', 'd', 's', 'g', 'Enter', 'ArrowDown', 'ArrowRight', 'Escape']) {
+        fireEvent.keyDown(window, { key, [modifier]: true });
+      }
+
+      expect(handlers.handleSnooze).not.toHaveBeenCalled();
+      expect(handlers.handleSnoozeWithScope).not.toHaveBeenCalled();
+      expect(screen.getByTestId('calendar-open')).toHaveTextContent('false');
+      expect(screen.getByTestId('focused')).toHaveTextContent('0');
+      expect(screen.getByTestId('scope')).toHaveTextContent('selected');
+      expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
+      expect(chrome.tabs.create).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+    }
+  );
+
   it('triggers hidden jjj command and ignores input when calendar is open', () => {
     const handlers = getHandlers();
     vi.useFakeTimers();
