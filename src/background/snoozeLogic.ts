@@ -560,8 +560,18 @@ export async function snooze(tab: TabInput, popTime: number, groupId: string | n
   }
 }
 
-// Restoration Lock
-let isRestoring = false;
+// Restore lock: popCheck and the manual group restore open windows one at a time, so a group
+// that both pick up is opened once (the second re-reads storage and finds it already removed).
+// popCheck skips instead of queueing while any restore is pending: the 1-min alarm runs it again.
+let restoreQueue: Promise<void> = Promise.resolve();
+let pendingRestores = 0;
+
+function withRestoreLock<T>(fn: () => Promise<T>): Promise<T> {
+  pendingRestores++;
+  const task = restoreQueue.then(fn).finally(() => { pendingRestores--; });
+  restoreQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
 
 // Retry configuration
 const RETRY_DELAY_MS = 200;
@@ -609,44 +619,43 @@ interface PopCheckResult {
 }
 
 export async function popCheck(): Promise<PopCheckResult | number> {
-  if (isRestoring || !navigator.onLine) {
+  if (pendingRestores > 0 || !navigator.onLine) {
     return 0;
   }
 
-  isRestoring = true;
-  try {
-    // Lock only the read: restoring opens tabs and takes the lock again for its own writes
-    const v2Data = await withStorageLock(getStorageV2);
-    // As on main, which reads unusable items as empty: restore nothing until the repair is saved
-    if (unrestorableRepairs.has(v2Data)) return { count: 0 };
-    const now = Date.now();
+  return withRestoreLock(async () => {
+    try {
+      // Lock only the read: restoring opens tabs and takes the lock again for its own writes
+      const v2Data = await withStorageLock(getStorageV2);
+      // As on main, which reads unusable items as empty: restore nothing until the repair is saved
+      if (unrestorableRepairs.has(v2Data)) return { count: 0 };
+      const now = Date.now();
 
-    const tabsToPop: SnoozedItemV2[] = [];
+      const tabsToPop: SnoozedItemV2[] = [];
 
-    for (const timeStr of Object.keys(v2Data.schedule).sort()) {
-      const time = parseInt(timeStr);
-      if (time < now) {
-        const ids = v2Data.schedule[timeStr];
-        ids.forEach(id => {
-          if (v2Data.items[id]) {
-            tabsToPop.push(v2Data.items[id]);
-          }
-        });
+      for (const timeStr of Object.keys(v2Data.schedule).sort()) {
+        const time = parseInt(timeStr);
+        if (time < now) {
+          const ids = v2Data.schedule[timeStr];
+          ids.forEach(id => {
+            if (v2Data.items[id]) {
+              tabsToPop.push(v2Data.items[id]);
+            }
+          });
+        }
       }
-    }
 
-    if (tabsToPop.length > 0) {
-      await restoreTabs(tabsToPop);
-    }
+      if (tabsToPop.length > 0) {
+        await restoreTabs(tabsToPop);
+      }
 
-    return { count: tabsToPop.length };
-  } catch (e) {
-    // Called fire-and-forget from the alarm/startup handlers: log instead of an unhandled rejection
-    console.error('Failed to restore snoozed tabs:', e);
-    return 0;
-  } finally {
-    isRestoring = false;
-  }
+      return { count: tabsToPop.length };
+    } catch (e) {
+      // Called fire-and-forget from the alarm/startup handlers: log instead of an unhandled rejection
+      console.error('Failed to restore snoozed tabs:', e);
+      return 0;
+    }
+  });
 }
 
 
@@ -671,32 +680,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
     // Process groups with retry
     for (const [groupId, groupTabs] of groups) {
       if (groupTabs.length > 0) {
-        groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-        const urls = groupTabs.map((t) => t.url);
-
-        const { success } = await withRetry(async () => {
-          let win = await windows.create({ url: urls, focused: true });
-          if (win && !win.tabs) {
-            try {
-              win = await windows.get(win.id!, { populate: true });
-            } catch (e) { /* ignore */ }
-          }
-          // Validate all tabs were created
-          if (!win || !win.tabs || win.tabs.length !== urls.length) {
-            // Cleanup partial window before retrying
-            if (win && win.id) {
-              try {
-                await windows.remove(win.id);
-              } catch (e) {
-                // Ignore cleanup errors
-              }
-            }
-            throw new Error(`Partial restore: expected ${urls.length} tabs, got ${win?.tabs?.length || 0}`);
-          }
-          return win;
-        });
-
-        if (success) {
+        if (await openGroupWindow(groupTabs)) {
           restoredTabs.push(...groupTabs);
         } else {
           console.warn(`Failed to restore group ${groupId} after ${MAX_RETRIES} retries`);
@@ -752,6 +736,30 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
   if (failedTabs.length > 0) {
     await handleFailedTabs(failedTabs);
   }
+}
+
+/**
+ * Opens a group's tabs together in a new window, in their saved order, with retry.
+ * A window missing any tab is closed, so a failure leaves no half-restored group behind.
+ */
+async function openGroupWindow(groupTabs: SnoozedItemV2[]): Promise<boolean> {
+  const urls = [...groupTabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((t) => t.url);
+
+  const { success } = await withRetry(async () => {
+    let win = await windows.create({ url: urls, focused: true });
+    if (win && !win.tabs) {
+      try {
+        win = await windows.get(win.id!, { populate: true });
+      } catch (e) { /* ignore */ }
+    }
+    if (!win || !win.tabs || win.tabs.length !== urls.length) {
+      if (win && win.id) {
+        await windows.remove(win.id).catch(() => { /* ignore */ });
+      }
+      throw new Error(`Partial restore: expected ${urls.length} tabs, got ${win?.tabs?.length || 0}`);
+    }
+  });
+  return success;
 }
 
 /**
@@ -850,29 +858,22 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
 }
 
 export async function restoreWindowGroup(groupId: string): Promise<void> {
-  const v2Data = await withStorageLock(getStorageV2);
-  // Same guard as popCheck: removing the group could not commit, so it would reopen on every click
-  if (unrestorableRepairs.has(v2Data)) return;
+  // Shares popCheck's lock: an alarm restoring the same group at the same time would open it twice
+  return withRestoreLock(async () => {
+    const v2Data = await withStorageLock(getStorageV2);
+    // Same guard as popCheck: removing the group could not commit, so it would reopen on every click
+    if (unrestorableRepairs.has(v2Data)) return;
 
-  const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
-  if (groupTabs.length === 0) return;
+    const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
+    if (groupTabs.length === 0) return;
 
-  groupTabs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  const urls = groupTabs.map((t) => t.url);
-
-  let createdWindow = await windows.create({ url: urls, focused: true });
-
-  if (createdWindow && !createdWindow.tabs) {
-    try {
-      createdWindow = await windows.get(createdWindow.id!, { populate: true });
-    } catch (e) { /* ignore */ }
-  }
-
-  if (createdWindow && createdWindow.tabs && createdWindow.tabs.length === urls.length) {
-    await removeWindowGroup(groupId);
-  } else {
-    console.warn(`Partial restore detected for manual group restore ${groupId}.`);
-  }
+    if (await openGroupWindow(groupTabs)) {
+      await removeWindowGroup(groupId);
+    } else {
+      // The group stays snoozed, so the user can try again
+      console.warn(`Failed to restore group ${groupId} manually after ${MAX_RETRIES} retries`);
+    }
+  });
 }
 
 
