@@ -143,10 +143,11 @@ await task;
 - Debounced 2 seconds (avoid rapid cascading)
 - Runs outside storageLock (non-blocking)
 
-### Restore State Lock (Flag)
+### Restore Lock
 
-- `isRestoring` boolean prevents concurrent restore
-- Set at start of popCheck(), cleared in finally
+- `withRestoreLock` (promise chain) runs popCheck and the manual group restore (`restoreWindowGroup`) one at a time, so a group both pick up opens once: the second re-reads storage and finds it removed
+- popCheck skips while any restore is pending (the 1-min alarm runs it again); a manual restore waits its turn
+- Both open groups via `openGroupWindow` (3x retry); a window missing tabs is closed, and a manual failure leaves the group snoozed
 
 ## Key Files
 
