@@ -22,10 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🔒 [S] **インポートした item の任意フィールドを検証しておらず、細工した JSON でオプション画面が開けなくなる** - `src/utils/validation.ts:50-81`（`validateTabEntry`）と `:184-199`（`sanitizeSnoozedTabsV2`）は `url` / `creationTime` / `popTime` / `id` しか見ず、item を丸ごと保存する（未知のフィールドも残る）。`title` がオブジェクト（例 `{"x":1}`）の item をインポートすると、一覧の `{tab.title}`（`src/options/SnoozedList.tsx:134`、`:174`）で React が "Objects are not valid as a React child" を投げ、ErrorBoundary が無いのでオプション画面全体が白くなる。検索も `src/utils/selectors.ts:53` の `.toLowerCase()` で落ちる。保存データとしては「正しい」ので修復も走らず、`popTime` を遠い未来にされると、削除・Delete All・エクスポートのどれにも画面から届かない（直すには再インストールで全データを失う）。成立条件: 他人から渡された JSON をユーザーが Import する。scratchpad の PoC テストで確認済み（sanitize を通る・描画で throw・検索で throw）。実ブラウザでは未検証 (branch: fix/normalize-imported-items)
-  - 対応: `sanitizeSnoozedTabsV2` で既知のフィールドだけを取り出して item を作り直す。`title` は文字列か undefined、`favicon` は文字列か null / undefined、`groupId` は文字列か null / undefined、`index` は有限の数値か undefined。型が違う任意フィールドは item ごと捨てずにそのフィールドだけ落とす（タブを失わない）。`title` と `url` には長さの上限も付ける。`reinsertSnoozedItems`（`src/background/snoozeLogic.ts:906-917`）も同じ関数を通す
-  - ErrorBoundary による保険は別 entry に分けた
-  - Done when: `title` / `favicon` / `groupId` / `index` に型違いの値を持つ V2 と V1 のインポートで、保存される item が正規化されていること、その結果を一覧に描画して落ちないことをテストで pin している
 - [ ] ⚠️ [S] **オプション画面のルートに ErrorBoundary が無く、描画で 1 件 throw すると画面全体が白くなる** - import 経路は `normalizeItem`（`src/utils/validation.ts`）で正規化済みだが、既に保存されている壊れた item や将来の描画バグへの保険が無い。白くなると Export・Delete All にも届かない
   - 対応: オプション画面のルートに ErrorBoundary を置き、落ちた時も Export と Delete All を出す
   - Done when: 描画で throw する item を持つ状態で、Export と Delete All のボタンが表示されることをテストで pin している
