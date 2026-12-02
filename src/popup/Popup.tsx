@@ -224,16 +224,33 @@ export default function Popup() {
     snoozeTabs(time);
   };
 
-  const handleDateSelect = (selectedDate: Date | undefined) => {
-    if (selectedDate) {
-      // Set to start-day time on the selected date
-      const targetDate = new Date(selectedDate);
-      targetDate.setHours(startDayHour, 0, 0, 0);
+  // A picked date snoozes until start-day on that date.
+  const startDayOn = (day: Date) => {
+    const time = new Date(day);
+    time.setHours(startDayHour, 0, 0, 0);
+    return time;
+  };
 
-      setDate(targetDate);
-      snoozeTabsWithScope(targetDate, calendarScope);
-      setIsCalendarOpen(false);
-    }
+  // One rule for both the calendar and the handler: a day whose start-day has
+  // already passed would restore on the next alarm, so it can't be picked.
+  // The handler re-checks the clock, so a popup left open across start-day
+  // still can't snooze into the past.
+  const isPastPick = (day: Date) => startDayOn(day).getTime() <= Date.now();
+
+  // Open the calendar on the month holding the first pickable day. On the last
+  // day of a month after start-day, the current month has none, and the
+  // calendar would get no initial keyboard focus.
+  const firstPickableDay = new Date(Date.now());
+  firstPickableDay.setHours(0, 0, 0, 0);
+  if (isPastPick(firstPickableDay)) firstPickableDay.setDate(firstPickableDay.getDate() + 1);
+
+  const handleDateSelect = (selectedDate: Date | undefined) => {
+    if (!selectedDate || isPastPick(selectedDate)) return;
+
+    const targetDate = startDayOn(selectedDate);
+    setDate(targetDate);
+    snoozeTabsWithScope(targetDate, calendarScope);
+    setIsCalendarOpen(false);
   };
 
   // Handle snooze with explicit scope (for keyboard shortcuts with Shift)
@@ -459,6 +476,8 @@ export default function Popup() {
                   mode="single"
                   selected={date}
                   onSelect={handleDateSelect}
+                  disabled={isPastPick}
+                  defaultMonth={firstPickableDay}
                   initialFocus
                   weekStartsOn={1}
                   captionLayout="dropdown-buttons"
