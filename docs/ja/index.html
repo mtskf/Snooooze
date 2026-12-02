@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snooooze：Chrome のタブを閉じて、あとで開き直す拡張機能</title>
+    <meta name="description" content="Snooooze は無料の Chrome 拡張機能です。タブをスヌーズすると閉じて、指定した時間にまた開きます。タブはお使いのパソコンに保存され、アカウントは要りません。">
+    <meta name="author" content="mtskf">
+    <link rel="canonical" href="https://mtskf.github.io/Snooooze/ja/">
+    <link rel="alternate" hreflang="en" href="https://mtskf.github.io/Snooooze/">
+    <link rel="alternate" hreflang="ja" href="https://mtskf.github.io/Snooooze/ja/">
+    <link rel="alternate" hreflang="x-default" href="https://mtskf.github.io/Snooooze/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Snooooze">
+    <meta property="og:locale" content="ja_JP">
+    <meta property="og:locale:alternate" content="en_GB">
+    <meta property="og:title" content="Snooooze：タブは今閉じて、決めた時間にまた開く">
+    <meta property="og:description" content="無料の Chrome 拡張機能。スヌーズしたタブはいったん閉じて、明日の朝や来週の月曜など、選んだ時間にまた開きます。">
+    <meta property="og:url" content="https://mtskf.github.io/Snooooze/ja/">
+    <meta property="og:image" content="https://mtskf.github.io/Snooooze/assets/ogp.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Snooooze のロゴ">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@snooooze_dev">
+    <link rel="stylesheet" href="../landing.css">
+    <link rel="icon" type="image/png" href="../assets/favicon-32.png" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+</head>
+<body>
+    <header class="wrap top">
+        <img src="../assets/logo.svg" alt="Snooooze" width="172" height="26">
+        <nav class="lang" aria-label="言語">
+            <a href="../" hreflang="en" lang="en">EN</a>
+            <a href="./" hreflang="ja" aria-current="page">日本語</a>
+        </nav>
+    </header>
+
+    <main>
+        <section class="wrap hero">
+            <div>
+                <h1>タブは今閉じて、決めた時間にまた開く。</h1>
+                <p class="lede">Snooooze は Chrome の拡張機能です。スヌーズしたタブはいったん閉じて、明日の朝や来週の月曜など、選んだ時間にまた開きます。</p>
+                <div class="actions">
+                    <a class="cta" href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk?hl=ja" target="_blank" rel="noopener noreferrer">Chrome に追加</a>
+                    <a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">GitHub でソースを見る</a>
+                </div>
+                <p class="facts">無料のオープンソース。タブはお使いのパソコンに保存され、アカウントは要りません。</p>
+            </div>
+            <div class="shot">
+                <div class="toolbar" aria-hidden="true"><span class="omnibox"></span><span class="ext"></span></div>
+                <img src="../assets/Snooooze_popup.png" width="702" height="1136" alt="Snooooze のポップアップ。選択中のタブかウィンドウ全体かを選ぶ切り替えと、Later today から Pick Date までの 8 つのスヌーズ時間が、それぞれのショートカットキーとともに並んでいる。">
+            </div>
+        </section>
+
+        <section class="why">
+            <div class="wrap">
+                <h2>使う理由</h2>
+                <ul class="reasons">
+                    <li><h3>タブはパソコンの中だけ</h3><p>スヌーズしたタブは、お使いのパソコンの Chrome の保存領域に置きます。アカウントもサーバーもなく、トラッキングもしていません。</p></li>
+                    <li><h3>Chrome を閉じていても戻ってくる</h3><p>Chrome を閉じている間やスリープ中に時間が来たタブは、Chrome がまた動き出したところで開きます。</p></li>
+                    <li><h3>キー 1 つでスヌーズ</h3><p>時間ごとに文字キーが決まっています。キーはオプションで変えられます。</p></li>
+                    <li><h3>ウィンドウごとまとめて</h3><p>Shift を押しながらキーを押すと、そのウィンドウのタブを全部スヌーズします。戻るときは新しいウィンドウにまとめて開きます。</p></li>
+                    <li><h3>あとから変えられる</h3><p>オプションページにスヌーズ中のタブが並ぶので、早めに開くことも削除することもできます。うっかり消したら Undo で戻せます。</p></li>
+                    <li><h3>無料のオープンソース</h3><p>MIT ライセンスで、コードは <a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">GitHub</a> にあります。</p></li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="wrap how">
+            <div>
+                <h2>使い方</h2>
+                <ol class="steps">
+                    <li><h3>ポップアップを開く</h3><p>Mac は <kbd>Cmd</kbd> + <kbd>.</kbd>、Windows と Linux は <kbd>Ctrl</kbd> + <kbd>.</kbd>。ツールバーのアイコンをクリックしても開きます。</p></li>
+                    <li><h3>キーを 1 つ押す</h3><p><kbd>T</kbd> で明日、<kbd>N</kbd> で来週の月曜。タブはすぐに閉じます。</p></li>
+                    <li><h3>あとは待つだけ</h3><p>選んだ時間にタブがまた開きます。「明日」はオプションで変えない限り朝 8:00 です。</p></li>
+                </ol>
+            </div>
+            <ul class="keys" aria-label="スヌーズのキー">
+                <li><kbd>L</kbd><span>今日このあと</span></li>
+                <li><kbd>E</kbd><span>今夜</span></li>
+                <li><kbd>T</kbd><span>明日</span></li>
+                <li><kbd>S</kbd><span>今週末</span></li>
+                <li><kbd>N</kbd><span>来週の月曜</span></li>
+                <li><kbd>W</kbd><span>1 週間後</span></li>
+                <li><kbd>M</kbd><span>1 か月後</span></li>
+                <li><kbd>P</kbd><span>日付を選ぶ</span></li>
+                <li class="note"><kbd>Shift</kbd> を押しながら押すと、ウィンドウごとスヌーズします。</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="wrap foot">
+        <ul>
+            <li><a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://github.com/mtskf/Snooooze/issues" target="_blank" rel="noopener noreferrer">問題を報告</a></li>
+            <li><a href="https://x.com/snooooze_dev" target="_blank" rel="noopener noreferrer">X</a></li>
+            <li><a href="https://www.producthunt.com/products/snooooze" target="_blank" rel="noopener noreferrer">Product Hunt</a></li>
+            <li><a href="https://www.buymeacoffee.com/mtskf" target="_blank" rel="noopener noreferrer">開発を支援</a></li>
+            <li><a href="../privacy.html#ja">プライバシーポリシー</a></li>
+        </ul>
+        <p>v0.3.5 · &copy; 2026 Mitsuki Fukunaga · MIT ライセンス</p>
+    </footer>
+</body>
+</html>
