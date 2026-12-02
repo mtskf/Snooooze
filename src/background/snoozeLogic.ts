@@ -87,18 +87,19 @@ async function getStorageV2(): Promise<StorageV2> {
     const data = raw as StorageV2;
     return { ...data, version: data.version || CURRENT_SCHEMA_VERSION };
   }
-  // Fresh install: nothing to repair or migrate
-  if (raw === undefined && !stored.snoozedTabs) {
+  // With no usable items map in current data, this is the whole-backup candidate
+  const recovered = chooseRecoveredData(await storage.getLocal(null));
+
+  // No V2 data beside legacy V1 data: migrate the legacy tabs, here on the first read so the
+  // first writer builds on them too, and keep the backup's tabs as well
+  if (!raw && stored.snoozedTabs) {
+    return migrateLegacy(stored.snoozedTabs, recovered);
+  }
+  // Fresh install: no key and no backup tab to bring back
+  if (raw === undefined && recovered.result.tabCount === 0) {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
 
-  // No V2 data beside legacy V1 data: migrate the legacy tabs (as before), here on the first
-  // read so the first writer builds on them too
-  if (!raw && stored.snoozedTabs) {
-    return migrateLegacy(stored.snoozedTabs);
-  }
-
-  const recovered = chooseRecoveredData(await storage.getLocal(null));
   unsavedRepairs.set(recovered.data, recovered.result.tabCount);
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
@@ -114,12 +115,20 @@ async function getStorageV2(): Promise<StorageV2> {
 }
 
 /**
- * Migrates legacy V1 data to V2 and archives it. Caller must hold storageLock.
+ * Migrates legacy V1 data to V2, merges it with the backup candidate, and archives it.
+ * Neither source is a superset of the other: legacy reappears only if written after the V2
+ * migration removed it, and backups hold the tabs snoozed under V2. Keeping both loses neither.
+ * Caller must hold storageLock.
  */
-async function migrateLegacy(legacy: unknown): Promise<StorageV2> {
+async function migrateLegacy(legacy: unknown, fromBackup: { data: StorageV2; result: RecoveryResult }): Promise<StorageV2> {
   console.log('Detected legacy data - migrating and creating backup');
   // Falls back to the legacy key because V2 is absent or empty
-  const data = await ensureValidStorage();
+  const migrated = await ensureValidStorage();
+  // Chosen tie-break: on an ID clash the legacy item wins
+  const items = { ...fromBackup.data.items, ...migrated.items };
+  const data: StorageV2 = { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) };
+  // A plain upgrade (no backup tab) stays silent; otherwise announce the merged store
+  if (fromBackup.result.tabCount > 0) unsavedRepairs.set(data, Object.keys(items).length);
   await saveStorageV2(data);
   await storage.setLocal({ snoozedTabs_legacy_backup: legacy });
   await storage.removeLocal('snoozedTabs');
