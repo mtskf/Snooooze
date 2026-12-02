@@ -25,7 +25,7 @@
 ### 💡 Low
 
 - [ ] 💡 🔧 [S] **storageLock未適用の初期化経路** - `initStorage`, `recoverFromBackup` が `storageLock` を経由しない。`snoozeLogic.ts:401-404` の read→write の間にスヌーズが入ると上書きされ、閉じたタブが失われる（窓は小さい）。対応: read-modify-write を `storageLock` 内で実行
-- [ ] 💡 🐛 [S] **削除失敗が成功として返る** - `snoozeLogic.ts:822-831, :835-852` が `.catch` でエラーを握りつぶし、書き込み失敗でも UI に成功を返す。対応: ロックは `storageLock = task.catch(() => {})` で保ちつつ task 自体を返す
+- [ ] 🚧 💡 🐛 [S] **削除失敗が成功として返る** - `snoozeLogic.ts:822-831, :835-852` が `.catch` でエラーを握りつぶし、書き込み失敗でも UI に成功を返す。対応: ロックは `storageLock = task.catch(() => {})` で保ちつつ task 自体を返す (branch: fix/delete-error-propagation)
 - [ ] 💡 🐛 [S] **V2 キー消失時のバックアップと legacy の優先順位** - `snoooze_v2` が無い / null で legacy `snoozedTabs` がある時は legacy を移行する（main と同じ。`getStorageV2`）。残存リスク: バックアップにだけあって legacy に無いタブは、バックアップのローテーション（最大 3 回）で消えうる。V2 キーが外部から消された場合のみ起きる（`src` に V2 キーを空にする経路は無い）。Done when: バックアップと legacy のどちらを優先するか（または統合するか）を決め、決めた方針をテストで固定する
 - [ ] 💡 🐛 [S] **quota 超過時の修復と、データを増やす書き込み** - 破損データの修復書き込み（`getStorageV2`）が quota で失敗すると、修復済みデータはメモリ上でだけ使われる。削除と復元後の cleanup は、保存されている items から直接消す fallback（`removeItemsAndSave`）で縮むので解消済み。残り: (1) 新しいスヌーズは、削除で再構築した schedule の分の空きができるまで拒否され、タブは開いたまま残る (2) 復元に失敗したタブの 5 分後の再スケジュールも同じ理由で失敗しうる (3) 起動時は `initStorage` 自身の書き込みが失敗するので、起動直後の `popCheck` が予約されない。次に届く `popCheck` alarm が再試行する（コードを読んだだけで、alarm 側の追いつきはテストしていない）。既知の穴: 修復を初めて保存したのが `importTabs` の場合、回復通知は出ない。Done when: データを増やす書き込みでも quota 超過時の挙動を決め、テストで固定する
 - [ ] 💡 🐛 [S] **保存できない修復（quota）中の UI 応答** - 修復を保存できない時（whole-backup 修復で、保存済みの items が使えない場合）: 手動の group 復元は何も開かないのに成功を返す（`messages.ts`。main も同じ）。Options の一覧には未保存の修復結果が出るので、タイトルリンクで開けるが、削除は保存されずに残る。import（`importTabs`）が修復を初めて保存しても回復通知が出ない（一時的な書き込み失敗でも起きる）。Done when: 未保存の修復を UI に伝え、復元・削除の結果を正しく返し、import 経由の初回保存も通知されることをテストで確認する
