@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { getTime, parseTimeString } from './timeUtils';
+import { getTime, parseTimeString, resolveTimezone } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
 
 // Helper to get mocked chrome.storage.local.get
@@ -163,6 +163,35 @@ describe('timeUtils', () => {
 
       // Should be +1 hour from current time (10:00 -> 11:00)
       expect(result!.getHours()).toBe(11);
+    });
+  });
+
+  describe('resolveTimezone', () => {
+    const systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    it('keeps a timezone Intl accepts', () => {
+      expect(resolveTimezone('Pacific/Auckland')).toBe('Pacific/Auckland');
+      expect(resolveTimezone('UTC')).toBe('UTC');
+    });
+
+    it.each([
+      ['an unknown name', 'Not/A_Zone'],
+      ['an empty string', ''],
+      ['a non-string', 42],
+      ['a missing value', undefined],
+    ])('falls back to the system timezone for %s', (_label, value) => {
+      expect(resolveTimezone(value)).toBe(systemTz);
+    });
+  });
+
+  describe('getTime with a corrupt stored timezone', () => {
+    it('computes times in the system timezone', async () => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Not/A_Zone' } });
+
+      const result = await getTime('tomorrow');
+
+      // System-local 8 AM tomorrow (now is 10 AM Jan 15 system-local)
+      expect(result!.getTime()).toBe(new Date(2024, 0, 16, 8, 0).getTime());
     });
   });
 

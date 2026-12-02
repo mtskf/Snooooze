@@ -13,6 +13,7 @@ Key insights and patterns learned during development. Read this before starting 
 - **Settings Merge**: Always merge defaults (`{ ...defaults, ...user }`) to support new options safely.
 - **Background Truth**: UI must fetch state via messages, not direct storage reads. Import logic belongs in the background/service layer.
 - **Central Validation**: Use shared `src/utils/validation.js` for all data entry points (Import, Backup, Recovery).
+- **One Timezone**: Anything that reads a date or hour (snooze math, list grouping, labels, calendar) must use `resolveTimezone(settings.timezone)` with `date-fns-tz`, never the system clock fields (`getHours`, `toDateString`, `toLocale*` without `timeZone`). Otherwise the shown day disagrees with the snooze when the setting differs from the system zone.
 - **Service Layer**: Delegate heavy logic (File IO, Repair) to `StorageService` to keep UI components thin.
 
 ## 🛡️ Robustness & Safety
@@ -24,5 +25,6 @@ Key insights and patterns learned during development. Read this before starting 
 
 ## 🧪 Testing & Process
 - **Global Stubbing**: Use `vi.stubGlobal` / `vi.unstubAllGlobals` in tests to prevent state leakage (e.g. `chrome` object).
+- **Timezone Tests**: Vitest does not pin `TZ`. Use `OTHER_TZ` from `src/test/timezones.ts` as `settings.timezone` so code that wrongly reads the system zone fails on any machine.
 - **DOM Requirements**: UI components (Popup, Options) need `jsdom` environment.
 - **PR Checks**: Verify PR status before pushing follow-ups to avoid working on merged branches.

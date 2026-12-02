@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { fromZonedTime } from "date-fns-tz";
 import { formatDay, formatTime, getHostname } from "./formatUtils";
+import { OTHER_TZ } from "../test/timezones";
+
+// Cases built from system-local dates read them in the system timezone.
+const SYSTEM_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 describe("formatUtils", () => {
   describe("formatDay", () => {
@@ -14,19 +19,19 @@ describe("formatUtils", () => {
     it("returns 'Today' for current date", () => {
       vi.setSystemTime(new Date(2024, 0, 15, 10, 0, 0));
       const today = new Date(2024, 0, 15);
-      expect(formatDay(today)).toBe("Today");
+      expect(formatDay(today, SYSTEM_TZ)).toBe("Today");
     });
 
     it("returns 'Tomorrow' for next day", () => {
       vi.setSystemTime(new Date(2024, 0, 15, 10, 0, 0));
       const tomorrow = new Date(2024, 0, 16);
-      expect(formatDay(tomorrow)).toBe("Tomorrow");
+      expect(formatDay(tomorrow, SYSTEM_TZ)).toBe("Tomorrow");
     });
 
     it("returns formatted date for other days", () => {
       vi.setSystemTime(new Date(2024, 0, 15, 10, 0, 0));
       const futureDate = new Date(2024, 0, 20);
-      const result = formatDay(futureDate);
+      const result = formatDay(futureDate, SYSTEM_TZ);
       // Should include weekday, month, and day
       expect(result).toContain("Saturday");
       expect(result).toContain("January");
@@ -36,68 +41,108 @@ describe("formatUtils", () => {
     it("handles midnight edge case", () => {
       vi.setSystemTime(new Date(2024, 0, 15, 0, 0, 0));
       const today = new Date(2024, 0, 15, 23, 59, 59);
-      expect(formatDay(today)).toBe("Today");
+      expect(formatDay(today, SYSTEM_TZ)).toBe("Today");
     });
 
     it("handles year boundary", () => {
       vi.setSystemTime(new Date(2024, 11, 31, 10, 0, 0));
       const tomorrow = new Date(2025, 0, 1);
-      expect(formatDay(tomorrow)).toBe("Tomorrow");
+      expect(formatDay(tomorrow, SYSTEM_TZ)).toBe("Tomorrow");
     });
 
     it("handles DST transition (spring forward)", () => {
       // March 10, 2024 at 2 AM DST begins (in most US timezones)
       vi.setSystemTime(new Date(2024, 2, 10, 1, 0, 0));
       const today = new Date(2024, 2, 10, 3, 0, 0); // After DST transition
-      expect(formatDay(today)).toBe("Today");
+      expect(formatDay(today, SYSTEM_TZ)).toBe("Today");
     });
 
     it("handles DST transition (fall back)", () => {
       // November 3, 2024 at 2 AM DST ends (in most US timezones)
       vi.setSystemTime(new Date(2024, 10, 3, 1, 0, 0));
       const today = new Date(2024, 10, 3, 1, 30, 0);
-      expect(formatDay(today)).toBe("Today");
+      expect(formatDay(today, SYSTEM_TZ)).toBe("Today");
     });
 
     it("ignores time component when comparing dates", () => {
       vi.setSystemTime(new Date(2024, 0, 15, 23, 59, 0));
       const todayMorning = new Date(2024, 0, 15, 0, 0, 0);
       const todayEvening = new Date(2024, 0, 15, 23, 59, 59);
-      expect(formatDay(todayMorning)).toBe("Today");
-      expect(formatDay(todayEvening)).toBe("Today");
+      expect(formatDay(todayMorning, SYSTEM_TZ)).toBe("Today");
+      expect(formatDay(todayEvening, SYSTEM_TZ)).toBe("Today");
+    });
+  });
+
+  describe("in a timezone other than the system one", () => {
+    // Midnight starting Jan 16 in OTHER_TZ; the system clock then reads mid-day.
+    const midnight = fromZonedTime(new Date(2024, 0, 16), OTHER_TZ);
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("decides Today and Tomorrow by the calendar date in that timezone", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(midnight.getTime() - 3600000); // 11 PM Jan 15 there
+
+      expect(formatDay(new Date(midnight.getTime() - 1800000), OTHER_TZ)).toBe("Today");
+      expect(formatDay(new Date(midnight.getTime() + 3600000), OTHER_TZ)).toBe("Tomorrow");
+    });
+
+    it("rolls Tomorrow over a month end in that timezone", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(fromZonedTime(new Date(2024, 0, 31, 23, 0), OTHER_TZ));
+
+      expect(formatDay(fromZonedTime(new Date(2024, 1, 1, 1, 0), OTHER_TZ), OTHER_TZ)).toBe("Tomorrow");
+    });
+
+    it("names other days by their date in that timezone", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.UTC(2024, 0, 1));
+
+      // Both are Friday Jan 19 there; the system clock puts them on different days.
+      for (const hour of [0, 23]) {
+        const result = formatDay(fromZonedTime(new Date(2024, 0, 19, hour, 30), OTHER_TZ), OTHER_TZ);
+        expect(result).toContain("Friday");
+        expect(result).toContain("19");
+      }
+    });
+
+    it("shows the wall time in that timezone", () => {
+      expect(formatTime(midnight.getTime(), OTHER_TZ)).toMatch(/^12:00\s*AM/i);
     });
   });
 
   describe("formatTime", () => {
     it("formats morning time correctly", () => {
       const timestamp = new Date(2024, 0, 15, 8, 30, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       expect(result).toMatch(/8:30\s*AM/i);
     });
 
     it("formats afternoon time correctly", () => {
       const timestamp = new Date(2024, 0, 15, 14, 45, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       expect(result).toMatch(/2:45\s*PM/i);
     });
 
     it("formats midnight correctly", () => {
       const timestamp = new Date(2024, 0, 15, 0, 0, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       expect(result).toMatch(/12:00\s*AM/i);
     });
 
     it("formats noon correctly", () => {
       const timestamp = new Date(2024, 0, 15, 12, 0, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       expect(result).toMatch(/12:00\s*PM/i);
     });
 
     it("uses 12-hour format without leading zeros", () => {
       const timestamp1 = new Date(2024, 0, 15, 1, 0, 0).getTime();
       const timestamp13 = new Date(2024, 0, 15, 13, 0, 0).getTime();
-      const result1 = formatTime(timestamp1);
-      const result13 = formatTime(timestamp13);
+      const result1 = formatTime(timestamp1, SYSTEM_TZ);
+      const result13 = formatTime(timestamp13, SYSTEM_TZ);
       // Should be "1:00 AM" not "01:00 AM"
       expect(result1).toMatch(/^1:00\s*AM/i);
       // Should be "1:00 PM" not "01:00 PM"
@@ -106,14 +151,14 @@ describe("formatUtils", () => {
 
     it("always includes minutes with 2 digits", () => {
       const timestamp = new Date(2024, 0, 15, 9, 5, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       // Should be "9:05 AM" not "9:5 AM"
       expect(result).toMatch(/9:05\s*AM/i);
     });
 
     it("handles 11:59 PM edge case", () => {
       const timestamp = new Date(2024, 0, 15, 23, 59, 0).getTime();
-      const result = formatTime(timestamp);
+      const result = formatTime(timestamp, SYSTEM_TZ);
       expect(result).toMatch(/11:59\s*PM/i);
     });
   });

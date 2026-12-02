@@ -1,6 +1,8 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import SnoozedList from './SnoozedList';
 import { describe, it, expect, vi } from 'vitest';
+import { fromZonedTime } from 'date-fns-tz';
+import { OTHER_TZ } from '../test/timezones';
 
 describe('SnoozedList', () => {
   const mockPopTime = 1704100000000;
@@ -27,15 +29,29 @@ describe('SnoozedList', () => {
     },
   ];
 
+  it('shows snooze times in the given timezone, not the system one', () => {
+    const popTime = fromZonedTime(new Date(2024, 0, 15, 9, 5), OTHER_TZ).getTime();
+    const dayGroups = [
+      {
+        ...mockDayGroups[0],
+        displayItems: [{ type: 'tab' as const, data: { ...mockDayGroups[0].displayItems[0].data, popTime } }],
+      },
+    ];
+
+    render(<SnoozedList timezone={OTHER_TZ} dayGroups={dayGroups} />);
+
+    expect(screen.getByText(/^9:05\s*AM$/i)).toBeInTheDocument();
+  });
+
   it('renders snoozed items correctly', () => {
-    render(<SnoozedList dayGroups={mockDayGroups} />);
+    render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} />);
     expect(screen.getByText('Example Tab')).toBeInTheDocument();
     expect(screen.getByText('example.com')).toBeInTheDocument();
   });
 
   it('calls onClearTab when delete button is clicked', () => {
     const handleClearTab = vi.fn();
-    render(<SnoozedList dayGroups={mockDayGroups} onClearTab={handleClearTab} />);
+    render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onClearTab={handleClearTab} />);
 
     const buttons = screen.getAllByRole('button');
     const deleteBtn = buttons[0];
@@ -51,12 +67,12 @@ describe('SnoozedList', () => {
   });
 
   it('renders "No snoozed tabs" when empty', () => {
-    render(<SnoozedList dayGroups={[]} />);
+    render(<SnoozedList timezone="UTC" dayGroups={[]} />);
     expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument();
   });
 
   it('renders "No snoozed tabs" when dayGroups is undefined', () => {
-    render(<SnoozedList dayGroups={undefined} />);
+    render(<SnoozedList timezone="UTC" dayGroups={undefined} />);
     expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument();
   });
 
@@ -100,7 +116,7 @@ describe('SnoozedList', () => {
     ];
 
     render(
-      <SnoozedList
+      <SnoozedList timezone="UTC"
         dayGroups={groupedDayGroups}
         onRestoreGroup={onRestoreGroup}
         onClearGroup={onClearGroup}
@@ -150,7 +166,7 @@ describe('SnoozedList', () => {
       },
     ];
 
-    render(<SnoozedList dayGroups={invalidDayGroups} />);
+    render(<SnoozedList timezone="UTC" dayGroups={invalidDayGroups} />);
     expect(screen.getByText('Unknown')).toBeInTheDocument();
   });
 
@@ -175,7 +191,7 @@ describe('SnoozedList', () => {
       },
     ];
 
-    const { container } = render(<SnoozedList dayGroups={dayGroupsWithoutFavicon} />);
+    const { container } = render(<SnoozedList timezone="UTC" dayGroups={dayGroupsWithoutFavicon} />);
     // Should render Globe icon as fallback (lucide-react icons use svg)
     const globeIcon = container.querySelector('svg.lucide-globe');
     expect(globeIcon).toBeInTheDocument();
@@ -205,7 +221,7 @@ describe('SnoozedList', () => {
       },
     ];
 
-    const { container } = render(<SnoozedList dayGroups={dayGroupsWithFavicon} />);
+    const { container } = render(<SnoozedList timezone="UTC" dayGroups={dayGroupsWithFavicon} />);
     const img = container.querySelector('img');
     expect(img).toBeInTheDocument();
     expect(img).toHaveAttribute('src', 'https://example.com/favicon.ico');
@@ -232,7 +248,7 @@ describe('SnoozedList', () => {
       },
     ];
 
-    const { container } = render(<SnoozedList dayGroups={dayGroupsWithBrokenFavicon} />);
+    const { container } = render(<SnoozedList timezone="UTC" dayGroups={dayGroupsWithBrokenFavicon} />);
     const img = container.querySelector('img');
     expect(img).toBeInTheDocument();
 
@@ -267,7 +283,7 @@ describe('SnoozedList', () => {
     ];
 
     const { container, rerender } = render(
-      <SnoozedList dayGroups={createDayGroups('https://example.com/broken.ico')} />
+      <SnoozedList timezone="UTC" dayGroups={createDayGroups('https://example.com/broken.ico')} />
     );
 
     // Initial img renders
@@ -282,7 +298,7 @@ describe('SnoozedList', () => {
     expect(container.querySelector('img')).not.toBeInTheDocument();
 
     // Rerender with new favicon src
-    rerender(<SnoozedList dayGroups={createDayGroups('https://example.com/new-favicon.ico')} />);
+    rerender(<SnoozedList timezone="UTC" dayGroups={createDayGroups('https://example.com/new-favicon.ico')} />);
 
     // Error state should be reset, img should render again
     const newImg = container.querySelector('img');
