@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **quota 超過時の修復と、データを増やす書き込み** - 破損データの修復書き込み（`getStorageV2`）が quota で失敗すると、修復済みデータはメモリ上でだけ使われる。削除と復元後の cleanup は、保存されている items から直接消す fallback（`removeItemsAndSave`）で縮むので解消済み。残り: (1) 新しいスヌーズは、削除で再構築した schedule の分の空きができるまで拒否され、タブは開いたまま残る (2) 復元に失敗したタブの 5 分後の再スケジュールも同じ理由で失敗しうる (3) 起動時は `initStorage` 自身の書き込みが失敗するので、起動直後の `popCheck` が予約されない。次に届く `popCheck` alarm が再試行する（コードを読んだだけで、alarm 側の追いつきはテストしていない）。既知の穴: 修復を初めて保存したのが `importTabs` の場合、回復通知は出ない。Done when: データを増やす書き込みでも quota 超過時の挙動を決め、テストで固定する (PR #181)
 - [x] 💡 🐛 [S] **V2 キー消失時のバックアップと legacy の優先順位** - `snoooze_v2` が無い / null で legacy `snoozedTabs` がある時は legacy を移行する（main と同じ。`getStorageV2`）。残存リスク: バックアップにだけあって legacy に無いタブは、バックアップのローテーション（最大 3 回）で消えうる。V2 キーが外部から消された場合のみ起きる（`src` に V2 キーを空にする経路は無い）。Done when: バックアップと legacy のどちらを優先するか（または統合するか）を決め、決めた方針をテストで固定する (PR #180)
 - [x] 💡 🐛 [S] **削除失敗が成功として返る** - `snoozeLogic.ts:822-831, :835-852` が `.catch` でエラーを握りつぶし、書き込み失敗でも UI に成功を返す。対応: ロックは `storageLock = task.catch(() => {})` で保ちつつ task 自体を返す (PR #179)
 - [x] 💡 🐛 [M] **タイムゾーン設定が一覧・カレンダー・表示ロジックに効いていない** - スヌーズ時刻は `settings.timezone` で計算するが、`selectors.ts:89` / `formatUtils.ts:26, :64` の日付グループと表示時刻、`Popup.tsx:221` の日付選択、`Popup.tsx:183-186` の This evening / This morning 判定はシステムのタイムゾーン。両者が違うと日付と時刻がずれる（SPEC は「All times use user's timezone」）。対応: 同じ zoned ヘルパーに統一 (PR #178)
