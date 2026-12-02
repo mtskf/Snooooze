@@ -39,7 +39,7 @@ All times use user's timezone (settings → system fallback).
 | Next Monday | Next Mon at `start-day` | 8:00 AM |
 | In a Week | +7 days at `start-day` | 8:00 AM |
 | In a Month | +1 month at `start-day` | 8:00 AM |
-| Pick Date | Selected date at `start-day` | 8:00 AM |
+| Pick Date | Selected date at `start-day` <br> Past days, and today once `start-day` has passed, can't be picked | 8:00 AM |
 
 **Early Morning Exception**: If current hour < `start-day` (default 8AM), "Tomorrow" uses today's date → displays "This morning"
 

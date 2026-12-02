@@ -28,12 +28,27 @@ vi.mock('../utils/timeUtils', () => ({
   }),
 }));
 
+// The mock records `disabled` and picks `calendarPick`, so tests can check both
+// which days are offered and what happens when a day is chosen.
+const calendarState = vi.hoisted(() => ({
+  pick: null as Date | null,
+  disabled: undefined as ((day: Date) => boolean) | undefined,
+  defaultMonth: undefined as Date | undefined,
+}));
 vi.mock('@/components/ui/calendar', () => ({
-  Calendar: ({ onSelect }: { onSelect: (date: Date) => void }) => (
-    <button type="button" onClick={() => onSelect(new Date(2024, 1, 1))}>
-      Mock Calendar
-    </button>
-  ),
+  Calendar: ({ onSelect, disabled, defaultMonth }: {
+    onSelect: (date: Date) => void;
+    disabled?: (day: Date) => boolean;
+    defaultMonth?: Date;
+  }) => {
+    calendarState.disabled = disabled;
+    calendarState.defaultMonth = defaultMonth;
+    return (
+      <button type="button" onClick={() => onSelect(calendarState.pick ?? new Date(2024, 1, 1))}>
+        Mock Calendar
+      </button>
+    );
+  },
 }));
 
 import { snooze } from '../background/snoozeLogic';
@@ -48,6 +63,9 @@ function mockStoredSettings(settings?: Record<string, unknown>) {
 describe('Popup', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    calendarState.pick = null;
+    calendarState.disabled = undefined;
+    calendarState.defaultMonth = undefined;
     mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
 
     // Ensure global chrome mock
@@ -391,5 +409,58 @@ describe('Popup', () => {
     );
 
     vi.useRealTimers();
+  });
+  describe('picking a date', () => {
+    // Picking a day snoozes until start-day (8 AM here) on it, so only days whose
+    // start-day is still ahead may be offered or accepted.
+    async function openCalendarAt(now: Date) {
+      vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, url: 'https://example.com', title: 'Example', index: 0 },
+      ]);
+      render(<Popup />);
+      await act(async () => {});
+      fireEvent.click(screen.getByText('Pick Date'));
+      await screen.findByText('Mock Calendar');
+    }
+
+    it('offers today before start-day but never earlier days', async () => {
+      await openCalendarAt(new Date(2024, 0, 10, 7, 0));
+      const isDisabled = calendarState.disabled!;
+
+      expect(isDisabled(new Date(2024, 0, 9))).toBe(true);
+      expect(isDisabled(new Date(2024, 0, 10))).toBe(false);
+      expect(isDisabled(new Date(2024, 0, 11))).toBe(false);
+    });
+
+    it('stops offering today once start-day has passed', async () => {
+      await openCalendarAt(new Date(2024, 0, 10, 8, 0));
+      const isDisabled = calendarState.disabled!;
+
+      expect(isDisabled(new Date(2024, 0, 10))).toBe(true);
+      expect(isDisabled(new Date(2024, 0, 11))).toBe(false);
+    });
+
+    it('opens on next month when no day is left in this one', async () => {
+      // Otherwise the calendar has no day to focus, and keyboard use breaks.
+      await openCalendarAt(new Date(2024, 0, 31, 9, 0));
+
+      expect(calendarState.defaultMonth?.getFullYear()).toBe(2024);
+      expect(calendarState.defaultMonth?.getMonth()).toBe(1);
+    });
+
+    it('does not snooze when a past day is chosen anyway', async () => {
+      // e.g. the popup stayed open across start-day after the calendar rendered.
+      await openCalendarAt(new Date(2024, 0, 10, 9, 0));
+      calendarState.pick = new Date(2024, 0, 10);
+
+      fireEvent.click(screen.getByText('Mock Calendar'));
+      await act(async () => {});
+
+      expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze' }),
+        expect.anything()
+      );
+    });
   });
 });
