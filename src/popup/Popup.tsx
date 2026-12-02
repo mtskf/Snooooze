@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
-import { getTime, parseTimeString } from "@/utils/timeUtils";
+import { getTime, parseTimeString, resolveTimezone } from "@/utils/timeUtils";
+import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import {
   Clock,
   Moon,
@@ -140,7 +141,8 @@ export default function Popup() {
   /* Default to 8/17 to match DEFAULT_SETTINGS */
   const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
   const [endDayHour, setEndDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["end-day"], "end-day"));
-  const [currentHour, setCurrentHour] = useState(new Date().getHours());
+  // Labels and calendar days follow the timezone getTime() snoozes in.
+  const [timezone, setTimezone] = useState(() => resolveTimezone(undefined));
 
   useEffect(() => {
     // Fetch settings and apply shortcuts/colors
@@ -185,6 +187,7 @@ export default function Popup() {
         // Parse start-day and end-day hours for visibility logic
         setStartDayHour(parseTimeString(settings["start-day"]));
         setEndDayHour(parseTimeString(settings["end-day"], "end-day"));
+        setTimezone(resolveTimezone(settings.timezone));
       } catch (error) {
         console.error('Failed to load settings:', error);
         // Use defaults on error
@@ -199,10 +202,13 @@ export default function Popup() {
   }, []);
 
 
-  // Compute display items with visibility and dynamic labels
+  // Compute display items with visibility and dynamic labels.
+  // Wall-clock fields of zonedNow are the current time in the user's timezone.
+  const zonedNow = toZonedTime(Date.now(), timezone);
+  const currentHour = zonedNow.getHours();
   const isEarlyMorning = currentHour < startDayHour;
   const isPastEndDay = currentHour >= endDayHour;
-  const currentDay = new Date().getDay();
+  const currentDay = zonedNow.getDay();
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
   const displayItems = items
@@ -234,12 +240,13 @@ export default function Popup() {
     snoozeTabs(time);
   };
 
-  // A picked date snoozes until start-day on that date.
-  const startDayOn = (day: Date) => {
-    const time = new Date(day);
-    time.setHours(startDayHour, 0, 0, 0);
-    return time;
-  };
+  // A picked date snoozes until start-day on that date. Calendar days are
+  // local-midnight Dates standing for wall dates in the user's timezone.
+  const startDayOn = (day: Date) =>
+    fromZonedTime(
+      new Date(day.getFullYear(), day.getMonth(), day.getDate(), startDayHour),
+      timezone,
+    );
 
   // One rule for both the calendar and the handler: a day whose start-day has
   // already passed would restore on the next alarm, so it can't be picked.
@@ -247,19 +254,20 @@ export default function Popup() {
   // still can't snooze into the past.
   const isPastPick = (day: Date) => startDayOn(day).getTime() <= Date.now();
 
+  // Today's wall date in the user's timezone, in the calendar's local-midnight form.
+  const today = new Date(zonedNow.getFullYear(), zonedNow.getMonth(), zonedNow.getDate());
+
   // Open the calendar on the month holding the first pickable day. On the last
   // day of a month after start-day, the current month has none, and the
   // calendar would get no initial keyboard focus.
-  const firstPickableDay = new Date(Date.now());
-  firstPickableDay.setHours(0, 0, 0, 0);
+  const firstPickableDay = new Date(today);
   if (isPastPick(firstPickableDay)) firstPickableDay.setDate(firstPickableDay.getDate() + 1);
 
   const handleDateSelect = (selectedDate: Date | undefined) => {
     if (!selectedDate || isPastPick(selectedDate)) return;
 
-    const targetDate = startDayOn(selectedDate);
-    setDate(targetDate);
-    snoozeTabsWithScope(targetDate, calendarScope);
+    setDate(selectedDate);
+    snoozeTabsWithScope(startDayOn(selectedDate), calendarScope);
     setIsCalendarOpen(false);
   };
 
@@ -521,11 +529,12 @@ export default function Popup() {
                   onSelect={handleDateSelect}
                   disabled={isPastPick}
                   defaultMonth={firstPickableDay}
+                  today={today}
                   initialFocus
                   weekStartsOn={1}
                   captionLayout="dropdown-buttons"
-                  fromYear={new Date().getFullYear()}
-                  toYear={new Date().getFullYear() + 5}
+                  fromYear={today.getFullYear()}
+                  toYear={today.getFullYear() + 5}
                 />
               </div>
             </div>

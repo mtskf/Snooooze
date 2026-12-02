@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import SnoozedList from "./SnoozedList";
 import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
 import { getHexFromClass } from "@/utils/colorUtils";
+import { resolveTimezone } from "@/utils/timeUtils";
 import TimeSettings from "./TimeSettings";
 import GlobalShortcutSettings from "./GlobalShortcutSettings";
 import SnoozeActionSettings from "./SnoozeActionSettings";
@@ -258,10 +259,13 @@ export default function Options() {
     return filterByQuery(snoozedData, searchQuery);
   }, [snoozedData, searchQuery]);
 
+  // Days and times are shown in the timezone snooze times are computed in
+  const timezone = resolveTimezone(settings.timezone);
+
   // Convert to display format
   const dayGroups = useMemo(() => {
-    return selectSnoozedItemsByDay(filteredData);
-  }, [filteredData]);
+    return selectSnoozedItemsByDay(filteredData, timezone);
+  }, [filteredData, timezone]);
 
   // Get tab count
   const tabCount = useMemo(() => {
@@ -382,6 +386,7 @@ export default function Options() {
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}
                 appearance={settings.appearance || "default"}
+                timezone={timezone}
               />
             </CardContent>
           </Card>

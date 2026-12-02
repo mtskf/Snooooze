@@ -2,39 +2,49 @@
  * Format utilities for date, time, and URL display
  */
 
+import { addDays } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
+
+/** Same calendar date, read from wall-clock fields (as produced by toZonedTime). */
+function isSameWallDate(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
 /**
  * Format a date as relative day label or localized full date.
  *
- * Returns "Today" or "Tomorrow" for the current day or next day,
+ * Returns "Today" or "Tomorrow" for the current day or next day in `timezone`,
  * otherwise returns full date in format like "Monday, January 15".
  *
  * Timezone behavior:
- * - Uses local timezone for comparison
+ * - Both `date` and "now" are read as calendar dates in `timezone`, the one snooze
+ *   times are computed in, so labels match the snooze even when it differs from the
+ *   system timezone
  * - Date-only comparison (ignores time component)
- * - Handles DST transitions correctly
  *
  * @param date - Date to format
+ * @param timezone - IANA timezone to read dates in (see resolveTimezone)
  * @returns Relative day string ("Today"/"Tomorrow") or formatted date
  *
  * @example
  * ```ts
- * formatDay(new Date()) // "Today"
- * formatDay(new Date(Date.now() + 86400000)) // "Tomorrow"
- * formatDay(new Date('2025-01-15')) // "Wednesday, January 15"
+ * formatDay(new Date(), "Asia/Tokyo") // "Today"
+ * formatDay(new Date(Date.now() + 86400000), "Asia/Tokyo") // "Tomorrow"
+ * formatDay(new Date('2025-01-15T12:00:00Z'), "Asia/Tokyo") // "Wednesday, January 15"
  * ```
  */
-export function formatDay(date: Date): string {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+export function formatDay(date: Date, timezone: string): string {
+  const today = toZonedTime(Date.now(), timezone);
+  const target = toZonedTime(date, timezone);
 
-  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-  if (target.getTime() === today.getTime()) {
+  if (isSameWallDate(target, today)) {
     return "Today";
   }
-  if (target.getTime() === tomorrow.getTime()) {
+  if (isSameWallDate(target, addDays(today, 1))) {
     return "Tomorrow";
   }
 
@@ -42,29 +52,32 @@ export function formatDay(date: Date): string {
     weekday: "long",
     month: "long",
     day: "numeric",
+    timeZone: timezone,
   });
 }
 
 /**
- * Format a timestamp as localized time string in 12-hour format.
+ * Format a timestamp as localized time string in 12-hour format, in `timezone`.
  *
  * Outputs time with minutes and AM/PM indicator using user's locale.
  * Hour component is displayed without leading zero (e.g., "2:30 PM" not "02:30 PM").
  *
  * @param timestamp - Unix timestamp in milliseconds
+ * @param timezone - IANA timezone to show the time in (see resolveTimezone)
  * @returns Localized time string (e.g., "2:30 PM", "11:45 AM")
  *
  * @example
  * ```ts
- * formatTime(1705334400000) // "2:00 PM" (locale-dependent)
- * formatTime(Date.now()) // Current time like "3:45 PM"
+ * formatTime(1705334400000, "UTC") // "4:00 PM" (locale-dependent)
+ * formatTime(Date.now(), "Asia/Tokyo") // Current Tokyo time like "3:45 PM"
  * ```
  */
-export function formatTime(timestamp: number): string {
+export function formatTime(timestamp: number, timezone: string): string {
   return new Date(timestamp).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
+    timeZone: timezone,
   });
 }
 

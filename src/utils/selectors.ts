@@ -1,3 +1,5 @@
+import { startOfDay } from 'date-fns';
+import { fromZonedTime, toZonedTime } from 'date-fns-tz';
 import type { StorageV2, SnoozedItemV2 } from '../types';
 
 export interface TabDisplayItem {
@@ -15,7 +17,9 @@ export interface GroupDisplayItem {
 export type DisplayItem = TabDisplayItem | GroupDisplayItem;
 
 export interface DayGroup {
+  /** Calendar date in the display timezone, e.g. "2024-01-15". */
   key: string;
+  /** The real instant the day starts in the display timezone (not system-local midnight). */
   date: Date;
   displayItems: DisplayItem[];
 }
@@ -72,9 +76,10 @@ export function filterByQuery(v2Data: StorageV2, query: string): StorageV2 {
 
 /**
  * Converts V2 data to DayGroup[] for display.
- * Groups tabs by day and window groups within each day.
+ * Groups tabs by calendar day in `timezone` (the one snooze times are computed in),
+ * then by window group within each day.
  */
-export function selectSnoozedItemsByDay(v2Data: StorageV2): DayGroup[] {
+export function selectSnoozedItemsByDay(v2Data: StorageV2, timezone: string): DayGroup[] {
   if (!v2Data?.items || Object.keys(v2Data.items).length === 0) {
     return [];
   }
@@ -85,12 +90,13 @@ export function selectSnoozedItemsByDay(v2Data: StorageV2): DayGroup[] {
   const dayMap = new Map<string, { date: Date; items: SnoozedItemV2[] }>();
 
   for (const item of Object.values(items)) {
-    const date = new Date(item.popTime);
-    const dayKey = date.toDateString();
+    // Wall-clock fields of `zoned` are the time in `timezone`
+    const zoned = toZonedTime(item.popTime, timezone);
+    const dayKey = `${zoned.getFullYear()}-${String(zoned.getMonth() + 1).padStart(2, "0")}-${String(zoned.getDate()).padStart(2, "0")}`;
 
     if (!dayMap.has(dayKey)) {
       dayMap.set(dayKey, {
-        date: new Date(date.getFullYear(), date.getMonth(), date.getDate()),
+        date: fromZonedTime(startOfDay(zoned), timezone),
         items: [],
       });
     }

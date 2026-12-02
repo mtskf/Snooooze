@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import Popup from './Popup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fromZonedTime } from 'date-fns-tz';
+import { OTHER_TZ } from '../test/timezones';
 
 declare const global: typeof globalThis & { chrome: typeof chrome };
 
@@ -23,15 +25,18 @@ const calendarState = vi.hoisted(() => ({
   pick: null as Date | null,
   disabled: undefined as ((day: Date) => boolean) | undefined,
   defaultMonth: undefined as Date | undefined,
+  today: undefined as Date | undefined,
 }));
 vi.mock('@/components/ui/calendar', () => ({
-  Calendar: ({ onSelect, disabled, defaultMonth }: {
+  Calendar: ({ onSelect, disabled, defaultMonth, today }: {
     onSelect: (date: Date) => void;
     disabled?: (day: Date) => boolean;
     defaultMonth?: Date;
+    today?: Date;
   }) => {
     calendarState.disabled = disabled;
     calendarState.defaultMonth = defaultMonth;
+    calendarState.today = today;
     return (
       <button type="button" onClick={() => onSelect(calendarState.pick ?? new Date(2024, 1, 1))}>
         Mock Calendar
@@ -55,6 +60,7 @@ describe('Popup', () => {
     calendarState.pick = null;
     calendarState.disabled = undefined;
     calendarState.defaultMonth = undefined;
+    calendarState.today = undefined;
     mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
 
     // Ensure global chrome mock
@@ -222,7 +228,7 @@ describe('Popup', () => {
 
   it('updates labels for early morning and weekend', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2024-01-06T06:00:00'));
+    vi.setSystemTime(new Date('2024-01-06T06:00:00Z'));
 
     mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
@@ -243,12 +249,29 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  it('decides This morning by the hour in the stored timezone', async () => {
+    // 7 AM there is before start-day; the system clock reads past 2 PM at that moment.
+    vi.useFakeTimers();
+    vi.setSystemTime(fromZonedTime(new Date(2024, 0, 10, 7, 0), OTHER_TZ));
+    mockStoredSettings({ 'start-day': '8:00 AM', timezone: OTHER_TZ });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByText('This morning')).toBeInTheDocument();
+    expect(screen.queryByText('Tomorrow')).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
   it.each([
     ['10:00', true],
     ['17:30', false],
   ])('treats a corrupt end-day as the default 5 PM (at %s, This evening shown: %s)', async (clock, shown) => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(`2024-01-05T${clock}:00`));
+    vi.setSystemTime(new Date(`2024-01-05T${clock}:00Z`));
     mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': 'garbage', timezone: 'UTC' });
 
     render(<Popup />);
@@ -264,7 +287,7 @@ describe('Popup', () => {
   it('keeps This evening until the stored end-day, not the default one', async () => {
     // 5:30 PM is past the default end-day (5 PM) but before the stored one (6 PM).
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2024-01-05T17:30:00'));
+    vi.setSystemTime(new Date('2024-01-05T17:30:00Z'));
     mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '6:00 PM', timezone: 'UTC' });
 
     render(<Popup />);
@@ -590,7 +613,7 @@ describe('Popup', () => {
 
   it('hides This evening after end-day and snoozes picked date with scope', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2024-01-05T20:00:00'));
+    vi.setSystemTime(new Date('2024-01-05T20:00:00Z'));
     vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
     vi.spyOn(Math, 'random').mockReturnValue(0.123456789);
     vi.spyOn(window, 'close').mockImplementation(() => {});
@@ -609,7 +632,7 @@ describe('Popup', () => {
     fireEvent.click(screen.getByText('Pick Date'));
     fireEvent.click(screen.getByText('Mock Calendar'));
 
-    const expectedTime = new Date(2024, 1, 1, 9, 0, 0, 0).getTime();
+    const expectedTime = Date.UTC(2024, 1, 1, 9);
 
     await act(async () => {
       await vi.runAllTimersAsync();
@@ -627,7 +650,7 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
   describe('picking a date', () => {
-    // Picking a day snoozes until start-day (8 AM here) on it, so only days whose
+    // Picking a day snoozes until start-day (8 AM UTC here) on it, so only days whose
     // start-day is still ahead may be offered or accepted.
     async function openCalendarAt(now: Date) {
       vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
@@ -641,7 +664,7 @@ describe('Popup', () => {
     }
 
     it('offers today before start-day but never earlier days', async () => {
-      await openCalendarAt(new Date(2024, 0, 10, 7, 0));
+      await openCalendarAt(new Date(Date.UTC(2024, 0, 10, 7, 0)));
       const isDisabled = calendarState.disabled!;
 
       expect(isDisabled(new Date(2024, 0, 9))).toBe(true);
@@ -650,7 +673,7 @@ describe('Popup', () => {
     });
 
     it('stops offering today once start-day has passed', async () => {
-      await openCalendarAt(new Date(2024, 0, 10, 8, 0));
+      await openCalendarAt(new Date(Date.UTC(2024, 0, 10, 8, 0)));
       const isDisabled = calendarState.disabled!;
 
       expect(isDisabled(new Date(2024, 0, 10))).toBe(true);
@@ -659,7 +682,7 @@ describe('Popup', () => {
 
     it('opens on next month when no day is left in this one', async () => {
       // Otherwise the calendar has no day to focus, and keyboard use breaks.
-      await openCalendarAt(new Date(2024, 0, 31, 9, 0));
+      await openCalendarAt(new Date(Date.UTC(2024, 0, 31, 9, 0)));
 
       expect(calendarState.defaultMonth?.getFullYear()).toBe(2024);
       expect(calendarState.defaultMonth?.getMonth()).toBe(1);
@@ -667,7 +690,7 @@ describe('Popup', () => {
 
     it('does not snooze when a past day is chosen anyway', async () => {
       // e.g. the popup stayed open across start-day after the calendar rendered.
-      await openCalendarAt(new Date(2024, 0, 10, 9, 0));
+      await openCalendarAt(new Date(Date.UTC(2024, 0, 10, 9, 0)));
       calendarState.pick = new Date(2024, 0, 10);
 
       fireEvent.click(screen.getByText('Mock Calendar'));
@@ -677,6 +700,40 @@ describe('Popup', () => {
         expect.objectContaining({ action: 'snooze' }),
         expect.anything()
       );
+    });
+
+    describe('in a timezone other than the system one', () => {
+      beforeEach(() => {
+        mockStoredSettings({ 'start-day': '8:00 AM', timezone: OTHER_TZ });
+      });
+
+      it('marks today and offers days by the date in that timezone', async () => {
+        // 1 AM Jan 10 there, before start-day; the system clock reads another time of day.
+        await openCalendarAt(fromZonedTime(new Date(2024, 0, 10, 1, 0), OTHER_TZ));
+        const isDisabled = calendarState.disabled!;
+
+        expect(calendarState.today).toEqual(new Date(2024, 0, 10));
+        expect(isDisabled(new Date(2024, 0, 9))).toBe(true);
+        expect(isDisabled(new Date(2024, 0, 10))).toBe(false);
+      });
+
+      it('snoozes a picked day until start-day in that timezone', async () => {
+        vi.spyOn(window, 'close').mockImplementation(() => {});
+        await openCalendarAt(fromZonedTime(new Date(2024, 0, 10, 12, 0), OTHER_TZ));
+        calendarState.pick = new Date(2024, 0, 20);
+
+        fireEvent.click(screen.getByText('Mock Calendar'));
+
+        await waitFor(() => {
+          expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({
+              action: 'snooze',
+              popTime: fromZonedTime(new Date(2024, 0, 20, 8, 0), OTHER_TZ).getTime(),
+            }),
+            expect.any(Function)
+          );
+        });
+      });
     });
   });
 });

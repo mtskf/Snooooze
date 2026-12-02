@@ -4,7 +4,12 @@ import {
   selectSnoozedItemsByDay,
   selectTabCount,
 } from "./selectors";
+import { fromZonedTime } from "date-fns-tz";
 import type { SnoozedItemV2, StorageV2 } from "../types";
+import { OTHER_TZ } from "../test/timezones";
+
+// The fixed dates below are system-local, so most cases group in the system timezone.
+const SYSTEM_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 describe("selectors", () => {
   // Fixed time for consistent testing
@@ -222,7 +227,7 @@ describe("selectors", () => {
     it("returns empty array for empty V2 data", () => {
       const v2Data = createV2Data({}, {});
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       expect(result).toEqual([]);
     });
@@ -240,18 +245,18 @@ describe("selectors", () => {
         { [todayTime]: ["tab-1"], [tomorrowTime]: ["tab-2"] }
       );
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       expect(result.length).toBe(2);
 
       // First day should be today (sorted by popTime ascending)
-      expect(result[0].key).toBe(TODAY.toDateString());
+      expect(result[0].key).toBe("2024-01-15");
       expect(result[0].displayItems.length).toBe(1);
       expect(result[0].displayItems[0].type).toBe("tab");
       expect((result[0].displayItems[0] as { type: 'tab'; data: SnoozedItemV2 }).data.title).toBe("Today Tab");
 
       // Second day should be tomorrow
-      expect(result[1].key).toBe(TOMORROW.toDateString());
+      expect(result[1].key).toBe("2024-01-16");
     });
 
     it("sorts items within a day by popTime", () => {
@@ -268,7 +273,7 @@ describe("selectors", () => {
         { [time1]: ["tab-2"], [time2]: ["tab-1"], [time3]: ["tab-3"] }
       );
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       expect(result.length).toBe(1);
       expect(result[0].displayItems.length).toBe(3);
@@ -296,7 +301,7 @@ describe("selectors", () => {
         { [time1]: ["tab-1", "tab-2", "tab-3"] }
       );
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       expect(result.length).toBe(1);
       expect(result[0].displayItems.length).toBe(2); // 1 group + 1 solo tab
@@ -330,13 +335,59 @@ describe("selectors", () => {
         { [time1]: ["tab-1"], [time2]: ["tab-2"], [time3]: ["tab-3"] }
       );
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       // Group should come first (time1), then solo tab (time3)
       expect(result[0].displayItems[0].type).toBe("group");
       expect((result[0].displayItems[0] as { type: 'group'; popTime: number }).popTime).toBe(time1);
       expect(result[0].displayItems[1].type).toBe("tab");
       expect((result[0].displayItems[1] as { type: 'tab'; data: SnoozedItemV2 }).data.popTime).toBe(time3);
+    });
+
+    describe("in a timezone other than the system one", () => {
+      const titlesByDay = (days: ReturnType<typeof selectSnoozedItemsByDay>) =>
+        days.map((day) =>
+          day.displayItems.map((item) => (item as { type: "tab"; data: SnoozedItemV2 }).data.title),
+        );
+      const v2DataAt = (before: number, after: number) =>
+        createV2Data(
+          {
+            before: createItem("before", before, { title: "Before" }),
+            after: createItem("after", after, { title: "After" }),
+          },
+          { [before]: ["before"], [after]: ["after"] },
+        );
+
+      it("splits items an hour either side of midnight in that timezone", () => {
+        // The system clock reads mid-day at that moment, so it sees one day.
+        const midnight = fromZonedTime(new Date(2024, 0, 16), OTHER_TZ).getTime();
+
+        const result = selectSnoozedItemsByDay(v2DataAt(midnight - 3600000, midnight + 3600000), OTHER_TZ);
+
+        expect(result.map((day) => day.key)).toEqual(["2024-01-15", "2024-01-16"]);
+        expect(titlesByDay(result)).toEqual([["Before"], ["After"]]);
+      });
+
+      it("keeps items an hour either side of system midnight on one day in that timezone", () => {
+        const systemMidnight = new Date(2024, 0, 16).getTime();
+
+        const result = selectSnoozedItemsByDay(
+          v2DataAt(systemMidnight - 3600000, systemMidnight + 3600000),
+          OTHER_TZ,
+        );
+
+        expect(titlesByDay(result)).toEqual([["Before", "After"]]);
+      });
+
+      it("dates each day from its start in that timezone", () => {
+        const noon = fromZonedTime(new Date(2024, 0, 16, 12), OTHER_TZ).getTime();
+        const v2Data = createV2Data({ "tab-1": createItem("tab-1", noon) }, { [noon]: ["tab-1"] });
+
+        const [day] = selectSnoozedItemsByDay(v2Data, OTHER_TZ);
+
+        expect(day.key).toBe("2024-01-16");
+        expect(day.date.getTime()).toBe(fromZonedTime(new Date(2024, 0, 16), OTHER_TZ).getTime());
+      });
     });
 
     it("includes popTime in tab data", () => {
@@ -347,7 +398,7 @@ describe("selectors", () => {
         { [time1]: ["tab-1"] }
       );
 
-      const result = selectSnoozedItemsByDay(v2Data);
+      const result = selectSnoozedItemsByDay(v2Data, SYSTEM_TZ);
 
       expect((result[0].displayItems[0] as { type: 'tab'; data: SnoozedItemV2 }).data.popTime).toBe(time1);
     });
