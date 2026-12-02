@@ -311,6 +311,21 @@ describe('Popup', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
     });
 
+    it('reports an unexpected error and lets the user retry', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'));
+
+      await clickLaterToday();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Something went wrong. Please try again.'
+      );
+      expect(close).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Later today').closest('button')!);
+      await waitFor(() => expect(global.chrome.tabs.query).toHaveBeenCalledTimes(2));
+    });
+
     it('words the restricted-page message for several pages', async () => {
       vi.spyOn(window, 'close').mockImplementation(() => {});
       (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
@@ -501,6 +516,68 @@ describe('Popup', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    describe('when the service worker never answers', () => {
+      async function timeOut() {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+        });
+      }
+
+      it('words the not-responding message for several tabs', async () => {
+        vi.spyOn(window, 'close').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+        (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+          { id: 1, url: 'https://example.com', title: 'One' },
+          { id: 2, url: 'https://example.org', title: 'Two' },
+        ]);
+        await renderWithShortcut();
+        vi.useFakeTimers();
+        try {
+          fireEvent.keyDown(window, { key: 'x' });
+          await timeOut();
+
+          expect(screen.getByRole('alert')).toHaveTextContent(
+            "Not responding. If these tabs don't close soon, reopen this popup and try again."
+          );
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('does not blame an earlier unanswered tab when another tab fails', async () => {
+        vi.spyOn(window, 'close').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        // Tab 1 never gets an answer; tab 2 gets an error.
+        (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(
+          (msg: { tab?: { id?: number } }, callback?: (response: unknown) => void) => {
+            if (msg.tab?.id === 2) callback?.({ error: 'boom' });
+          }
+        );
+        await renderWithShortcut();
+        vi.useFakeTimers();
+        try {
+          fireEvent.keyDown(window, { key: 'x' });
+          await timeOut();
+          expect(screen.getByRole('alert')).toHaveTextContent('Not responding');
+
+          (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+            { id: 2, url: 'https://example.org', title: 'Other' },
+          ]);
+          fireEvent.keyDown(window, { key: 'x' });
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+          });
+
+          expect(screen.getByRole('alert')).toHaveTextContent(
+            "Couldn't snooze this tab. Please try again."
+          );
+        } finally {
+          vi.useRealTimers();
+        }
+      });
     });
   });
 
