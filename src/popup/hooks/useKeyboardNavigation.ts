@@ -12,7 +12,10 @@ interface UseKeyboardNavigationProps {
   items: SnoozeItem[];
   focusedIndex: number;
   setFocusedIndex: Dispatch<SetStateAction<number>>;
+  /** Momentary scope change (holding Shift). */
   setScope: Dispatch<SetStateAction<Scope>>;
+  /** Deliberate scope switch (arrow keys). */
+  selectScope: (scope: Scope) => void;
   scope: Scope;
   handleSnooze: (id: string) => void;
   handleSnoozeWithScope: (id: string, scope: Scope) => void;
@@ -30,6 +33,7 @@ export function useKeyboardNavigation({
   focusedIndex,
   setFocusedIndex,
   setScope,
+  selectScope,
   scope,
   handleSnooze,
   handleSnoozeWithScope,
@@ -78,12 +82,12 @@ export function useKeyboardNavigation({
       // Arrow key navigation
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        setScope("selected");
+        selectScope("selected");
         return;
       }
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        setScope("window");
+        selectScope("window");
         return;
       }
       if (e.key === "ArrowDown") {
@@ -187,6 +191,7 @@ export function useKeyboardNavigation({
     focusedIndex,
     setFocusedIndex,
     setScope,
+    selectScope,
     scope,
     handleSnooze,
     handleSnoozeWithScope,
