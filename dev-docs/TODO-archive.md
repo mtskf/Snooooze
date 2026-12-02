@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **SNOOZE 応答が返らないとポップアップが固まる**（#166 レビューの残り） - `Popup.tsx:315` の `sendMessage` にタイムアウトが無く、service worker が応答しないと in-flight フラグ（:251）が立ったままになり、ポップアップを開き直すまで入力を受け付けない。Done when: 応答が無い場合の扱いを決め、テストで固定する (PR #171)
 - [x] ⚠️ 🐛 [S] **カレンダーで過去日を選べる** - `Popup.tsx:430-439`。過去日が無効化されておらず、`snooze()` も過去の `popTime` を拒否しない。昨日や、start-day を過ぎた今日を選ぶと次のアラームですぐ戻る。対応: `disabled={{ before: today }}`、今日かつ start-day 経過後は翌 start-day に寄せるか無効化 (PR #170)
 - [x] ⚠️ 🐛 [S] **修飾キー付きの入力でもスヌーズが発火する** - `useKeyboardNavigation.ts:46-166` が `ctrlKey` / `metaKey` / `altKey` を見ていない。`Alt+T` 等でスヌーズされる（未検証: Chrome がポップアップより先に横取りする組み合わせの範囲）。対応: 修飾キーがあれば早期 return (PR #169)
 - [x] ⚠️ 🐛 [S] **オプションタブを閉じると保留中の削除が実行されない** - `useUndoDelete.ts:53-66`。unmount 時の flush はページ unload では走らない。削除後 5 秒以内にタブを閉じると item が残る。対応: `pagehide` でも flush するか、即削除＋ Undo を再挿入として実装 (PR #168)
