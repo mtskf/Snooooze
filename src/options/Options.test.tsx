@@ -46,6 +46,7 @@ vi.mock('./AppearanceSettings', () => ({
 
 import { StorageService } from '@/utils/StorageService';
 import Options from './Options';
+import { OptionsErrorBoundary } from './OptionsErrorBoundary';
 
 describe('Options', () => {
   // V2 format data
@@ -618,5 +619,41 @@ describe('Options', () => {
       // Dialog should NOT be shown
       expect(screen.queryByText('Failed to Restore Tabs')).not.toBeInTheDocument();
     });
+  });
+  it('keeps Export and Delete All reachable when an item throws while rendering, and recovers after Delete All', async () => {
+    // React logs the caught render error
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    testGlobals.confirm = vi.fn().mockReturnValue(true);
+    // A stored title that is an object makes React throw when it renders the list
+    currentSnoozedData = {
+      ...snoozedDataV2,
+      items: { 'tab-1': { ...snoozedDataV2.items['tab-1'], title: {} as unknown as string } },
+    };
+
+    render(
+      <OptionsErrorBoundary>
+        <Options />
+      </OptionsErrorBoundary>
+    );
+
+    // Items load after the first render, so wait for the fallback before clicking
+    await screen.findByText('Snoozed tabs could not be displayed');
+    fireEvent.click(screen.getByRole('button', { name: /Export/i }));
+    expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'exportTabs' }),
+      expect.any(Function)
+    );
+
+    // Once Delete All has removed the damaged item, the page comes back
+    currentSnoozedData = { version: 2, items: {}, schedule: {} };
+    fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
+
+    expect(await screen.findByText('Snoozed Items')).toBeInTheDocument();
+    expect(screen.queryByText('Snoozed tabs could not be displayed')).not.toBeInTheDocument();
+    expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'clearAllSnoozedTabs' }),
+      expect.any(Function)
+    );
+    errorSpy.mockRestore();
   });
 });

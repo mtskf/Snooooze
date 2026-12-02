@@ -38,6 +38,7 @@ import { StorageService } from "@/utils/StorageService";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { storage, commands } from "@/utils/ChromeApi";
 import FailedTabsDialog from "./FailedTabsDialog";
+import { clearAllSnoozedTabs, exportSnoozedTabs } from "./dataActions";
 import {
   filterByQuery,
   selectSnoozedItemsByDay,
@@ -198,28 +199,6 @@ export default function Options() {
     }
   };
 
-  const clearAll = () => {
-    if (confirm("Are you sure you want to clear all snoozed tabs?")) {
-      sendMessage(MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS).catch(error => {
-        console.error('Failed to clear all tabs:', error);
-      });
-    }
-  };
-
-  // Export snoozed tabs to JSON (V2 format via background)
-  const handleExport = async () => {
-    try {
-      const data = await sendMessage(MESSAGE_ACTIONS.EXPORT_TABS) as StorageV2 | null;
-      if (!data || !data.items || Object.keys(data.items).length === 0) {
-        alert("No tabs to export.");
-        return;
-      }
-      StorageService.downloadAsJson(data);
-    } catch (e) {
-      alert((e as Error).message);
-    }
-  };
-
   // Import from JSON (V1/V2 format, merged with existing data via background)
   const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -326,7 +305,7 @@ export default function Options() {
                     variant="secondary"
                     size="xs"
                     className="h-7 text-[10px]"
-                    onClick={handleExport}
+                    onClick={exportSnoozedTabs}
                   >
                     <Download className="mr-2 h-3 w-3" />
                     Export
@@ -369,7 +348,7 @@ export default function Options() {
                         }
                         return {};
                       })()}
-                      onClick={clearAll}
+                      onClick={clearAllSnoozedTabs}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />
                       Delete All
