@@ -11,9 +11,15 @@
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 </head>
 <body>
-    <main class="container legal">
-        <p><a href="./">&larr; Snooooze</a> · <a href="#ja" lang="ja">日本語</a></p>
+    <header class="wrap top">
+        <a href="./"><img src="assets/logo.svg" alt="Snooooze" width="172" height="26"></a>
+        <nav class="lang" aria-label="Language">
+            <a href="#en-title" hreflang="en">EN</a>
+            <a href="#ja" hreflang="ja" lang="ja">日本語</a>
+        </nav>
+    </header>
 
+    <main class="wrap legal">
         <section aria-labelledby="en-title">
             <h1 id="en-title">Privacy policy</h1>
             <p>Last updated: 3 December 2026</p>
@@ -81,10 +87,9 @@
         </section>
     </main>
 
-    <footer>
-        <div class="container">
-            <p>&copy; 2026 Mitsuki Fukunaga. Open source, MIT License.</p>
-        </div>
+    <footer class="wrap foot">
+        <p><a href="./">Snooooze</a> · <a href="ja/" lang="ja">日本語のトップ</a></p>
+        <p>&copy; 2026 Mitsuki Fukunaga · MIT licence</p>
     </footer>
 </body>
 </html>

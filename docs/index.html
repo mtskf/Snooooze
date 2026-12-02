@@ -3,28 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="title">Snooooze - Tab Snoozer & Manager for Chrome | Save Tabs for Later</title>
-    <meta name="description" data-i18n-attr="content" data-i18n="meta_description" content="Free Chrome extension to snooze and schedule browser tabs. Close tabs now, auto-reopen later. Keyboard-first, privacy-focused tab manager with smart scheduling.">
+    <title>Snooooze: snooze Chrome tabs and get them back later</title>
+    <meta name="description" content="Snooooze is a free Chrome extension. Snooze a tab and it closes, then reopens at the time you chose. Your tabs stay on your computer, and there's no account.">
     <meta name="author" content="mtskf">
-    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://mtskf.github.io/Snooooze/">
+    <link rel="alternate" hreflang="en" href="https://mtskf.github.io/Snooooze/">
+    <link rel="alternate" hreflang="ja" href="https://mtskf.github.io/Snooooze/ja/">
+    <link rel="alternate" hreflang="x-default" href="https://mtskf.github.io/Snooooze/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Snooooze">
-    <meta property="og:title" content="Snooooze - Tab Snoozer & Manager for Chrome">
-    <meta property="og:description" content="Free Chrome extension to snooze tabs for later. Smart scheduling, auto-restore, keyboard shortcuts. Privacy-first with no cloud sync.">
+    <meta property="og:locale" content="en_GB">
+    <meta property="og:locale:alternate" content="ja_JP">
+    <meta property="og:title" content="Snooooze: close a tab now, it reopens when you say">
+    <meta property="og:description" content="A free Chrome extension. Snooze a tab and it closes, then reopens at the time you chose, such as tomorrow morning or next Monday.">
     <meta property="og:url" content="https://mtskf.github.io/Snooooze/">
     <meta property="og:image" content="https://mtskf.github.io/Snooooze/assets/ogp.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:type" content="image/png">
-    <meta property="og:image:alt" content="Snooooze - Tab snoozer Chrome extension interface showing scheduling options">
+    <meta property="og:image:alt" content="The Snooooze logo">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:site" content="@snooooze_dev">
-    <meta name="twitter:creator" content="@snooooze_dev">
-    <meta name="twitter:title" content="Snooooze - Tab Snoozer & Manager for Chrome">
-    <meta name="twitter:description" content="Free Chrome extension to snooze tabs for later. Smart scheduling, auto-restore, keyboard shortcuts.">
-    <meta name="twitter:image" content="https://mtskf.github.io/Snooooze/assets/ogp.png">
-    <meta name="twitter:image:alt" content="Snooooze Chrome extension interface">
-    <link rel="canonical" href="https://mtskf.github.io/Snooooze/">
     <link rel="stylesheet" href="landing.css">
     <link rel="icon" type="image/png" href="assets/favicon-32.png" sizes="32x32">
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -35,252 +33,88 @@
         "name": "Snooooze",
         "applicationCategory": "BrowserApplication",
         "operatingSystem": "Chrome",
-        "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-        },
-        "description": "Tab snoozer and manager Chrome extension. Schedule tabs to reopen later with smart presets and keyboard shortcuts.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Chrome extension that closes a tab now and reopens it at the time you choose.",
         "url": "https://mtskf.github.io/Snooooze/",
         "downloadUrl": "https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk",
         "softwareVersion": "0.3.5",
-        "author": {
-            "@type": "Person",
-            "name": "mtskf",
-            "url": "https://github.com/mtskf"
-        }
+        "author": { "@type": "Person", "name": "mtskf", "url": "https://github.com/mtskf" }
     }
     </script>
 </head>
 <body>
-    <!-- Language Toggle (shadcn/ui Tabs style) -->
-    <header class="lang-toggle" role="banner">
-        <nav class="lang-tabs" role="tablist" aria-label="Language selection">
-            <button id="lang-en" class="lang-tab" role="tab" aria-selected="true" data-lang="en">
-                <span class="lang-flag">🇺🇸</span> English
-            </button>
-            <button id="lang-ja" class="lang-tab" role="tab" aria-selected="false" data-lang="ja">
-                <span class="lang-flag">🇯🇵</span> 日本語
-            </button>
+    <header class="wrap top">
+        <img src="assets/logo.svg" alt="Snooooze" width="172" height="26">
+        <nav class="lang" aria-label="Language">
+            <a href="./" hreflang="en" lang="en" aria-current="page">EN</a>
+            <a href="ja/" hreflang="ja" lang="ja">日本語</a>
         </nav>
     </header>
 
-    <main id="main-content">
-    <article class="container" itemscope itemtype="https://schema.org/SoftwareApplication">
-        <meta itemprop="name" content="Snooooze">
-        <meta itemprop="applicationCategory" content="BrowserApplication">
-        <!-- Hero Section -->
-        <section class="hero">
-            <div class="badge">v0.3.5</div>
-            <img src="assets/logo.svg" alt="Snooooze" class="hero-logo" width="530" height="80">
-            <h1 data-i18n="hero_title">Focus on now.<br>Snooze for later.</h1>
-            <p class="hero-tagline" data-i18n="hero_tagline">
-                Declutter your workspace without losing context.
-            </p>
-            <div class="hero-actions">
-                <a href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:0.5rem"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle><line x1="21.17" y1="8" x2="12" y2="8"></line><line x1="3.95" y1="6.06" x2="8.54" y2="14"></line><line x1="10.88" y1="21.94" x2="15.46" y2="14"></line></svg>
-                    <span data-i18n="btn_add_chrome">Add to Chrome</span>
-                </a>
-                <a href="https://github.com/mtskf/Snooooze" class="btn btn-secondary">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:0.5rem"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-                    <span data-i18n="btn_github">View on GitHub</span>
-                </a>
+    <main>
+        <section class="wrap hero">
+            <div>
+                <h1>Close a tab now. It reopens when you say.</h1>
+                <p class="lede">Snooooze is a Chrome extension. Snooze a tab and it closes, then reopens at the time you chose, such as tomorrow morning or next Monday.</p>
+                <div class="actions">
+                    <a class="cta" href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
+                    <a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">View the source on GitHub</a>
+                </div>
+                <p class="facts">Free and open source. Your tabs are stored on your computer, and there's no account.</p>
             </div>
-
-
-
+            <div class="shot">
+                <div class="toolbar" aria-hidden="true"><span class="omnibox"></span><span class="ext"></span></div>
+                <img src="assets/Snooooze_popup.png" width="702" height="1136" alt="The Snooooze popup: a choice between selected tabs and the whole window, then eight snooze times from Later today to Pick Date, each with its shortcut key.">
+            </div>
         </section>
-    </article>
 
-    <!-- Features Section -->
-    <section class="features">
-        <div class="container">
-            <h2 class="sr-only" data-i18n="features_title">Features</h2>
-            <div class="features-grid">
-                <!-- Feature 1 -->
-                <div class="feature-card">
-                    <svg class="feature-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <h3 data-i18n="feature1_title">Snooze Tabs</h3>
-                    <p data-i18n="feature1_desc">Save tabs for later in one click. Choose "Later Today", "Tomorrow", or pick a custom date.</p>
-                </div>
-                <!-- Feature 2 -->
-                <div class="feature-card">
-                    <svg class="feature-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                    <h3 data-i18n="feature2_title">Auto Restore</h3>
-                    <p data-i18n="feature2_desc">Tabs automatically reopen when the time comes. No annoying notifications, just focus.</p>
-                </div>
-                <!-- Feature 3 -->
-                <div class="feature-card">
-                    <svg class="feature-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                    <h3 data-i18n="feature3_title">Keyboard First</h3>
-                    <p data-i18n="feature3_desc">Press <code>Cmd + .</code> on a Mac or <code>Ctrl + .</code> on Windows and Linux to open, then a single letter to snooze. You can change the shortcuts.</p>
-                </div>
-
+        <section class="why">
+            <div class="wrap">
+                <h2>Why use it</h2>
+                <ul class="reasons">
+                    <li><h3>Your tabs stay on your computer</h3><p>Snoozed tabs are kept in Chrome's storage on your own machine. There's no account, no server and no tracking.</p></li>
+                    <li><h3>They come back even if Chrome was closed</h3><p>If a tab comes due while Chrome is closed or your computer is asleep, it opens as soon as Chrome is running again.</p></li>
+                    <li><h3>One key per time</h3><p>Each snooze time has its own letter. You can change them in Options.</p></li>
+                    <li><h3>A whole window at once</h3><p>Hold Shift to snooze every tab in the window. They come back together in a new window.</p></li>
+                    <li><h3>Change your mind</h3><p>Options lists every snoozed tab, so you can open one early or delete it. Deleted one by mistake? Undo puts it back.</p></li>
+                    <li><h3>Free and open source</h3><p>MIT licence. The code is on <a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">GitHub</a>.</p></li>
+                </ul>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- How to Use Section -->
-    <section class="how-to-use">
-        <div class="container how-to-use-grid">
-            <div class="visual-col">
-                <div class="hero-image-wrapper">
-                    <img src="assets/Snooooze_popup.png" alt="The Snooooze popup listing snooze options such as Later Today, Tomorrow and This Weekend, each with its shortcut key" class="hero-image" width="702" height="1136">
-                </div>
-            </div>
-            <div class="text-col">
-                <h2 data-i18n="howto_title">How to use</h2>
-                <ol class="steps-list">
-                    <li>
-                        <strong data-i18n="step1_title">Quick Command</strong>
-                        <p data-i18n="step1_desc">Press <kbd>Cmd</kbd> + <kbd>.</kbd> (Mac) or <kbd>Ctrl</kbd> + <kbd>.</kbd> (Windows, Linux) to open. You can change this in Chrome's shortcut settings.</p>
-                    </li>
-                    <li>
-                        <strong data-i18n="step2_title">Instant Snooze</strong>
-                        <p data-i18n="step2_desc">Type <kbd>L</kbd> for Later, <kbd>T</kbd> for Tomorrow, or <kbd>P</kbd> to Pick Date. Customize keys and themes in Options.</p>
-                    </li>
-                    <li>
-                        <strong data-i18n="step3_title">Focus &amp; Restore</strong>
-                        <p data-i18n="step3_desc">Enjoy your clean workspace. Tabs magically reappear exactly when you need them.</p>
-                    </li>
+        <section class="wrap how">
+            <div>
+                <h2>How it works</h2>
+                <ol class="steps">
+                    <li><h3>Open the popup</h3><p><kbd>Cmd</kbd> + <kbd>.</kbd> on a Mac, <kbd>Ctrl</kbd> + <kbd>.</kbd> on Windows and Linux. Clicking the toolbar icon works too.</p></li>
+                    <li><h3>Press one key</h3><p><kbd>T</kbd> for tomorrow, <kbd>N</kbd> for next Monday. The tab closes straight away.</p></li>
+                    <li><h3>Carry on</h3><p>The tab reopens at the time you chose. Tomorrow means 8:00 AM unless you change it in Options.</p></li>
                 </ol>
             </div>
-        </div>
-    </section>
+            <ul class="keys" aria-label="Snooze keys">
+                <li><kbd>L</kbd><span>Later today</span></li>
+                <li><kbd>E</kbd><span>This evening</span></li>
+                <li><kbd>T</kbd><span>Tomorrow</span></li>
+                <li><kbd>S</kbd><span>This weekend</span></li>
+                <li><kbd>N</kbd><span>Next Monday</span></li>
+                <li><kbd>W</kbd><span>In a week</span></li>
+                <li><kbd>M</kbd><span>In a month</span></li>
+                <li><kbd>P</kbd><span>Pick a date</span></li>
+                <li class="note">Hold <kbd>Shift</kbd> with any of these keys to snooze the whole window.</li>
+            </ul>
+        </section>
     </main>
 
-    <!-- Footer -->
-    <footer role="contentinfo">
-        <div class="container">
-            <div class="footer-links">
-                <a href="https://github.com/mtskf/Snooooze" target="_blank" class="footer-link" rel="noopener noreferrer">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:0.2rem"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
-                    GitHub
-                </a>
-                <a href="https://x.com/snooooze_dev" target="_blank" class="footer-link" rel="noopener noreferrer">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="margin-right:0.2rem"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"></path></svg>
-                    X (Twitter)
-                </a>
-                <a href="https://github.com/mtskf/Snooooze/issues" target="_blank" class="footer-link" rel="noopener noreferrer">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:0.2rem"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
-                    <span data-i18n="footer_report">Report Issue</span>
-                </a>
-                <a href="https://www.buymeacoffee.com/mtskf" target="_blank" class="footer-link" rel="noopener noreferrer">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:0.2rem"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>
-                    <span data-i18n="footer_coffee">Buy me a coffee</span>
-                </a>
-                <a href="https://www.producthunt.com/products/snooooze" target="_blank" class="footer-link" rel="noopener noreferrer">Product Hunt</a>
-                <a href="privacy.html" class="footer-link" data-i18n="footer_privacy">Privacy</a>
-
-            </div>
-            <p data-i18n="footer_copyright">&copy; 2026 Mitsuki Fukunaga. Open source, MIT License.</p>
-        </div>
+    <footer class="wrap foot">
+        <ul>
+            <li><a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://github.com/mtskf/Snooooze/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+            <li><a href="https://x.com/snooooze_dev" target="_blank" rel="noopener noreferrer">X</a></li>
+            <li><a href="https://www.producthunt.com/products/snooooze" target="_blank" rel="noopener noreferrer">Product Hunt</a></li>
+            <li><a href="https://www.buymeacoffee.com/mtskf" target="_blank" rel="noopener noreferrer">Buy me a coffee</a></li>
+            <li><a href="privacy.html">Privacy policy</a></li>
+        </ul>
+        <p>v0.3.5 · &copy; 2026 Mitsuki Fukunaga · MIT licence</p>
     </footer>
-
-    <!-- i18n Script -->
-    <script>
-    (function() {
-      const translations = {
-        en: {
-          title: "Snooooze - Tab Snoozer & Manager for Chrome | Save Tabs for Later",
-          meta_description: "Free Chrome extension to snooze and schedule browser tabs. Close tabs now, auto-reopen later. Keyboard-first, privacy-focused tab manager with smart scheduling.",
-          hero_title: "Focus on now.<br>Snooze for later.",
-          hero_tagline: "Declutter your workspace without losing context.",
-          btn_add_chrome: "Add to Chrome",
-          btn_github: "View on GitHub",
-          feature1_title: "Snooze Tabs",
-          feature1_desc: 'Save tabs for later in one click. Choose "Later Today", "Tomorrow", or pick a custom date.',
-          feature2_title: "Auto Restore",
-          feature2_desc: "Tabs automatically reopen when the time comes. No annoying notifications, just focus.",
-          feature3_title: "Keyboard First",
-          feature3_desc: "Press <code>Cmd + .</code> on a Mac or <code>Ctrl + .</code> on Windows and Linux to open, then a single letter to snooze. You can change the shortcuts.",
-          features_title: "Features",
-          howto_title: "How to use",
-          step1_title: "Quick Command",
-          step1_desc: "Press <kbd>Cmd</kbd> + <kbd>.</kbd> (Mac) or <kbd>Ctrl</kbd> + <kbd>.</kbd> (Windows, Linux) to open. You can change this in Chrome's shortcut settings.",
-          step2_title: "Instant Snooze",
-          step2_desc: "Type <kbd>L</kbd> for Later, <kbd>T</kbd> for Tomorrow, or <kbd>P</kbd> to Pick Date. Customize keys and themes in Options.",
-          step3_title: "Focus & Restore",
-          step3_desc: "Enjoy your clean workspace. Tabs magically reappear exactly when you need them.",
-          footer_report: "Report Issue",
-          footer_coffee: "Buy me a coffee",
-          footer_privacy: "Privacy",
-          footer_copyright: "&copy; 2026 Mitsuki Fukunaga. Open source, MIT License.",
-          lang_label: "日本語"
-        },
-        ja: {
-          title: "Snooooze - タブスヌーザー＆マネージャー | Chrome拡張機能",
-          meta_description: "無料Chrome拡張機能でタブをスヌーズ＆スケジュール管理。今すぐ閉じて、後で自動で開く。キーボード操作対応、プライバシー重視のタブマネージャー。",
-          hero_title: "タブを閉じて、<br>今すべきことに集中。",
-          hero_tagline: "読みたいけど今じゃない。そんなタブを一時保存。<br>指定した時間に自動で開くから、忘れる心配なし。",
-          btn_add_chrome: "Chromeに追加",
-          btn_github: "GitHub",
-          feature1_title: "ワンクリックで一時保存",
-          feature1_desc: "「後で読む」「明日見る」をワンクリックで。日時指定もできます。",
-          feature2_title: "時間が来たら自動で開く",
-          feature2_desc: "指定した時間にタブが自動復活。リマインドなし、通知なし。静かに開きます。",
-          feature3_title: "キーボードで爆速操作",
-          feature3_desc: "マウス不要で超高速。思考を止めずに、サクサクとタブを片付けられます。",
-          features_title: "主な機能",
-          howto_title: "使い方",
-          step1_title: "ショートカットで起動",
-          step1_desc: "<kbd>Cmd</kbd> + <kbd>.</kbd>（Windows / Linux は <kbd>Ctrl</kbd> + <kbd>.</kbd>）でポップアップを開く。ショートカットは変更可能。",
-          step2_title: "キー1つでスヌーズ",
-          step2_desc: "<kbd>L</kbd>で今日中、<kbd>T</kbd>で明日、<kbd>P</kbd>で日時を選んでスヌーズ。",
-          step3_title: "あとは待つだけ",
-          step3_desc: "時間が来れば自動的に再表示されます。タブを閉じて、今の作業に集中。",
-          footer_report: "問題を報告",
-          footer_coffee: "開発を支援",
-          footer_privacy: "プライバシー",
-          footer_copyright: "&copy; 2026 Mitsuki Fukunaga. MIT License.",
-          lang_label: "English"
-        }
-      };
-
-      function setLanguage(lang) {
-        document.documentElement.lang = lang;
-        localStorage.setItem('snooooze-lang', lang);
-
-        document.querySelectorAll('[data-i18n]').forEach(el => {
-          const key = el.getAttribute('data-i18n');
-          const attrTarget = el.getAttribute('data-i18n-attr');
-          if (translations[lang][key]) {
-            if (attrTarget) {
-              el.setAttribute(attrTarget, translations[lang][key]);
-            } else {
-              el.innerHTML = translations[lang][key];
-            }
-          }
-        });
-
-        // Update tab active states
-        document.querySelectorAll('.lang-tab').forEach(tab => {
-          const isActive = tab.getAttribute('data-lang') === lang;
-          tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        });
-      }
-
-      // Initialize
-      document.addEventListener('DOMContentLoaded', function() {
-        const savedLang = localStorage.getItem('snooooze-lang') ||
-                          (navigator.language.startsWith('ja') ? 'ja' : 'en');
-        setLanguage(savedLang);
-
-        document.querySelectorAll('.lang-tab').forEach(tab => {
-          tab.addEventListener('click', function() {
-            const lang = this.getAttribute('data-lang');
-            setLanguage(lang);
-          });
-        });
-      });
-    })();
-    </script>
 </body>
 </html>
