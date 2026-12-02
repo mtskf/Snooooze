@@ -45,7 +45,7 @@ const REQUIRED_TAB_FIELDS = ['url', 'creationTime', 'popTime'] as const;
  * URL restorability (isRestorableUrl) is checked at:
  * - Snooze time: snoozeLogic.ts snooze()
  * - V1->V2 migration: schemaVersioning.ts migrateV1ToV2()
- * - Import and repair: sanitizeSnoozedTabsV2()
+ * - Import, repair and Undo: normalizeItem()
  */
 export function validateTabEntry(tab: unknown): ValidationResult {
   const errors: string[] = [];
@@ -160,6 +160,35 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
+// Chrome's own URL length limit; a longer URL could not be opened anyway
+const MAX_URL_LENGTH = 2 * 1024 * 1024;
+// Generous for any real page title; a longer one is cut, not rejected
+const MAX_TITLE_LENGTH = 1000;
+
+/**
+ * Rebuilds a stored or imported item from its known fields, so unknown fields and wrongly
+ * typed optional fields never reach the page (an object title crashes React rendering).
+ * Returns null when the item cannot be restored; a bad optional field is dropped instead,
+ * so the tab is kept.
+ */
+export function normalizeItem(raw: unknown): SnoozedItemV2 | null {
+  if (!isPlainObject(raw) || !validateTabEntry(raw).valid) return null;
+  const { id, url, title, favicon, groupId, index } = raw;
+  if (typeof id !== 'string' || !isRestorableUrl(url) || url.length > MAX_URL_LENGTH) return null;
+
+  const item: SnoozedItemV2 = {
+    id,
+    url,
+    creationTime: raw.creationTime as number,
+    popTime: raw.popTime as number,
+  };
+  if (typeof title === 'string') item.title = title.slice(0, MAX_TITLE_LENGTH);
+  if (typeof favicon === 'string' || favicon === null) item.favicon = favicon;
+  if (typeof groupId === 'string' || groupId === null) item.groupId = groupId;
+  if (Number.isFinite(index)) item.index = index as number;
+  return item;
+}
+
 interface SanitizedV2Data {
   items: Record<string, SnoozedItemV2>;
   schedule: Record<string, string[]>;
@@ -178,7 +207,7 @@ export function buildSchedule(items: Record<string, SnoozedItemV2>): Record<stri
 }
 
 /**
- * Sanitizes V2 storage data: keeps valid items and rebuilds the schedule from them.
+ * Sanitizes V2 storage data: keeps valid items (normalized) and rebuilds the schedule from them.
  * The stored schedule is not trusted, so an item survives even if its bucket was broken.
  */
 export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
@@ -188,11 +217,9 @@ export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
 
   // Null prototype: any stored ID, even "__proto__", stays an own entry
   const items: Record<string, SnoozedItemV2> = Object.create(null);
-  for (const [id, item] of Object.entries(v2Data.items)) {
-    if (!isPlainObject(item)) continue;
-    if (validateTabEntry(item).valid && item.id === id && isRestorableUrl(item.url)) {
-      items[id] = item as unknown as SnoozedItemV2;
-    }
+  for (const [id, raw] of Object.entries(v2Data.items)) {
+    const item = normalizeItem(raw);
+    if (item?.id === id) items[id] = item;
   }
 
   return { items, schedule: buildSchedule(items) };
