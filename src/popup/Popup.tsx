@@ -45,6 +45,9 @@ type Appearance = "default" | "vivid" | "heatmap";
 // Generous enough for a cold service-worker start under memory pressure.
 const SNOOZE_TIMEOUT_MS = 10_000;
 
+// Shared by the failures a retry in this popup can fix.
+const TRY_AGAIN = "Please try again.";
+
 interface SnoozeItemData {
   id: string;
   label: string;
@@ -266,6 +269,13 @@ export default function Popup() {
     snoozeTabsWithScope(time, explicitScope);
   };
 
+  // A deliberate scope switch makes the last error stale (it was about other
+  // tabs). Holding Shift only borrows the window scope, so it keeps setScope.
+  const selectScope = (nextScope: Scope) => {
+    setScope(nextScope);
+    setSnoozeError(null);
+  };
+
   const snoozeTabs = (time: Date | null | undefined) => {
     snoozeTabsWithScope(time, scope);
   };
@@ -287,11 +297,10 @@ export default function Popup() {
 
       // The background skips restricted pages (chrome://, etc.) without an error,
       // so filter them here: only tabs actually sent can count as snoozed.
-      const snoozable = tabsResult.filter(
-        (tab) =>
-          isRestorableUrl(tab.url) &&
-          !(tab.id !== undefined && unansweredTabIdsRef.current.has(tab.id))
-      );
+      const restorable = tabsResult.filter((tab) => isRestorableUrl(tab.url));
+      const isUnanswered = (tab: chrome.tabs.Tab) =>
+        tab.id !== undefined && unansweredTabIdsRef.current.has(tab.id);
+      const snoozable = restorable.filter((tab) => !isUnanswered(tab));
 
       // Generate groupId if multiple tabs or window scope
       // We use a simple timestamp + random suffix for unique ID
@@ -312,21 +321,23 @@ export default function Popup() {
 
       // Close only when something was snoozed (those tabs are already closed by the
       // background). Otherwise stay open so the user knows nothing happened.
-      if (failures.length < snoozable.length) {
+      if (results.some((r) => r.status === "fulfilled")) {
         window.close();
         return;
       }
 
+      // Counted after the sends, so tabs that just timed out are included.
+      const unanswered = restorable.filter(isUnanswered).length;
       setSnoozeError(
-        unansweredTabIdsRef.current.size > 0
-          ? "Not responding. If these tabs don't close soon, reopen this popup and try again."
+        unanswered > 0
+          ? `Not responding. If ${unanswered === 1 ? "this tab doesn't" : "these tabs don't"} close soon, reopen this popup and try again.`
           : snoozable.length === 0
-            ? "This page can't be snoozed."
-            : "Couldn't snooze these tabs. Please try again."
+            ? `${tabsResult.length === 1 ? "This page" : "These pages"} can't be snoozed.`
+            : `Couldn't snooze ${snoozable.length === 1 ? "this tab" : "these tabs"}. ${TRY_AGAIN}`
       );
     } catch (error) {
       console.error('Unexpected error during snooze:', error);
-      setSnoozeError("Couldn't snooze these tabs. Please try again.");
+      setSnoozeError(`Something went wrong. ${TRY_AGAIN}`);
     }
     // Reached only when nothing was snoozed (success closes the popup), so allow a retry.
     snoozeInFlightRef.current = false;
@@ -381,6 +392,7 @@ export default function Popup() {
     focusedIndex,
     setFocusedIndex,
     setScope,
+    selectScope,
     scope,
     handleSnooze,
     handleSnoozeWithScope,
@@ -434,7 +446,7 @@ export default function Popup() {
         </div>
 
         {/* Scope Selection */}
-        <ScopeSelector scope={scope} setScope={setScope} />
+        <ScopeSelector scope={scope} setScope={selectScope} />
 
         {snoozeError && (
           <p role="alert" className="text-sm text-destructive">
