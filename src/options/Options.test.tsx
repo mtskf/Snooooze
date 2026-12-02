@@ -620,7 +620,7 @@ describe('Options', () => {
       expect(screen.queryByText('Failed to Restore Tabs')).not.toBeInTheDocument();
     });
   });
-  it('keeps Export and Delete All reachable when an item throws while rendering', async () => {
+  it('keeps Export and Delete All reachable when an item throws while rendering, and recovers after Delete All', async () => {
     // React logs the caught render error
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     testGlobals.confirm = vi.fn().mockReturnValue(true);
@@ -639,12 +639,17 @@ describe('Options', () => {
     // Items load after the first render, so wait for the fallback before clicking
     await screen.findByText('Snoozed tabs could not be displayed');
     fireEvent.click(screen.getByRole('button', { name: /Export/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
-
     expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'exportTabs' }),
       expect.any(Function)
     );
+
+    // Once Delete All has removed the damaged item, the page comes back
+    currentSnoozedData = { version: 2, items: {}, schedule: {} };
+    fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
+
+    expect(await screen.findByText('Snoozed Items')).toBeInTheDocument();
+    expect(screen.queryByText('Snoozed tabs could not be displayed')).not.toBeInTheDocument();
     expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'clearAllSnoozedTabs' }),
       expect.any(Function)

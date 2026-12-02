@@ -17,6 +17,11 @@ export class OptionsErrorBoundary extends React.Component<React.PropsWithChildre
     return { hasError: true };
   }
 
+  // With the damaged data gone, remount the page instead of leaving the user here
+  handleDeleteAll = async () => {
+    if (await clearAllSnoozedTabs()) this.setState({ hasError: false });
+  };
+
   componentDidCatch(error: Error) {
     console.error("Options page failed to render:", error);
   }
@@ -41,7 +46,7 @@ export class OptionsErrorBoundary extends React.Component<React.PropsWithChildre
           <Button
             size="xs"
             className="h-7 text-[10px] px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={clearAllSnoozedTabs}
+            onClick={this.handleDeleteAll}
           >
             <Trash2 className="mr-2 h-3 w-3" />
             Delete All

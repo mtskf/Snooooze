@@ -5,11 +5,15 @@ import type { StorageV2 } from "@/types";
 // Shared by the Options page and its error fallback, so both offer the same
 // way out when stored data cannot be rendered.
 
-export function clearAllSnoozedTabs() {
-  if (confirm("Are you sure you want to clear all snoozed tabs?")) {
-    sendMessage(MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS).catch(error => {
-      console.error('Failed to clear all tabs:', error);
-    });
+// Resolves true once the tabs are cleared, false if cancelled or failed
+export async function clearAllSnoozedTabs(): Promise<boolean> {
+  if (!confirm("Are you sure you want to clear all snoozed tabs?")) return false;
+  try {
+    await sendMessage(MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS);
+    return true;
+  } catch (error) {
+    console.error('Failed to clear all tabs:', error);
+    return false;
   }
 }
 
