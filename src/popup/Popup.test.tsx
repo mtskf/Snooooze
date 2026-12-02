@@ -370,6 +370,36 @@ describe('Popup', () => {
 
       await waitFor(() => expect(snoozeCalls()).toHaveLength(2));
     });
+
+    it('gives up on a snooze the service worker never answers, so the user can retry', async () => {
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      // No callback ever: the worker is stuck and never responds.
+      (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
+      await renderWithShortcut();
+      vi.useFakeTimers();
+      try {
+        fireEvent.keyDown(window, { key: 'x' });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(9_999);
+        });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1);
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent("Couldn't snooze these tabs");
+        expect(window.close).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(window, { key: 'x' });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(snoozeCalls()).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('hides This evening after end-day and snoozes picked date with scope', async () => {

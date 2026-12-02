@@ -42,6 +42,9 @@ import { isRestorableUrl } from "@/utils/validation";
 
 type Appearance = "default" | "vivid" | "heatmap";
 
+// Generous enough for a cold service-worker start under memory pressure.
+const SNOOZE_TIMEOUT_MS = 10_000;
+
 interface SnoozeItemData {
   id: string;
   label: string;
@@ -329,11 +332,26 @@ export default function Popup() {
       index: tab.index,
     };
 
-    await sendMessage(MESSAGE_ACTIONS.SNOOZE, {
-      tab: tabToSend,
-      popTime: time.getTime(),
-      groupId,
+    // A stuck service worker never calls back, which would leave the in-flight
+    // guard set and the popup dead until reopened. Treat silence as a failure so
+    // the user sees the error and can retry. If the worker finishes late, it
+    // closes the tab, so a retry no longer picks that tab up.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Snooze timed out")), SNOOZE_TIMEOUT_MS);
     });
+    try {
+      await Promise.race([
+        sendMessage(MESSAGE_ACTIONS.SNOOZE, {
+          tab: tabToSend,
+          popTime: time.getTime(),
+          groupId,
+        }),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   // Hidden debug command: 1-minute snooze (jjj) - DEV mode only

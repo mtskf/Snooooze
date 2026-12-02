@@ -23,6 +23,7 @@
 - Closes only when at least one tab in scope was snoozed
 - If none were (all failed, or only restricted URLs), stays open with an error message so the user can retry
 - While a snooze is in flight, further snooze input (clicks or shortcut keys) is ignored, so a tab is sent once
+- A tab whose snooze gets no answer from the service worker within 10 s counts as failed, so a stuck worker can't leave the popup ignoring input
 
 **Timing:**
 
