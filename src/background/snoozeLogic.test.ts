@@ -1143,6 +1143,37 @@ describe('snoozeLogic.js (V2)', () => {
             expect(savedSchedule[MOCK_TIME + 1000]).toEqual(['valid-tab']);
         });
 
+        test('drops non-restorable URLs from structurally valid V2 import data', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({
+                snoooze_v2: { version: 2, items: {}, schedule: {} }
+            });
+
+            // Structurally valid V2: only the URL scheme is wrong
+            const importData = {
+                version: 2,
+                items: {
+                    'web-tab': createItem('web-tab', MOCK_TIME + 1000),
+                    'chrome-tab': createItem('chrome-tab', MOCK_TIME + 1000, { url: 'chrome://settings' }),
+                    'js-tab': createItem('js-tab', MOCK_TIME + 2000, { url: 'javascript:alert(1)' })
+                },
+                schedule: {
+                    [MOCK_TIME + 1000]: ['web-tab', 'chrome-tab'],
+                    [MOCK_TIME + 2000]: ['js-tab']
+                }
+            };
+
+            const result = await importTabs(importData);
+
+            expect(result.success).toBe(true);
+            expect(result.addedCount).toBe(1);
+            const mockCalls = chromeMock.storage.local.set.mock.calls as Array<[Record<string, unknown>]>;
+            const setCall = mockCalls.find((call) => call[0].snoooze_v2);
+            expect(setCall).toBeTruthy();
+            const saved = setCall![0].snoooze_v2 as TestStorageV2;
+            expect(Object.keys(saved.items)).toEqual(['web-tab']);
+            expect(saved.schedule).toEqual({ [MOCK_TIME + 1000]: ['web-tab'] });
+        });
+
         test('returns zero addedCount for empty import data', async () => {
             chromeMock.storage.local.get.mockResolvedValue({
                 snoooze_v2: { version: 2, items: {}, schedule: {} }

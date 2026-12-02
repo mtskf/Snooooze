@@ -55,7 +55,7 @@ interface Settings {
 ### Snooze
 
 1. Calculate `popTime` (timeUtils.ts)
-2. Validate URL (exclude RESTRICTED_PROTOCOLS)
+2. Validate URL (`isRestorableUrl`: http / https / ftp only)
 3. Generate UUID, save to storage
 4. **After save succeeds** → close tab
 
@@ -116,7 +116,7 @@ interface Settings {
 
 - Reject future schema versions (> current version)
 - Regenerate UUIDs on collision
-- Validation + repair mode
+- Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds the schedule
 - Merge with existing data (no overwrite)
 
 ## Concurrency Control
@@ -171,6 +171,6 @@ src/
 
 - **No DOM API** in Service Worker
 - **Storage quota**: 10MB limit, warn at 8MB (80% threshold)
-- **URL validation**: Must exclude RESTRICTED_PROTOCOLS
+- **URL validation**: Allowlist `RESTORABLE_PROTOCOLS` (http / https / ftp), not a blocklist
 - **Tab close safety**: Always save first
 - **Restore retry**: 3x before reschedule
