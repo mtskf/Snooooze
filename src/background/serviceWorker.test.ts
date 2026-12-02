@@ -224,7 +224,7 @@ describe('serviceWorker onInstalled event', () => {
 
     await importServiceWorker();
 
-    await expect(installedHandler!()).rejects.toThrow('storage broken');
+    await installedHandler!();
     // Lookup by name, then create, all before storage init
     const getMock = vi.mocked(globalThis.chrome.alarms.get);
     const createMock = vi.mocked(alarmsCreateMock);
@@ -235,6 +235,20 @@ describe('serviceWorker onInstalled event', () => {
     expect(getMock.mock.invocationCallOrder[0]).toBeLessThan(createMock.mock.invocationCallOrder[0]);
     expect(createMock.mock.invocationCallOrder[0])
       .toBeLessThan(vi.mocked(initStorage).mock.invocationCallOrder[0]);
+  });
+
+  it('still runs the boot overdue check and the recovery notice check when initStorage throws', async () => {
+    // E.g. a repaired store or the default settings do not fit in the storage quota
+    const { initStorage, popCheck } = await import('./snoozeLogic');
+    vi.mocked(initStorage).mockRejectedValueOnce(new Error('QUOTA_BYTES quota exceeded'));
+    vi.mocked(globalThis.chrome.storage.session.get).mockResolvedValue({ pendingRecoveryNotification: 3 } as never);
+
+    await importServiceWorker();
+    await installedHandler!();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(popCheck).toHaveBeenCalledOnce();
+    expect(globalThis.chrome.notifications.create).toHaveBeenCalledWith('recovery-notification', expect.anything());
   });
 
   it('keeps an existing popCheck alarm instead of recreating it', async () => {
@@ -618,7 +632,7 @@ describe('serviceWorker onStartup event', () => {
 
     await importServiceWorker();
 
-    await expect(startupHandler!()).rejects.toThrow('storage broken');
+    await startupHandler!();
     // Lookup by name, then create, all before storage init
     const getMock = vi.mocked(globalThis.chrome.alarms.get);
     const createMock = vi.mocked(globalThis.chrome.alarms.create);

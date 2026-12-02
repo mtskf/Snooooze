@@ -104,6 +104,7 @@ interface Settings {
 
 **Trigger**: every read of `snoooze_v2` goes through `getStorageV2` under `storageLock` (writers, `getSnoozedTabsV2`, `popCheck`'s read, `initStorage`). `getStorageV2` owns all normalisation. If the stored value fails validation it is repaired, and no V2 data next to legacy `snoozedTabs` is migrated there, merged with the backup's tabs. This happens before anything builds on it, so no writer can drop backup tabs and no concurrent snooze is overwritten
 
+- **Repair over the quota**: writers save through `saveChanges(v2Data, changedIds)`. If the full save fails while the stored value is invalid with a usable `items` map, only the changed items are upserted into (or deleted from) the stored `items`; the stored `schedule` is untouched, so the value stays invalid and the next read rebuilds the schedule from `items`
 - Queue `pendingRecoveryNotification` with tab count; shown on boot or by the next `popCheck` alarm
 - Recovery notification: 5-min cooldown
 - Storage warning notification: 24-hour cooldown (separate)
