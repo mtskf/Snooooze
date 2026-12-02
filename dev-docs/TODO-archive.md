@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **インポート時に URL チェックを通らない経路** - `snoozeLogic.ts:259-263`。`isRestorableUrl` は構造が不正な時しか走らず、正しい V2 形式なら `chrome://` 等がそのまま保存され、復元失敗→再スケジュール→通知が 5 分ごとに続く。ブロックリスト（`constants.ts:76`）も `javascript:` `data:` `view-source:` `moz-extension:` を含まない。対応: インポートは常に sanitize し、allowlist（http / https / ftp）に変更 (PR #176)
 - [x] 💡 🐛 [S] **`popTime` に NaN / Infinity が通る** - `messages.ts:86`、`snoozeLogic.ts:487` の `typeof popTime === 'number'`。start-day 設定が壊れていると `parseTimeString` が NaN を返し、タブは閉じるが schedule キーが `"NaN"` になり永久に復元されない。対応: `Number.isFinite` と設定の時刻文字列バリデーション (PR #175)
 - [x] 🚨 🔧 [S] **v0.3.5 のリリース準備（version bump PR）** - v0.3.4 以降に merge した #165〜#173 をリリースする。前回の bump（`git show 8fa712d`、PR #164）を手本に、同じ 6 ファイルを更新する: `package.json`、`public/manifest.json`、`dev-docs/CHANGELOG.md`、`README.md`、`docs/index.html`、`docs/STORE_DESCRIPTION.txt` (PR #174)
 - [x] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える (PR #173)
