@@ -68,6 +68,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - Restore grouped tabs → new window | ungrouped → last-focused window (fallback: new window)
 - Retry 3x with 200ms intervals
 - Failed tabs → Save to session storage, reschedule +5min, show notification
+- Manual group restore ("Restore" on a window group) waits for a running automatic restore instead of opening the group twice; on failure the partial window is closed and the group stays snoozed
 
 ## UI Themes
 

@@ -42,6 +42,8 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       windows: {
         getLastFocused: vi.fn(),
         create: vi.fn(),
+        get: vi.fn(),
+        remove: vi.fn().mockResolvedValue(undefined),
       },
       tabs: {
         create: vi.fn().mockResolvedValue({}),
@@ -772,9 +774,13 @@ describe('snoozeLogic Safety Checks (V2)', () => {
             tabs: [{ id: 100, url: TAB_URL }] // Only 1 tab
         });
 
-        await restoreWindowGroup(groupId);
+        const restore = restoreWindowGroup(groupId);
+        await vi.runAllTimersAsync();
+        await restore;
 
         expect(chrome.windows.create).toHaveBeenCalled();
+        // The partial window is closed, so the user is not left with a half-restored group
+        expect(chrome.windows.remove).toHaveBeenCalledWith(999);
 
         // Ensure NO storage update (preservation)
         // If removeWindowGroup was called, it would call set.
@@ -784,6 +790,58 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         // Actually `restoreWindowGroup` logic calls `removeWindowGroup` only on success.
         // `removeWindowGroup` calls `set`.
         expect(chrome.storage.local.set).not.toHaveBeenCalled();
+    });
+
+    const getStoredItems = () => (mockStorage.snoooze_v2 as TestStorageV2).items;
+
+    it('waits for a running popCheck instead of opening the group a second time', async () => {
+      const pastTime = Date.now() - 1000;
+      const groupId = 'g-overlap';
+      mockStorage = createV2Data(
+        { t1: createItem('t1', pastTime, { groupId }), t2: createItem('t2', pastTime, { groupId }) },
+        { [pastTime]: ['t1', 't2'] }
+      );
+      let openWindow!: () => void;
+      (chrome.windows.create as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(resolve => {
+        openWindow = () => resolve({ id: 1, tabs: [{}, {}] });
+      }));
+
+      const pop = popCheck();
+      await vi.waitFor(() => expect(chrome.windows.create).toHaveBeenCalledTimes(1));
+      const manual = restoreWindowGroup(groupId);
+      await vi.advanceTimersByTimeAsync(0);
+      // The manual restore must not open its own window while popCheck is still opening the group
+      expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+
+      openWindow();
+      await pop;
+      await manual;
+
+      // popCheck restored the group, so the manual restore found nothing left to open
+      expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+      expect(getStoredItems()).toEqual({});
+    });
+
+    it('popCheck skips while a manual group restore is opening its window', async () => {
+      const pastTime = Date.now() - 1000;
+      const groupId = 'g-manual-first';
+      mockStorage = createV2Data(
+        { t1: createItem('t1', pastTime, { groupId }) },
+        { [pastTime]: ['t1'] }
+      );
+      let openWindow!: () => void;
+      (chrome.windows.create as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(resolve => {
+        openWindow = () => resolve({ id: 1, tabs: [{}] });
+      }));
+
+      const manual = restoreWindowGroup(groupId);
+      await vi.waitFor(() => expect(chrome.windows.create).toHaveBeenCalledTimes(1));
+      await expect(popCheck()).resolves.toBe(0);
+
+      openWindow();
+      await manual;
+      expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+      expect(getStoredItems()).toEqual({});
     });
   });
 
