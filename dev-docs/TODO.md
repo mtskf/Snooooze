@@ -20,11 +20,6 @@
 
 ### 🚨 High
 
-- [ ] 🚧 🚨 🔧 [S] **v0.3.5 のリリース準備（version bump PR）** - v0.3.4 以降に merge した #165〜#173 をリリースする。前回の bump（`git show 8fa712d`、PR #164）を手本に、同じ 6 ファイルを更新する: `package.json`、`public/manifest.json`、`dev-docs/CHANGELOG.md`、`README.md`、`docs/index.html`、`docs/STORE_DESCRIPTION.txt` (branch: chore/release-0-3-5)
-  - CHANGELOG は `git log v0.3.4..origin/main` と各 PR の本文から、ユーザーに見える変更を v0.3.4 の節と同じ書式・文体で書く（テストだけの #172 は載せない）。ストア説明と `docs/index.html` は #164 が触れた箇所だけを同じ要領で更新する
-  - この entry の範囲は version bump の PR を merge するまで。zip 作成・tag・GitHub release・Chrome Web Store への提出は merge 後に別途行うので、worker は行わない
-  - Done when: 6 ファイルが 0.3.5 で揃い、`npm run typecheck` と `npm test` が通り、temp dir への build の `manifest.json` が version 0.3.5 で、manifest と runtime path がすべて build 出力に解決する（CLAUDE.md の build check。結果を PR description に記録）
-
 ### ⚠️ Medium
 
 ### 💡 Low
