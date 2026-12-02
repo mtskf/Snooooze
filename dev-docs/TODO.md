@@ -22,7 +22,7 @@
 
 ### ⚠️ Medium
 
-- [ ] ⚠️ [S] **オプション画面のルートに ErrorBoundary が無く、描画で 1 件 throw すると画面全体が白くなる** - import 経路は `normalizeItem`（`src/utils/validation.ts`）で正規化済みだが、既に保存されている壊れた item や将来の描画バグへの保険が無い。白くなると Export・Delete All にも届かない
+- [ ] 🚧 ⚠️ [S] **オプション画面のルートに ErrorBoundary が無く、描画で 1 件 throw すると画面全体が白くなる** - import 経路は `normalizeItem`（`src/utils/validation.ts`）で正規化済みだが、既に保存されている壊れた item や将来の描画バグへの保険が無い。白くなると Export・Delete All にも届かない (branch: chore/options-error-boundary)
   - 対応: オプション画面のルートに ErrorBoundary を置き、落ちた時も Export と Delete All を出す
   - Done when: 描画で throw する item を持つ状態で、Export と Delete All のボタンが表示されることをテストで pin している
 - [ ] ⚠️ 📦 [S] **開いている Dependabot alert 32 件をまとめて解消する** - 2026-12-03 時点で critical 1、high 13。直接依存は `vite`（`package.json:49`、^7.3.0。alert 10 件、直るのは 7.3.7）、`vitest`（`:50`、^4.0.16。`@vitest/mocker` と合わせ critical を含む 3 件、4.1.12 で直る）、`postcss`。推移的な依存に nanoid、picomatch、source-map-js、postcss-selector-parser、rollup、ws、browserslist、baseline-browser-mapping、@babel/core がある。上げ幅の足りない Dependabot の #150（vitest 4.1.0）と #151（vite 7.3.5）は、ユーザーの go を得て close 済み。GitHub が runtime と分類する postcss 系、nanoid、picomatch もビルド時の道具で、拡張の配布物には入らない見込み（未検証。ビルド後の `dist` で確かめる）
