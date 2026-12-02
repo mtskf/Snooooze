@@ -47,6 +47,8 @@ export function useKeyboardNavigation({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return; // Don't trigger when typing
       if (isCalendarOpen) return; // Disable shortcuts when calendar is open
+      // Shortcuts are bare keys (Shift only switches scope); Ctrl/Cmd/Alt combos belong to the browser or OS
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       let key = e.key.toUpperCase();
       const totalOptions = items.length + 1; // items + Pick Date
