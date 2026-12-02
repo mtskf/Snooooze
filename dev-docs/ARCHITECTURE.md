@@ -117,7 +117,7 @@ interface Settings {
 
 - Reject future schema versions (> current version)
 - Regenerate UUIDs on collision
-- Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds the schedule
+- Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds each kept item from its known fields (`normalizeItem`: unknown fields and wrongly typed optional fields are dropped, title is capped), rebuilds the schedule
 - Merge with existing data (no overwrite)
 
 ## Concurrency Control
