@@ -1,5 +1,4 @@
-import { startOfDay } from 'date-fns';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { toZonedTime } from 'date-fns-tz';
 import type { StorageV2, SnoozedItemV2 } from '../types';
 
 export interface TabDisplayItem {
@@ -19,7 +18,10 @@ export type DisplayItem = TabDisplayItem | GroupDisplayItem;
 export interface DayGroup {
   /** Calendar date in the display timezone, e.g. "2024-01-15". */
   key: string;
-  /** The real instant the day starts in the display timezone (not system-local midnight). */
+  /**
+   * An instant within the day in the display timezone (the first item's pop time).
+   * Not its start: midnight does not exist on days DST starts at midnight.
+   */
   date: Date;
   displayItems: DisplayItem[];
 }
@@ -96,7 +98,7 @@ export function selectSnoozedItemsByDay(v2Data: StorageV2, timezone: string): Da
 
     if (!dayMap.has(dayKey)) {
       dayMap.set(dayKey, {
-        date: fromZonedTime(startOfDay(zoned), timezone),
+        date: new Date(item.popTime),
         items: [],
       });
     }

@@ -5,6 +5,7 @@ import {
   selectTabCount,
 } from "./selectors";
 import { fromZonedTime } from "date-fns-tz";
+import { formatDay } from "./formatUtils";
 import type { SnoozedItemV2, StorageV2 } from "../types";
 import { OTHER_TZ } from "../test/timezones";
 
@@ -379,14 +380,32 @@ describe("selectors", () => {
         expect(titlesByDay(result)).toEqual([["Before", "After"]]);
       });
 
-      it("dates each day from its start in that timezone", () => {
-        const noon = fromZonedTime(new Date(2024, 0, 16, 12), OTHER_TZ).getTime();
-        const v2Data = createV2Data({ "tab-1": createItem("tab-1", noon) }, { [noon]: ["tab-1"] });
+      it("dates each day with an instant that formats as that day", () => {
+        vi.setSystemTime(Date.UTC(2023, 5, 1)); // far from the day, so formatDay names it
+        // 12:30 AM there: the earliest moment of Jan 16 an item can pop at here
+        const early = fromZonedTime(new Date(2024, 0, 16, 0, 30), OTHER_TZ).getTime();
+        const v2Data = createV2Data({ "tab-1": createItem("tab-1", early) }, { [early]: ["tab-1"] });
 
         const [day] = selectSnoozedItemsByDay(v2Data, OTHER_TZ);
 
         expect(day.key).toBe("2024-01-16");
-        expect(day.date.getTime()).toBe(fromZonedTime(new Date(2024, 0, 16), OTHER_TZ).getTime());
+        const label = formatDay(day.date, OTHER_TZ);
+        expect(label).toContain("January");
+        expect(label).toContain("16");
+      });
+
+      it("keeps the day right when DST starts at midnight", () => {
+        // Cairo skipped 00:00-01:00 on 2024-04-26 (a Friday).
+        vi.setSystemTime(Date.UTC(2024, 2, 1));
+        const popTime = fromZonedTime(new Date(2024, 3, 26, 10, 0), "Africa/Cairo").getTime();
+        const v2Data = createV2Data({ "tab-1": createItem("tab-1", popTime) }, { [popTime]: ["tab-1"] });
+
+        const [day] = selectSnoozedItemsByDay(v2Data, "Africa/Cairo");
+
+        expect(day.key).toBe("2024-04-26");
+        const label = formatDay(day.date, "Africa/Cairo");
+        expect(label).toContain("Friday");
+        expect(label).toContain("26");
       });
     });
 
