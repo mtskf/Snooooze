@@ -29,7 +29,6 @@
 
 ### 💡 Low
 
-- [ ] 💡 🧪 [S] **Undo 削除の hidden flush を実 `<Toaster>` で pin**（#167 レビューの残り） - hidden 時の flush は sonner をモックしたテストだけで固定している。また `toast.dismiss` は `requestAnimationFrame` 待ちなので、復帰直後の 1 フレーム＋退場アニメの間、押しても効かない Undo が見える（`node_modules/sonner/dist/index.mjs:185`、推論）。Done when: 実 `<Toaster>` のテストで hidden flush を固定し、死んだ Undo の表示を許容するか消すかを決める
 - [ ] 💡 🐛 [S] **SNOOZE 応答が返らないとポップアップが固まる**（#166 レビューの残り） - `Popup.tsx:315` の `sendMessage` にタイムアウトが無く、service worker が応答しないと in-flight フラグ（:251）が立ったままになり、ポップアップを開き直すまで入力を受け付けない。Done when: 応答が無い場合の扱いを決め、テストで固定する
 - [ ] 💡 🧪 [S] **ポップアップの成功・失敗混在ケースのテスト**（#165 レビューの残り） - `Popup.test.tsx:289-304` には全件失敗・制限 URL のみ・一部成功の 3 件しかなく、`Popup.tsx:281` を「失敗 0 件の時だけ閉じる」に変えても通る。Done when: fulfilled と rejected が混ざると閉じることを pin するテストがある
 - [ ] 💡 🔄 [S] **ポップアップのスヌーズ結果まわりの整理**（#165 レビューの残り） - `Popup.tsx:281` の `failures.length < snoozable.length` を `results.some(r => r.status === 'fulfilled')` に。`:286-293` のエラー文言の単数・複数がタブ数と合わず、再試行文言が重複。`:383` の `snoozeError` がスコープ切替後も残る。Done when: 判定が直接的な式になり、文言がタブ数に合い、スコープ切替でエラーが消える
