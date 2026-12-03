@@ -26,7 +26,6 @@ export type { StorageV2, Settings, SnoozedItemV2 };
  */
 export const MESSAGE_ACTIONS = {
   GET_SNOOZED_TABS_V2: 'getSnoozedTabsV2',
-  SET_SNOOZED_TABS: 'setSnoozedTabs',
   GET_SETTINGS: 'getSettings',
   SET_SETTINGS: 'setSettings',
   SNOOZE: 'snooze',
@@ -69,12 +68,6 @@ export function validateMessageRequest(request: unknown): ValidationResult {
 
   // Action-specific validation
   switch (req.action) {
-    case MESSAGE_ACTIONS.SET_SNOOZED_TABS:
-      if (!req.data) {
-        errors.push('setSnoozedTabs requires data property');
-      }
-      break;
-
     case MESSAGE_ACTIONS.SET_SETTINGS:
       if (!req.data || typeof req.data !== 'object') {
         errors.push('setSettings requires data object');
@@ -181,12 +174,6 @@ type MessageHandler = (request: MessageRequest, services: MessageServices) => Pr
 export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   [MESSAGE_ACTIONS.GET_SNOOZED_TABS_V2]: async (_request, { getSnoozedTabsV2 }) => {
     return await getSnoozedTabsV2();
-  },
-
-  [MESSAGE_ACTIONS.SET_SNOOZED_TABS]: async (request, { setSnoozedTabs }) => {
-    const req = request as unknown as { data: unknown };
-    await setSnoozedTabs(req.data);
-    return { success: true };
   },
 
   [MESSAGE_ACTIONS.GET_SETTINGS]: async (_request, { getSettings }) => {

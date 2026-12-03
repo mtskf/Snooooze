@@ -13,7 +13,6 @@ describe('messages', () => {
   describe('MESSAGE_ACTIONS', () => {
     it('defines all expected action constants', () => {
       expect(MESSAGE_ACTIONS).toHaveProperty('GET_SNOOZED_TABS_V2');
-      expect(MESSAGE_ACTIONS).toHaveProperty('SET_SNOOZED_TABS');
       expect(MESSAGE_ACTIONS).toHaveProperty('GET_SETTINGS');
       expect(MESSAGE_ACTIONS).toHaveProperty('SET_SETTINGS');
       expect(MESSAGE_ACTIONS).toHaveProperty('SNOOZE');
@@ -58,10 +57,10 @@ describe('messages', () => {
       expect(result.errors.some(e => e.includes('Unknown action'))).toBe(true);
     });
 
-    it('validates setSnoozedTabs requires data', () => {
-      const result = validateMessageRequest({ action: MESSAGE_ACTIONS.SET_SNOOZED_TABS });
+    it('rejects setSnoozedTabs, which would save storage without item validation', () => {
+      const result = validateMessageRequest({ action: 'setSnoozedTabs', data: { tabCount: 0 } });
       expect(result.valid).toBe(false);
-      expect(result.errors.some(e => e.includes('data'))).toBe(true);
+      expect(result.errors.some(e => e.includes('Unknown action'))).toBe(true);
     });
 
     it('validates snooze requires tab and popTime', () => {
@@ -315,20 +314,6 @@ describe('messages', () => {
       const result = await dispatchMessage(request as never, mockService as never);
 
       expect(mockService.setSettings).toHaveBeenCalledWith(payload);
-      expect(result).toEqual({ success: true });
-    });
-
-    it('dispatches setSnoozedTabs to the handler with payload', async () => {
-      const mockService = {
-        setSnoozedTabs: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const payload = { tabCount: 0 };
-      const request = { action: MESSAGE_ACTIONS.SET_SNOOZED_TABS, data: payload };
-
-      const result = await dispatchMessage(request as never, mockService as never);
-
-      expect(mockService.setSnoozedTabs).toHaveBeenCalledWith(payload);
       expect(result).toEqual({ success: true });
     });
 

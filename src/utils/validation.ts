@@ -1,12 +1,15 @@
 import type { SnoozedItemV2, ValidationResult } from '../types';
 import { RESTORABLE_PROTOCOLS } from './constants';
 
+// Chrome's own URL length limit; a longer URL could not be opened anyway
+const MAX_URL_LENGTH = 2 * 1024 * 1024;
+
 /**
- * Validates if a URL is restorable (valid format, allowlisted protocol)
- * Used by both snooze logic and schema migration
+ * Validates if a URL is restorable (valid format, allowlisted protocol, within Chrome's length limit)
  */
 export function isRestorableUrl(url: unknown): url is string {
-  if (typeof url !== 'string' || url.trim() === '') {
+  // Length first: stored items are checked on every read, so skip parsing oversized values
+  if (typeof url !== 'string' || url.trim() === '' || url.length > MAX_URL_LENGTH) {
     return false;
   }
   try {
@@ -39,13 +42,9 @@ export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 const REQUIRED_TAB_FIELDS = ['url', 'creationTime', 'popTime'] as const;
 
 /**
- * Validates a single tab entry for structural correctness.
- *
- * Note: This function validates data structure only, NOT URL restorability.
- * URL restorability (isRestorableUrl) is checked at:
- * - Snooze time: snoozeLogic.ts snooze()
- * - V1->V2 migration: schemaVersioning.ts migrateV1ToV2()
- * - Import, repair and Undo: normalizeItem()
+ * Validates a single tab entry, including that its URL is restorable.
+ * The URL check is here, not only at the entry points, so stored data saved before the
+ * allowlist (0.3.5 and earlier, a blocklist) fails validation and is repaired on read.
  */
 export function validateTabEntry(tab: unknown): ValidationResult {
   const errors: string[] = [];
@@ -62,8 +61,9 @@ export function validateTabEntry(tab: unknown): ValidationResult {
     }
   }
 
-  if (tabObj.url && typeof tabObj.url !== 'string') {
-    errors.push('url must be a string');
+  // `in`: an empty or non-string url must fail too
+  if ('url' in tabObj && !isRestorableUrl(tabObj.url)) {
+    errors.push('url is not restorable');
   }
 
   if (tabObj.creationTime !== undefined && typeof tabObj.creationTime !== 'number') {
@@ -160,8 +160,6 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
-// Chrome's own URL length limit; a longer URL could not be opened anyway
-const MAX_URL_LENGTH = 2 * 1024 * 1024;
 // Generous for any real page title; a longer one is cut, not rejected
 const MAX_TITLE_LENGTH = 1000;
 
@@ -174,11 +172,11 @@ const MAX_TITLE_LENGTH = 1000;
 export function normalizeItem(raw: unknown): SnoozedItemV2 | null {
   if (!isPlainObject(raw) || !validateTabEntry(raw).valid) return null;
   const { id, url, title, favicon, groupId, index } = raw;
-  if (typeof id !== 'string' || !isRestorableUrl(url) || url.length > MAX_URL_LENGTH) return null;
+  if (typeof id !== 'string') return null;
 
   const item: SnoozedItemV2 = {
     id,
-    url,
+    url: url as string, // checked by validateTabEntry
     creationTime: raw.creationTime as number,
     popTime: raw.popTime as number,
   };

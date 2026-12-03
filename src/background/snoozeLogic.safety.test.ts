@@ -1019,6 +1019,43 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     });
   });
 
+  // Stores saved before the allowlist (0.3.5 and earlier) can hold structurally valid items
+  // with URLs that can no longer be snoozed; a read must drop them, not hand them to a restore
+  describe('stored URLs outside the allowlist', () => {
+    it('popCheck opens the allowlisted item and never the other one', async () => {
+      const ok = createItem('ok', MOCK_TIME - 1000);
+      const bad = createItem('bad', MOCK_TIME - 1000, { url: 'data:text/html,x' });
+      mockStorage = { ...createV2Data({ ok, bad }, { [MOCK_TIME - 1000]: ['ok', 'bad'] }), settings: {} };
+      (chrome.windows.getLastFocused as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 999 });
+
+      const popPromise = popCheck();
+      await vi.runAllTimersAsync();
+      await popPromise;
+
+      const opened = [
+        ...(chrome.tabs.create as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0].url),
+        ...(chrome.windows.create as ReturnType<typeof vi.fn>).mock.calls.flatMap(c => [c[0]?.url].flat()),
+      ];
+      expect(opened).toContain(ok.url);
+      expect(opened).not.toContain(bad.url);
+      expect(chrome.storage.session.set).toHaveBeenCalledWith(expect.objectContaining({ pendingRecoveryNotification: expect.anything() }));
+    });
+
+    it('a structurally valid backup with such an item is not adopted as is', async () => {
+      const ok = createItem('ok', MOCK_TIME + 1000);
+      const bad = createItem('bad', MOCK_TIME + 1000, { url: 'view-source:https://example.com' });
+      mockStorage = {
+        snoozedTabs_backup_100: createV2Data({ ok, bad }, { [MOCK_TIME + 1000]: ['ok', 'bad'] }).snoooze_v2,
+        snoooze_v2: { items: 'broken', schedule: {} },
+        settings: {},
+      };
+
+      const result = await getSnoozedTabsV2();
+
+      expect(Object.keys(result.items)).toEqual(['ok']);
+    });
+  });
+
   it('should handle storage failure gracefully even if tab is removed', async () => {
     const tab = { id: 1, url: 'http://test.com', title: 'Test' };
     const popTime = Date.now() + 3600000;

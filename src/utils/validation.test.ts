@@ -41,8 +41,8 @@ describe('validation', () => {
       expect(isRestorableUrl('brave://settings')).toBe(false);
     });
 
-    it('should accept only http, https and ftp', () => {
-      expect(isRestorableUrl('ftp://example.com/file')).toBe(true);
+    it('should accept only http and https', () => {
+      expect(isRestorableUrl('ftp://example.com/file')).toBe(false);
       expect(isRestorableUrl('javascript:alert(1)')).toBe(false);
       expect(isRestorableUrl('data:text/html,<p>x</p>')).toBe(false);
       expect(isRestorableUrl('view-source:https://example.com')).toBe(false);
@@ -91,7 +91,7 @@ describe('validation', () => {
         popTime: 'string' // should be number
       });
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('url must be a string');
+      expect(result.errors).toContain('url is not restorable');
       expect(result.errors).toContain('creationTime must be a number');
       expect(result.errors).toContain('popTime must be a number');
     });
@@ -109,6 +109,14 @@ describe('validation', () => {
       };
       const result = validateSnoozedTabsV2(data);
       expect(result.valid).toBe(true);
+    });
+
+    it('should reject an item whose URL is not restorable', () => {
+      const data = {
+        items: { 'uuid-1': { id: 'uuid-1', url: 'data:text/html,<p>x</p>', creationTime: 1704000000000, popTime: 1704067200000 } },
+        schedule: { '1704067200000': ['uuid-1'] }
+      };
+      expect(validateSnoozedTabsV2(data).valid).toBe(false);
     });
 
     it('should reject missing items or schedule', () => {
