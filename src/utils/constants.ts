@@ -69,8 +69,8 @@ export const HEATMAP_COLORS = {
 } as const;
 
 // Allowlist, not blocklist: any other scheme (chrome:, javascript:, data:, ...) can't be
-// reopened by tabs.create and would fail on every retry
-export const RESTORABLE_PROTOCOLS = ['http:', 'https:', 'ftp:'] as const;
+// reopened by tabs.create and would fail on every retry. No ftp: since Chrome dropped FTP (M95)
+export const RESTORABLE_PROTOCOLS = ['http:', 'https:'] as const;
 
 // Backup configuration
 export const BACKUP_COUNT = 3;
