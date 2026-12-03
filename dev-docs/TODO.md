@@ -24,9 +24,6 @@
 
 ### 💡 Low
 
-- [ ] 🚧 💡 🔒 [S] **CI workflow とリリース手順の固定が緩い** - (1) `.github/workflows/claude-code-review.yml:39` は `github.event.pull_request.number` を使うが、trigger は `issue_comment`（`:5`）なのでこの値は空になり、プロンプトが `…/pull/` で終わる（`github.event.issue.number` が正）。コードを読んで確認、実行結果は未検証 (2) action を tag で参照している（`actions/checkout@v4` の `claude-code-review.yml:28` と `claude.yml:29`、`anthropics/claude-code-action@v1` の `:34` と `claude.yml:35`）。plugin marketplace も branch の先頭（`claude-code-review.yml:37`）。tag が動くと `CLAUDE_CODE_OAUTH_TOKEN` と `id-token: write` を持つ job で別のコードが走る (3) `claude.yml:4-14` は issue の作成やコメントでも動く。`@claude` を書けるのは誰でもなので、起動できる人を write 権限に絞るのは action の既定動作に頼っている（未検証。action の README で確かめる） (4) リリース手順（`README.md:105`）が `pnpm run build` だけで、lockfile どおりの依存で作る保証が無い (branch: fix/pin-ci-workflows)
-  - 対応: PR 番号の式を直す。action を commit SHA で固定する（コメントに tag を書く）。(3) は README で既定を確かめ、違えば `if:` に `author_association` の条件を足す。リリース手順に `pnpm install --frozen-lockfile` を足し、`package.json` に `packageManager` を書く
-  - Done when: workflow が SHA 固定になり、PR コメントからのレビューが PR 番号付きで動くことを 1 回確認し、README のリリース手順が frozen install から始まっている
 - [ ] 💡 🧪 [S] **#177（手動のグループ復元と popCheck の直列化）を実ブラウザで確認** - #177 は「使う `chrome.windows.create` / `remove` は自動復元と同じ」としてブラウザ確認を省いたが、手動復元と 1 分ごとの alarm の競合、タブが欠けたウィンドウを閉じる経路は実際の windows / alarms の挙動に依る。対応: テンポラリのビルドを読み込み、期限の来たグループを alarm の直前にオプション画面から手動復元して、ウィンドウが 1 つだけ開くこと、開けない URL を混ぜたグループで中途半端なウィンドウが残らずグループがスヌーズのまま残ることを見る（#181 の CDP 手順を流用できる）。Done when: 結果を TODO の完了記録か PR に残している。コードの変更が要ると分かったら別 entry にする
 
 - [ ] 💡 🔧 [S] **production で使っていない `recoverFromBackup` を削る** - `src/background/snoozeLogic.ts:412-417`。`storageLock` を取らずに `snoooze_v2` を read→write する export だが、呼ぶのはテストだけ（`snoozeLogic.safety.test.ts:140-164`、`:1118-1192`）。同じ修復は `getStorageV2`（`:91`、`:107`）がロック下で行う。`initStorage` のロック漏れは #161 で修正済み（`:435-449`）。将来ここを呼ぶコードが入ると、スヌーズを上書きする競合が戻る
