@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { getTime, parseTimeString, resolveTimezone } from './timeUtils';
+import { getTime, resolveTimezone, settingMinutes } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
 
 // Helper to get mocked chrome.storage.local.get
@@ -30,6 +30,18 @@ describe('timeUtils', () => {
       // 10:00 -> 11:00
       expect(result!.getHours()).toBe(11);
       expect(result!.getDate()).toBe(15);
+    });
+
+    it('adds one real hour for later-today, even when the clock falls back', async () => {
+      // 1:30:45 EDT on the day New York leaves summer time; 01:00-02:00 repeats.
+      // A wall-clock +1h lands on 2:30 EST, which is two real hours later.
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'America/New_York' } });
+      const now = new Date('2024-11-03T05:30:45Z');
+      vi.setSystemTime(now);
+
+      const result = await getTime('later-today');
+
+      expect(result!.toISOString()).toBe('2024-11-03T06:30:00.000Z');
     });
 
     it('should calculate tomorrow correctly (8:00 AM)', async () => {
@@ -83,6 +95,17 @@ describe('timeUtils', () => {
         // Should stay on same date (15) since it's early morning
         expect(result!.getDate()).toBe(15);
         expect(result!.getHours()).toBe(8);
+    });
+
+    it('returns today for tomorrow when the start-day minutes are still ahead', async () => {
+        // 8:15 is in start-day's hour but before 8:30, so today's 8:30 is still to come.
+        getStorageMock().mockResolvedValue({ settings: { 'start-day': '8:30 AM' } });
+        vi.setSystemTime(new Date(2024, 0, 15, 8, 15, 0));
+
+        const result = await getTime('tomorrow');
+        expect(result!.getDate()).toBe(15);
+        expect(result!.getHours()).toBe(8);
+        expect(result!.getMinutes()).toBe(30);
     });
 
     it('should return tomorrow for tomorrow when current time is after start-day', async () => {
@@ -159,10 +182,12 @@ describe('timeUtils', () => {
       getStorageMock().mockRejectedValue(new Error('Storage API failed'));
 
       // Should still calculate time correctly using system timezone
-      const result = await getTime('later-today');
+      // (later-today is timezone-free, so use an option that reads the wall clock)
+      const result = await getTime('this-evening');
 
-      // Should be +1 hour from current time (10:00 -> 11:00)
-      expect(result!.getHours()).toBe(11);
+      // Default end-day, 5 PM, in the system timezone
+      expect(result!.getHours()).toBe(17);
+      expect(result!.getDate()).toBe(15);
     });
   });
 
@@ -195,45 +220,22 @@ describe('timeUtils', () => {
     });
   });
 
-  describe('parseTimeString', () => {
-    it('parses AM time correctly', () => {
-      expect(parseTimeString('8:00 AM')).toBe(8);
-      expect(parseTimeString('9:30 AM')).toBe(9);
-      expect(parseTimeString('11:00 AM')).toBe(11);
+  describe('settingMinutes', () => {
+    it('converts a 12-hour time to minutes since midnight', () => {
+      expect(settingMinutes('8:00 AM', 'start-day')).toBe(8 * 60);
+      expect(settingMinutes('9:30 AM', 'start-day')).toBe(9 * 60 + 30);
+      expect(settingMinutes('6:30 PM', 'end-day')).toBe(18 * 60 + 30);
+      expect(settingMinutes('12:00 AM', 'start-day')).toBe(0);
+      expect(settingMinutes('12:00 PM', 'start-day')).toBe(12 * 60);
     });
 
-    it('parses PM time correctly', () => {
-      expect(parseTimeString('5:00 PM')).toBe(17);
-      expect(parseTimeString('6:30 PM')).toBe(18);
-      expect(parseTimeString('11:00 PM')).toBe(23);
-    });
-
-    it('handles 12 AM (midnight) correctly', () => {
-      expect(parseTimeString('12:00 AM')).toBe(0);
-    });
-
-    it('handles 12 PM (noon) correctly', () => {
-      expect(parseTimeString('12:00 PM')).toBe(12);
-    });
-
-    it('returns DEFAULT_SETTINGS start-day hour for null/undefined input', () => {
-      // DEFAULT_SETTINGS['start-day'] is '8:00 AM' = 8
-      const expectedDefault = parseTimeString(DEFAULT_SETTINGS['start-day']);
-      expect(parseTimeString(null)).toBe(expectedDefault);
-      expect(parseTimeString(undefined)).toBe(expectedDefault);
-      expect(parseTimeString('')).toBe(expectedDefault);
-    });
-
-    it('returns the given fallback hour for malformed input', () => {
-      expect(parseTimeString('garbage')).toBe(8);
-      expect(parseTimeString('13:00 PM')).toBe(8);
-      expect(parseTimeString('garbage', 'end-day')).toBe(17);
-      expect(parseTimeString(undefined, 'end-day')).toBe(17);
-    });
-
-    it('fallback should match DEFAULT_SETTINGS start-day (8:00 AM = 8)', () => {
-      // Explicit assertion that fallback is 8, not 9
-      expect(parseTimeString(null)).toBe(8);
+    it('falls back to the default for its key when missing or malformed', () => {
+      expect(DEFAULT_SETTINGS['start-day']).toBe('8:00 AM');
+      expect(DEFAULT_SETTINGS['end-day']).toBe('5:00 PM');
+      for (const bad of [null, undefined, '', 'garbage', '13:00 PM']) {
+        expect(settingMinutes(bad, 'start-day')).toBe(8 * 60);
+        expect(settingMinutes(bad, 'end-day')).toBe(17 * 60);
+      }
     });
   });
 });

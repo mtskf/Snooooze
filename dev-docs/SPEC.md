@@ -34,8 +34,8 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 
 | Option | Logic | Default |
 |--------|-------|---------|
-| Later Today | +1 hour (preserves minutes) | - |
-| This Evening | Today at `end-day` <br> Hidden if past `end-day` | 5:00 PM |
+| Later Today | Now + 1 real hour, seconds dropped (a DST change does not stretch or shrink it) | - |
+| This Evening | Today at `end-day` <br> Hidden from `end-day` on | 5:00 PM |
 | Tomorrow | Tomorrow at `start-day` <br> Exception: Before `start-day` → today ("This morning") | 8:00 AM |
 | This Weekend | Next `weekend-begin` at `start-day` | Sat 8:00 AM |
 | Next Monday | Next Mon at `start-day` | 8:00 AM |
@@ -43,7 +43,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 | In a Month | +1 month at `start-day` | 8:00 AM |
 | Pick Date | Selected date at `start-day` <br> Past days, and today once `start-day` has passed, can't be picked | 8:00 AM |
 
-**Early Morning Exception**: If current hour < `start-day` (default 8AM), "Tomorrow" uses today's date → displays "This morning"
+**Early Morning Exception**: If the current time is before `start-day` (default 8AM), "Tomorrow" uses today's date → displays "This morning". Times compare by hour and minute: with `start-day` 8:30 AM, 8:15 is still early morning and snoozes to today's 8:30.
 
 ## Scope & Shortcuts
 
