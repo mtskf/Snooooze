@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **Shift を離すとスコープが必ず「selected」に戻る** - `useKeyboardNavigation.ts:169-173`。Window を選んだ後に Shift を押して離すと黙って戻る。対応: Shift 前のスコープを覚えて復元 (PR #205)
 - [x] 💡 🐛 [S] **ShortcutEditor が発火しないキーを受け付ける** - `ShortcutEditor.tsx:57-80` は `!@#$%^&*` とスペースを許すが、ポップアップ側（`useKeyboardNavigation.ts:115-127`）は記号を数字に戻して照合するため `!` は発火しない。スペースは Enter / Space の決定操作と衝突。対応: エディタ側で拒否。あわせて、Shift+数字が記号で届く時の対応表（`useKeyboardNavigation.ts:122-134`、テストが一度も通らない。2026-12-03 のカバレッジレビュー）を、エディタが許すキーで window スヌーズが効くことのテストで pin する (PR #204)
 - [x] 💡 🐛 [S] **削除ボタンのホバー色が効かない** - `SnoozedList.tsx:69-77` の `hover:text-[${hex}]` は実行時に組み立てるため Tailwind が生成しない（vivid / heatmap）。対応: リテラルのクラス名か inline style (PR #203)
   - E2E: ビルドチェックが要る（ビルド後の CSS にクラスが入っていること。unit test では Tailwind の生成を見られない）
