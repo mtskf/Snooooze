@@ -24,7 +24,7 @@
 
 ### 💡 Low
 
-- [ ] 💡 🔧 [S] **production で使っていない `recoverFromBackup` を削る** - `src/background/snoozeLogic.ts:412-417`。`storageLock` を取らずに `snoooze_v2` を read→write する export だが、呼ぶのはテストだけ（`snoozeLogic.safety.test.ts:140-164`、`:1118-1192`）。同じ修復は `getStorageV2`（`:91`、`:107`）がロック下で行う。`initStorage` のロック漏れは #161 で修正済み（`:435-449`）。将来ここを呼ぶコードが入ると、スヌーズを上書きする競合が戻る
+- [ ] 🚧 💡 🔧 [S] **production で使っていない `recoverFromBackup` を削る** - `src/background/snoozeLogic.ts:412-417`。`storageLock` を取らずに `snoooze_v2` を read→write する export だが、呼ぶのはテストだけ（`snoozeLogic.safety.test.ts:140-164`、`:1118-1192`）。同じ修復は `getStorageV2`（`:91`、`:107`）がロック下で行う。`initStorage` のロック漏れは #161 で修正済み（`:435-449`）。将来ここを呼ぶコードが入ると、スヌーズを上書きする競合が戻る (branch: refactor/drop-recover-from-backup)
   - 対応: `recoverFromBackup` を削除し、そのテストは `getSnoozedTabsV2` / `initStorage` 経由の修復に書き換える（`chooseRecoveredData` の選択規則のカバレッジは保つ）
   - Done when: `src` に `recoverFromBackup` が無く、修復の選択規則（現データ優先・バックアップからの借用・whole-backup の 2 段）のテストが公開経路で通っている
 - [ ] 💡 🐛 [S] **保存できない修復（quota）中の UI 応答** - 修復を保存できない時（whole-backup 修復で、保存済みの items が使えない場合）: 手動の group 復元は何も開かないのに成功を返す（`messages.ts`。main も同じ）。Options の一覧には未保存の修復結果が出るので、タイトルリンクで開けるが、削除は保存されずに残る。import（`importTabs`）が修復を初めて保存しても回復通知が出ない（一時的な書き込み失敗でも起きる）。Done when: 未保存の修復を UI に伝え、復元・削除の結果を正しく返し、import 経由の初回保存も通知されることをテストで確認する
