@@ -21,6 +21,9 @@ interface SnoozedListProps {
   empty?: React.ReactNode;
 }
 
+// title is optional in storage, so fall back to the URL rather than "Delete undefined".
+const tabName = (tab: SnoozedItemV2) => tab.title?.trim() || tab.url;
+
 const SnoozedList = React.memo(
   ({
     dayGroups = [],
@@ -75,7 +78,8 @@ const SnoozedList = React.memo(
                         <button
                           type="button"
                           disabled={!onRestoreGroup}
-                          aria-label={`Restore Window Group, ${groupItems.length} tabs`}
+                          // The time tells same-size groups apart
+                          aria-label={`Restore Window Group, ${groupItems.length} tabs, ${formatTime(groupItems[0].popTime, timezone)}`}
                           onClick={() => onRestoreGroup?.(groupId)}
                           className="flex flex-1 items-center gap-3 text-left rounded-sm enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
                         >
@@ -136,7 +140,7 @@ const SnoozedList = React.memo(
                             <Button
                               variant="ghost"
                               size="icon"
-                              aria-label={`Delete ${tab.title}`}
+                              aria-label={`Delete ${tabName(tab)}`}
                               onClick={() => onClearTab?.(tab)}
                               className={cn(
                                 "h-8 w-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground",
@@ -183,7 +187,7 @@ const SnoozedList = React.memo(
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={`Delete ${tab.title}`}
+                        aria-label={`Delete ${tabName(tab)}`}
                         onClick={() => onClearTab?.(tab)}
                         className={cn(
                           "h-8 w-8 text-muted-foreground transition-colors",

@@ -535,7 +535,9 @@ export default function Popup() {
             e.preventDefault();
             pickDateRef.current?.focus();
           }}
-          className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border"
+          // No exit animation: while it ran, Radix kept the calendar mounted, so Enter on
+          // the still-focused day could snooze after Escape, and a second Escape was eaten.
+          className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:!animate-none"
         >
           <DialogTitle className="sr-only">Pick a date</DialogTitle>
           <Calendar

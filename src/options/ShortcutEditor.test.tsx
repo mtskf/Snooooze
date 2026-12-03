@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import ShortcutEditor from './ShortcutEditor';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { toast } from 'sonner';
+import { SNOOZE_ACTIONS } from '@/utils/constants';
 
 // Mock dependencies
 vi.mock('sonner', () => ({
@@ -45,9 +46,6 @@ describe('ShortcutEditor', () => {
 
     expect(screen.getByText('Later today')).toBeInTheDocument();
 
-    // Find input associated with "Later today" row?
-    // The Input does not have ID or LabelFor.
-    // We can rely on display value.
     expect(screen.getByDisplayValue('L')).toBeInTheDocument();
     expect(screen.getByDisplayValue('T')).toBeInTheDocument();
   });
@@ -116,6 +114,9 @@ describe('ShortcutEditor', () => {
 
   it('labels each shortcut input with its action', () => {
     render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
+    for (const action of SNOOZE_ACTIONS) {
+      expect(screen.getByRole('textbox', { name: action.label })).toBeInTheDocument();
+    }
     expect(screen.getByRole('textbox', { name: 'Later today' })).toHaveValue('L');
   });
 });

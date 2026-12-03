@@ -368,13 +368,29 @@ describe('SnoozedList', () => {
       expect(screen.getByRole('button', { name: 'Delete Example Tab' })).toBeInTheDocument();
     });
 
+    it('names an untitled tab by its URL', () => {
+      // title is optional in storage
+      const untitled = { ...groupTab('u', ''), groupId: undefined };
+      render(
+        <SnoozedList
+          timezone="UTC"
+          dayGroups={[
+            { ...groupDayGroups[0], displayItems: [{ type: 'tab' as const, data: untitled }, ...groupDayGroups[0].displayItems] },
+          ]}
+          onClearTab={vi.fn()}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Delete https://example.com/u' })).toBeInTheDocument();
+    });
+
     it('restores a window group from the keyboard', async () => {
       const user = userEvent.setup();
       const onRestoreGroup = vi.fn();
       render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onRestoreGroup={onRestoreGroup} onClearGroup={vi.fn()} />);
 
       await user.tab();
-      expect(screen.getByRole('button', { name: /Restore Window Group/ })).toHaveFocus();
+      // The time tells same-size groups apart
+      expect(screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, \d{1,2}:\d{2}/ })).toHaveFocus();
       await user.keyboard('{Enter}');
       expect(onRestoreGroup).toHaveBeenCalledTimes(1);
       expect(onRestoreGroup).toHaveBeenCalledWith('g1');
