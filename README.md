@@ -1,115 +1,90 @@
 <div align="center">
-  <img src="src/assets/logo.svg" alt="Snooooze Logo" height="120" />
-  <h1 style="margin-top: 20px;">Snooooze</h1>
-  <p><strong>The modern, privacy-focused tab snoozer for pros.</strong><br>
-  Close tabs now. They reopen automatically when you're ready.</p>
-
+  <img src="src/assets/logo.svg" alt="Snooooze logo" height="120" />
+  <h1>Snooooze</h1>
+  <p><strong>Close a tab now. It reopens when you say.</strong></p>
   <p>
-    <a href="https://www.buymeacoffee.com/mtskf" target="_blank">
-      <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 48px !important;width: 174px !important;" />
-    </a>
-  </p>
-  <p>
-    <a href="https://mtskf.github.io/Snooooze/"><strong>🌐 Visit Website</strong></a>
-    &nbsp;•&nbsp;
-    <a href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk"><strong>📥 Chrome Web Store</strong></a>
-  </p>
-
-  <p>
-    <a href="https://github.com/mtskf/Snooooze/blob/main/LICENSE"><img src="https://img.shields.io/github/license/mtskf/Snooooze?style=flat-square&color=4F46E5" alt="License" /></a>
-    <a href="https://github.com/mtskf/Snooooze/releases"><img src="https://img.shields.io/badge/version-v0.3.5-blue.svg" alt="Version" /></a>
-    <a href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk"><img src="https://img.shields.io/badge/Chrome%20Web%20Store-Available-4285F4?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome Web Store" /></a>
-    <img src="https://img.shields.io/badge/Made%20with-Love-ff4081?style=flat-square" alt="Made with Love" />
+    <a href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk">Add to Chrome</a>
+    &nbsp;·&nbsp;
+    <a href="https://mtskf.github.io/Snooooze/">Website</a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/mtskf/Snooooze/issues">Report an issue</a>
   </p>
 </div>
 
----
+Snooooze is a Chrome extension. Snooze a tab and it closes, then reopens at the time you chose, such as tomorrow morning or next Monday. It's free and open source. Your tabs are stored on your computer, and there's no account.
 
-<br>
+## What it does
 
-## ✨ Why Snooooze?
+- Each snooze time has its own key, so snoozing a tab is one key press. You can change the keys in Options.
+- Hold Shift with any key to snooze every tab in the window. They come back together in a new window.
+- If a tab comes due while Chrome is closed or your computer is asleep, it opens as soon as Chrome is running again.
+- Tomorrow means 8:00 AM and this evening means 5:00 PM, unless you set other times in Options.
+- Options lists every snoozed tab. You can search the list, open a tab early or delete it, and Undo brings back one you deleted by mistake.
+- Export saves your snoozed tabs to a JSON file, and Import loads them back, on this computer or another one.
 
-Declutter your browser and your mind. **Snooooze** helps you focus on the task at hand by temporarily stashing tabs away until you actually need them. No more "I'll read this later" tabs clogging your RAM.
+Only ordinary web pages (http and https) can be snoozed. Chrome's own pages, such as Settings, stay open.
 
-- **⏱️ Smart Scheduling**: One-click presets for Later Today, Tomorrow, Weekend—or pick any custom date.
-- **🔄 Auto Restoration**: Tabs reopen automatically at the scheduled time—even if Chrome was closed or your Mac was sleeping.
-- **⚡️ Keyboard First**: Single-key shortcuts for instant snoozing. No clicking required.
-- **🔒 Privacy First**: All data stays on your device. No cloud, no tracking.
+Snoozed tabs and settings are kept in Chrome's storage on your own computer. There's no server and no tracking. See the [privacy policy](https://mtskf.github.io/Snooooze/privacy.html).
 
-<br>
+## Keys
 
-## 🚀 Key Features
+Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. Clicking the toolbar icon works too. Then press one key:
 
-| Feature | Description |
-| :--- | :--- |
-| **⏱️ Smart Scheduling** | Presets for "Later Today", "Tomorrow", "This Weekend", or pick a custom date. |
-| **🔄 Auto Restoration** | Tabs magically reappear at the scheduled time—even if your computer was sleeping. |
-| **🌍 Timezone Aware** | Automatically detects your system timezone. "8:00 AM" means *your* 8:00 AM, wherever you are. |
-| **📥 Inbox Zero** | View pending tabs in a clean list. Delete or restore them early if you change your mind. |
-| **💾 Backup & Export** | Export your data to JSON to transfer between devices or keep safe. |
+| Key | Snooze until |
+| :-- | :-- |
+| `L` | Later today (in an hour) |
+| `E` | This evening |
+| `T` | Tomorrow |
+| `S` | This weekend |
+| `N` | Next Monday |
+| `W` | In a week |
+| `M` | In a month |
+| `P` | Pick a date |
 
-<br>
+Hold `Shift` with any of these to snooze the whole window.
 
-## ⌨️ Shortcuts
+The letters can be changed in Options. The popup shortcut is set by Chrome, at `chrome://extensions/shortcuts`.
 
-Master the keyboard to manage your tabs at the speed of thought.
+## Development
 
-| Action | Shortcut |
-| :--- | :--- |
-| **Open Snooze Popup** | `Cmd` + `.` (Default) - *Customizable in Chrome Extensions* |
-| **Later Today** | `L` |
-| **This Evening** | `E` |
-| **Tomorrow** | `T` |
-| **This Weekend** | `S` |
-| **Next Monday** | `N` |
-| **In a Week** | `W` |
-| **In a Month** | `M` |
-| **Pick Date** | `P` |
-| **Snooze Window** | Hold `Shift` + any shortcut |
+You need Node.js and [pnpm](https://pnpm.io/).
 
-> **Tip**: Customize snooze shortcuts in **Snooze Settings**, and the global popup shortcut in **Chrome Extension Shortcuts**.
+```bash
+git clone https://github.com/mtskf/Snooooze.git
+cd Snooooze
+pnpm install
+pnpm build
+```
 
-<br>
+Then load the build in Chrome:
 
-## 🛠️ Installation & Development
+1. Open `chrome://extensions`.
+2. Turn on Developer mode (top right).
+3. Click Load unpacked and choose the `dist` folder.
 
-This extension is built with **React**, **Vite**, and **Tailwind CSS**.
+After a change, run `pnpm build` again and click the reload button on the extension's card. `pnpm dev` starts a plain Vite server and doesn't produce an extension you can load.
 
-1.  **Clone the repository**
-    ```bash
-    git clone https://github.com/mtskf/Snooooze.git
-    cd Snooooze
-    ```
+| Command | What it does |
+| :-- | :-- |
+| `pnpm exec vitest run` | Run the tests once (`pnpm test` keeps watching) |
+| `pnpm typecheck` | Check types |
+| `pnpm build` | Build the extension into `dist/` |
 
-2.  **Install dependencies**
-    ```bash
-    pnpm install
-    ```
+How the extension works inside, and why it's built that way, is written up in [`dev-docs/`](dev-docs/): [ARCHITECTURE.md](dev-docs/ARCHITECTURE.md), [SPEC.md](dev-docs/SPEC.md) and [DECISIONS.md](dev-docs/DECISIONS.md).
 
-3.  **Start Dev Server** (Hot Module Replacement)
-    ```bash
-    pnpm run dev
-    ```
+## Releasing
 
-4.  **Load in Chrome**
-    1.  Go to `chrome://extensions/`
-    2.  Enable **Developer mode** (top right)
-    3.  Click **Load unpacked**
-    4.  Select the `dist` directory.
+1. Set the new version in `package.json`, `public/manifest.json`, `docs/index.html` (the footer and `softwareVersion` in the JSON-LD) and the footer of `docs/ja/index.html`.
+2. Add the release to [`dev-docs/CHANGELOG.md`](dev-docs/CHANGELOG.md).
+3. Run `pnpm install --frozen-lockfile`, so the build uses exactly the locked dependencies.
+4. Run `pnpm build`.
+5. Zip the contents of `dist`: `cd dist && zip -r ../release/snooooze-vX.Y.Z.zip .`
+6. Upload the zip from `release/` in the Chrome Web Store developer dashboard.
 
-## 📦 Release Workflow
+## Support
 
-To create a new release for the Chrome Web Store:
+If Snooooze saves you some tabs, you can [buy me a coffee](https://www.buymeacoffee.com/mtskf).
 
-1.  **Bump Version**: Update version in `package.json` and `manifest.json`.
-2.  **Install**: Run `pnpm install --frozen-lockfile` so the build uses exactly the locked dependencies.
-3.  **Build**: Run `pnpm run build`.
-4.  **Package**: Zip the contents of the `dist` folder.
-    *   `cd dist && zip -r ../release/snooooze-vX.X.X-release.zip .`
-5.  **Upload**: Submit the zip file from the `release/` directory to the Chrome Web Store Dashboard.
+## License
 
-<br>
-
-## 📄 License
-
-MIT © [mtskf](https://github.com/mtskf)
+MIT © [mtskf](https://github.com/mtskf). See [LICENSE](LICENSE).
