@@ -24,7 +24,7 @@
 
 ### 💡 Low
 
-- [ ] 💡 🐛 [S] **仮想フォーカスと DOM フォーカスの不一致** - `useKeyboardNavigation.ts:96-105`。Tab で DOM フォーカスを A に移しても `focusedIndex` が B なら Enter で B がスヌーズされる。対応: roving tabindex で実フォーカスに一本化
+- [ ] 🚧 💡 🐛 [S] **仮想フォーカスと DOM フォーカスの不一致** - `useKeyboardNavigation.ts:96-105`。Tab で DOM フォーカスを A に移しても `focusedIndex` が B なら Enter で B がスヌーズされる。対応: roving tabindex で実フォーカスに一本化 (branch: fix/unify-popup-focus)
 - [ ] 💡 🐛 [S] **オプション画面の操作失敗がユーザーに見えない** - `Options.tsx:161-171, :188-196, :198-204`。全消去・削除・グループ復元・設定保存の失敗が `console.error` のみ。`Options.tsx:139` の `storage.removeSession` は await も catch も無い。対応: 各 catch で `toast.error`、`.catch` を追加
 - [ ] 💡 ✨ [S] **オプション一覧の空表示・件数・検索キー** - 検索 0 件でも「No snoozed tabs.」と出る（`SnoozedList.tsx:80-84`、フィルタ済みデータが同じ prop に入る `Options.tsx:255-262`）。総数は計算済み（`Options.tsx:265-267`）だが見出しは「Snoozed Items」だけ（`Options.tsx:298`）。対応: 空表示を 2 種類に（未スヌーズ / 「"foo" に一致なし」＋ Clear）、見出しに件数（`Snoozed · 23`、絞り込み中は `4 of 23`）、日見出しにも件数、`/` で検索にフォーカス・Esc でクリア。`SnoozedList` は presentational のまま（ADR-006、空表示は node で渡す）。Done when: 検索 0 件と本当の 0 件で表示が分かれることをテストで pin
 - [ ] 💡 🔧 [M] **storage 使用量が必要量の約 4 倍** - `snoozeLogic.ts:23, :176`。本体＋フルバックアップ 3 世代に加え favicon（data: URI のことが多い）も保存。新バックアップを書いてから古いものを削るため、上限付近でバックアップ書き込みが失敗する。対応: 先に古いバックアップを削る、data: favicon を保存しない（または `unlimitedStorage`）
