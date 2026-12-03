@@ -73,18 +73,6 @@ export interface ValidationResult {
 }
 
 /**
- * Storage recovery result from backup system
- */
-export interface RecoveryResult {
-  /** Whether recovery succeeded */
-  recovered: boolean;
-  /** Number of tabs recovered */
-  tabCount: number;
-  /** Whether sanitized backup was used (if primary backup invalid) */
-  sanitized?: boolean;
-}
-
-/**
  * Chrome tab object (subset of chrome.tabs.Tab)
  */
 export interface ChromeTab {

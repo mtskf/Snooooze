@@ -4,7 +4,7 @@
  * Core business logic for snoozing and restoring tabs.
  */
 
-import type { SnoozedItemV2, StorageV2, Settings, RecoveryResult } from '../types';
+import type { SnoozedItemV2, StorageV2, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
@@ -101,22 +101,23 @@ async function getStorageV2(): Promise<StorageV2> {
     return migrateLegacy(recovered);
   }
   // Fresh install: no key and no backup tab to bring back
-  if (raw === undefined && recovered.result.tabCount === 0) {
+  const recoveredCount = Object.keys(recovered.items).length;
+  if (raw === undefined && recoveredCount === 0) {
     return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
   }
 
-  unsavedRepairs.set(recovered.data, recovered.result.tabCount);
+  unsavedRepairs.set(recovered, recoveredCount);
 
   console.warn('Invalid V2 data, repairing:', validateSnoozedTabsV2(raw).errors);
   try {
-    await saveStorageV2(recovered.data);
+    await saveStorageV2(recovered);
   } catch (e) {
     // E.g. quota: still hand back the repaired data, so reads work and a deletion can save
     // a smaller store; the repair is retried on the next read. Nothing committed, so no notice yet.
     console.error('Failed to save repaired storage:', e);
-    if (!isPlainObject(raw) || !isPlainObject(raw.items)) unrestorableRepairs.add(recovered.data);
+    if (!isPlainObject(raw) || !isPlainObject(raw.items)) unrestorableRepairs.add(recovered);
   }
-  return recovered.data;
+  return recovered;
 }
 
 /**
@@ -125,15 +126,15 @@ async function getStorageV2(): Promise<StorageV2> {
  * migration removed it, and backups hold the tabs snoozed under V2. Keeping both loses neither.
  * Caller must hold storageLock.
  */
-async function migrateLegacy(fromBackup: { data: StorageV2; result: RecoveryResult }): Promise<StorageV2> {
+async function migrateLegacy(fromBackup: StorageV2): Promise<StorageV2> {
   console.log('Detected legacy data - migrating');
   // Falls back to the legacy key because V2 is absent or empty
   const migrated = await ensureValidStorage();
   // Chosen tie-break: on an ID clash the legacy item wins
-  const items = { ...fromBackup.data.items, ...migrated.items };
+  const items = { ...fromBackup.items, ...migrated.items };
   const data: StorageV2 = { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) };
   // A plain upgrade (no backup tab) stays silent; otherwise announce the merged store
-  if (fromBackup.result.tabCount > 0) unsavedRepairs.set(data, Object.keys(items).length);
+  if (Object.keys(fromBackup.items).length > 0) unsavedRepairs.set(data, Object.keys(items).length);
   // Removed only once V2 is saved, so a failed save keeps the legacy tabs for the next read
   await saveStorageV2(data);
   await storage.removeLocal('snoozedTabs');
@@ -358,7 +359,7 @@ export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?
  * item the current data has but cannot keep. Whole-backup recovery is the fallback for when
  * current data has no usable items map.
  */
-function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; result: RecoveryResult } {
+function chooseRecoveredData(all: Record<string, unknown>): StorageV2 {
   const backups = Object.keys(all)
     .filter(k => k.startsWith(BACKUP_PREFIX))
     .sort((a, b) => parseInt(b.replace(BACKUP_PREFIX, '')) - parseInt(a.replace(BACKUP_PREFIX, '')))
@@ -375,12 +376,8 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
       const source = sanitizedBackups.find(b => Object.hasOwn(b, id));
       if (source) items[id] = source[id];
     }
-    const tabCount = Object.keys(items).length;
-    return {
-      // Rebuilt from V2 maps, so it is V2 whatever the old tag said
-      data: { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) },
-      result: { recovered: true, tabCount, sanitized: true }
-    };
+    // Rebuilt from V2 maps, so it is V2 whatever the old tag said
+    return { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) };
   }
 
   // First pass: newest fully valid backup
@@ -388,8 +385,7 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
     if (validateSnoozedTabsV2(backup).valid) {
       // Its maps are valid V2, so it is stored as V2: an old tag would send it to the V1 migrator,
       // and future versions are unsupported (no downgrade path)
-      const data = { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
-      return { data, result: { recovered: true, tabCount: Object.keys(data.items).length } };
+      return { ...(backup as StorageV2), version: CURRENT_SCHEMA_VERSION };
     }
   }
 
@@ -403,20 +399,10 @@ function chooseRecoveredData(all: Record<string, unknown>): { data: StorageV2; r
   }
   if (best) {
     console.warn('No fully valid backup found. Recovered best available sanitized backup.');
-    return { data: best, result: { recovered: true, tabCount: Object.keys(best.items).length, sanitized: true } };
+    return best;
   }
 
-  return { data: { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} }, result: { recovered: false, tabCount: 0 } };
-}
-
-/**
- * Repairs corrupted snoozed tabs storage (see chooseRecoveredData). Caller must hold storageLock.
- */
-export async function recoverFromBackup(): Promise<RecoveryResult> {
-  const { data, result } = chooseRecoveredData(await storage.getLocal(null));
-  // saveStorageV2 also queues a backup, so tabs kept only in current data get one
-  await saveStorageV2(data);
-  return result;
+  return { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
 }
 
 /**
