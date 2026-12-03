@@ -155,10 +155,14 @@ export default function Options() {
   }, [fetchSnoozedTabs]);
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
+    const previous = settings[key];
     setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
     sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
       console.error('Failed to update settings:', error);
+      // Put back only this field, so the screen matches what is stored without undoing later changes
+      setSettings(prev => mergeSettings(prev, { [key]: previous }));
+      toast.error("Couldn't save setting");
     });
   };
 

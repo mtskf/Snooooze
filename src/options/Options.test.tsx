@@ -26,12 +26,12 @@ vi.mock('@/utils/StorageService', () => ({
 }));
 
 vi.mock('./TimeSettings', () => ({
-  default: ({ updateSetting = () => {} }: { updateSetting?: (key: string, value: string) => void }) => (
+  default: ({ settings = {}, updateSetting = () => {} }: { settings?: Record<string, unknown>; updateSetting?: (key: string, value: string) => void }) => (
     <button
       data-testid="test-update-setting"
       onClick={() => updateSetting('start-day', '9:00 AM')}
     >
-      Test Update Setting
+      Start day: {String(settings['start-day'])}
     </button>
   ),
 }));
@@ -581,6 +581,49 @@ describe('Options', () => {
 
     // Clean up
     window.location.hash = '';
+  });
+
+  it('puts the old value back and says so when a setting fails to save', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    window.location.hash = '#settings';
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'setSettings') {
+        callback?.({ error: 'quota exceeded' });
+        return;
+      }
+      baseImpl(message, callback);
+    });
+
+    render(<Options />);
+    const button = await screen.findByText('Start day: 8:00 AM');
+    fireEvent.click(button);
+
+    expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
+    expect(screen.getByTestId('test-update-setting')).toHaveTextContent('Start day: 8:00 AM');
+    act(() => { toast.dismiss(); });
+    window.location.hash = '';
+    consoleError.mockRestore();
+  });
+
+  it('tells the user when Delete All fails, instead of acting as if it was cancelled', async () => {
+    window.location.hash = '';
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    testGlobals.confirm = vi.fn().mockReturnValue(true);
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'clearAllSnoozedTabs') {
+        callback?.({ error: 'storage locked' });
+        return;
+      }
+      baseImpl(message, callback);
+    });
+
+    render(<Options />);
+    fireEvent.click(await screen.findByText('Delete All'));
+
+    await waitFor(() => expect(testGlobals.alert).toHaveBeenCalledWith("Couldn't delete snoozed tabs: storage locked"));
+    consoleError.mockRestore();
   });
 
   describe('FailedTabsDialog integration', () => {
