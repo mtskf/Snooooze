@@ -320,7 +320,7 @@ describe('Options', () => {
 
     const searchInput = screen.getByPlaceholderText('Search tabs...');
     fireEvent.change(searchInput, { target: { value: 'nomatch' } });
-    expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument();
+    expect(screen.queryByText('Example Tab')).not.toBeInTheDocument();
 
     const clearButton = container.querySelector('button.absolute');
     expect(clearButton).toBeTruthy();
@@ -329,6 +329,77 @@ describe('Options', () => {
     await waitFor(() => {
       expect(screen.getByText('Example Tab')).toBeInTheDocument();
     });
+  });
+
+  it('tells a search with no matches apart from having no snoozed tabs, and Clear brings the list back', async () => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'nomatch' } });
+
+    expect(screen.getByText('No tabs match "nomatch".')).toBeInTheDocument();
+    expect(screen.queryByText('No snoozed tabs.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect(screen.getByText('Example Tab')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search tabs...')).toHaveValue('');
+  });
+
+  it('says there are no snoozed tabs, not "no matches", when nothing is snoozed', async () => {
+    currentSnoozedData = { version: 2, items: {}, schedule: {} };
+    render(<Options />);
+
+    await waitFor(() => expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument());
+    expect(screen.queryByText(/No tabs match/)).not.toBeInTheDocument();
+  });
+
+  it('shows the total in the heading, and how many match while searching', async () => {
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        ...snoozedDataV2.items,
+        'tab-2': { ...snoozedDataV2.items['tab-1'], id: 'tab-2', url: 'https://other.org', title: 'Other' },
+      },
+      schedule: { '1704100000000': ['tab-1', 'tab-2'] },
+    };
+    render(<Options />);
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Snoozed · 2' })).toBeInTheDocument());
+
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'example' } });
+
+    expect(screen.getByRole('heading', { name: 'Snoozed · 1 of 2' })).toBeInTheDocument();
+  });
+
+  it('focuses search on "/" from outside a text field, and Esc in search clears it', async () => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+    const searchInput = screen.getByPlaceholderText('Search tabs...');
+    searchInput.blur();
+
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(searchInput).toHaveFocus();
+
+    fireEvent.change(searchInput, { target: { value: 'nomatch' } });
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    expect(searchInput).toHaveValue('');
+  });
+
+  it('types "/" into a text field instead of jumping to search', async () => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+    const searchInput = screen.getByPlaceholderText('Search tabs...');
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    other.focus();
+
+    const notPrevented = fireEvent.keyDown(other, { key: '/' });
+
+    expect(notPrevented).toBe(true);
+    expect(other).toHaveFocus();
+    expect(searchInput).not.toHaveFocus();
+    other.remove();
   });
 
   it('shows size warning alert from storage changes', async () => {
@@ -690,7 +761,7 @@ describe('Options', () => {
 
       // Wait for initial render
       await waitFor(() => {
-        expect(screen.getByText('Snoozed Items')).toBeInTheDocument();
+        expect(screen.getByText(/^Snoozed ·/)).toBeInTheDocument();
       });
 
       // Dialog should NOT be shown
@@ -736,7 +807,7 @@ describe('Options', () => {
       render(<Options />);
 
       await waitFor(() => {
-        expect(screen.getByText('Snoozed Items')).toBeInTheDocument();
+        expect(screen.getByText(/^Snoozed ·/)).toBeInTheDocument();
       });
 
       // Session storage should not be checked
@@ -774,7 +845,7 @@ describe('Options', () => {
     currentSnoozedData = { version: 2, items: {}, schedule: {} };
     fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
 
-    expect(await screen.findByText('Snoozed Items')).toBeInTheDocument();
+    expect(await screen.findByText(/^Snoozed ·/)).toBeInTheDocument();
     expect(screen.queryByText('Snoozed tabs could not be displayed')).not.toBeInTheDocument();
     expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'clearAllSnoozedTabs' }),

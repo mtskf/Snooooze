@@ -73,6 +73,7 @@ export default function Options() {
   });
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
 
   const fetchSnoozedTabs = useCallback(async () => {
     try {
@@ -262,10 +263,28 @@ export default function Options() {
     return selectSnoozedItemsByDay(filteredData, timezone);
   }, [filteredData, timezone]);
 
-  // Get tab count
-  const tabCount = useMemo(() => {
-    return selectTabCount(snoozedData);
-  }, [snoozedData]);
+  const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
+  const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
+  const isSearching = searchQuery.trim() !== "";
+
+  const clearSearch = () => {
+    setSearchQuery("");
+    searchInputRef.current?.focus();
+  };
+
+  // "/" jumps to search, unless the user is typing somewhere or a dialog is open
+  useEffect(() => {
+    if (activeTab !== "snoozed-tabs" || failedTabsDialogOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [activeTab, failedTabsDialogOpen]);
 
   return (
     <div className="w-[672px] mx-auto py-8">
@@ -308,14 +327,23 @@ export default function Options() {
         <TabsContent value="snoozed-tabs">
           <Card>
             <CardHeader>
-              <CardTitle>Snoozed Items</CardTitle>
+              <CardTitle>
+                Snoozed · {isSearching ? `${matchCount} of ${tabCount}` : tabCount}
+              </CardTitle>
               <div className="flex items-center justify-between pt-4">
                 <div className="relative w-[280px]">
                   <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
+                    ref={searchInputRef}
                     placeholder="Search tabs..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && searchQuery) {
+                        e.preventDefault();
+                        setSearchQuery("");
+                      }
+                    }}
                     className="pl-8 pr-8 h-9 text-xs"
                     autoFocus
                   />
@@ -394,6 +422,16 @@ export default function Options() {
                 onRestoreGroup={restoreGroup}
                 appearance={settings.appearance || "default"}
                 timezone={timezone}
+                empty={
+                  isSearching && tabCount > 0 ? (
+                    <>
+                      <p>No tabs match "{searchQuery.trim()}".</p>
+                      <Button variant="link" size="sm" onClick={clearSearch}>
+                        Clear search
+                      </Button>
+                    </>
+                  ) : undefined
+                }
               />
             </CardContent>
           </Card>

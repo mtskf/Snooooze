@@ -126,7 +126,9 @@ Defined in `constants.ts`:
 
 **UI Features:**
 
-- Search/filter snoozed items (by title/URL)
+- Search/filter snoozed items (by title/URL). `/` focuses the search box (unless typing in a field or a dialog is open); `Esc` in it clears the query
+- The list heading shows the total (`Snoozed · 23`), or matches out of the total while searching (`4 of 23`); each day heading shows its tab count, window-group tabs included
+- An empty list says why: "No snoozed tabs." when nothing is snoozed, or `No tabs match "<query>".` with a Clear search button when the search hides everything
 - Failed restore dialog (session storage → Options)
 - Undo delete (via `useUndoDelete`): delete is immediate; Undo in the 5s toast re-inserts the items with their original id, popTime and group (an overdue popTime restores on the next alarm). A failed delete replaces the Undo toast with an error
 - Clear all (with confirmation); a failure is reported in an alert, never silent like a cancel
