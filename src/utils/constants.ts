@@ -68,6 +68,14 @@ export const HEATMAP_COLORS = {
   "delete": "text-[#FF2F6D]",         // Critical
 } as const;
 
+// Hover colour of the delete buttons, per appearance. Spelled out in full because Tailwind only
+// generates class names it finds literally in the source, never ones assembled at runtime
+export const DELETE_HOVER_CLASSES = {
+  default: "hover:text-destructive",
+  vivid: "hover:text-[#F43F5E]",
+  heatmap: "hover:text-[#FF2F6D]",
+} as const;
+
 // Allowlist, not blocklist: any other scheme (chrome:, javascript:, data:, ...) can't be
 // reopened by tabs.create and would fail on every retry. No ftp: since Chrome dropped FTP (M95)
 export const RESTORABLE_PROTOCOLS = ['http:', 'https:'] as const;

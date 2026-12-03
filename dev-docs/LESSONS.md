@@ -3,6 +3,7 @@
 Key insights and patterns learned during development. Read this before starting any task.
 
 ## 🎨 UI & UX
+- **Literal Tailwind Classes**: Never assemble a class name at runtime (``hover:text-[${hex}]``): Tailwind only generates what it finds literally in the source. Unit tests stay green on this, so check the built CSS.
 - **Calendar & Dropdowns**: For `react-day-picker`, wrap native selects with styled containers (`relative > absolute invisible select`) to keep accessibility while matching design.
 - **Modals**: Stop propagation on `Escape` (`onKeyDown`) and use `tabIndex={-1}` to manage focus/closing behavior correctly (prevents closing parent popups).
 - **Modal Isolation**: Disable global keyboard handlers when modals are open to prevent conflicts.
