@@ -118,8 +118,14 @@ export function useKeyboardNavigation({
         return;
       }
 
-      // Digit-row keys match by position: Shift+digit types a layout-dependent symbol
-      if (/^Digit[0-9]$/.test(e.code)) {
+      // Digit-row keys fall back to their position: Shift+digit types a layout-dependent
+      // symbol. The typed key wins, so a symbol shortcut saved before the editor allowed
+      // only letters and digits still fires.
+      const isAssigned = (k: string) =>
+        items.some((i) => i.shortcuts.includes(k)) ||
+        k === pickDateShortcut?.toUpperCase() ||
+        k === snoozedItemsShortcut?.toUpperCase();
+      if (/^Digit[0-9]$/.test(e.code) && !isAssigned(key)) {
         key = e.code.slice(-1);
       }
 

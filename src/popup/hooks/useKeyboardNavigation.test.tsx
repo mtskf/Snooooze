@@ -234,6 +234,22 @@ describe('useKeyboardNavigation', () => {
     expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('digit', 'window');
   });
 
+  it('still fires a symbol shortcut saved on a digit-row key', () => {
+    const handlers = getHandlers();
+    render(
+      <Harness
+        items={[{ id: 'digit', shortcuts: ['9'] }, { id: 'paren', shortcuts: ['('] }]}
+        initialFocusedIndex={-1}
+        handlers={handlers}
+      />
+    );
+
+    fireEvent.keyDown(window, { key: '(', code: 'Digit9', shiftKey: true });
+
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('paren', 'window');
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
     'ignores every shortcut while %s is held',
     (modifier) => {
