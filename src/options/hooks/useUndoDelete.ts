@@ -11,8 +11,8 @@ function truncateTitle(title: string | undefined): string {
 }
 
 interface UseUndoDeleteProps {
-  onDeleteTab: (tab: SnoozedItemV2) => void;
-  onDeleteGroup: (groupId: string) => void;
+  onDeleteTab: (tab: SnoozedItemV2) => Promise<unknown>;
+  onDeleteGroup: (groupId: string) => Promise<unknown>;
   onUndo: (items: SnoozedItemV2[]) => Promise<unknown>;
 }
 
@@ -27,16 +27,17 @@ interface UseUndoDeleteReturn {
  * The delete is never deferred to the toast closing: a message sent while the
  * page is being torn down is dropped when the service worker is asleep, so
  * nothing may depend on the page staying alive. Storage stays the single
- * source of truth and the toast is UI only.
+ * source of truth and the toast is UI only. A failed delete replaces its Undo
+ * toast with an error, since there is nothing to undo.
  */
 export function useUndoDelete({
   onDeleteTab,
   onDeleteGroup,
   onUndo,
 }: UseUndoDeleteProps): UseUndoDeleteReturn {
-  const showUndoToast = useCallback(
-    (message: string, items: SnoozedItemV2[]) => {
-      toast(message, {
+  const deleteWithUndo = useCallback(
+    (remove: Promise<unknown>, label: string, items: SnoozedItemV2[]) => {
+      const id = toast(`${label} deleted`, {
         duration: UNDO_TOAST_MS,
         action: {
           label: 'Undo',
@@ -48,24 +49,26 @@ export function useUndoDelete({
           },
         },
       });
+      remove.catch((error) => {
+        console.error('Failed to delete:', error);
+        toast.error(`Couldn't delete: ${label}`, { id });
+      });
     },
     [onUndo]
   );
 
   const deleteTab = useCallback(
     (tab: SnoozedItemV2) => {
-      onDeleteTab(tab);
-      showUndoToast(`"${truncateTitle(tab.title)}" deleted`, [tab]);
+      deleteWithUndo(onDeleteTab(tab), `"${truncateTitle(tab.title)}"`, [tab]);
     },
-    [onDeleteTab, showUndoToast]
+    [onDeleteTab, deleteWithUndo]
   );
 
   const deleteGroup = useCallback(
     (groupId: string, tabs: SnoozedItemV2[]) => {
-      onDeleteGroup(groupId);
-      showUndoToast(`Window group (${tabs.length} tabs) deleted`, tabs);
+      deleteWithUndo(onDeleteGroup(groupId), `Window group (${tabs.length} tabs)`, tabs);
     },
-    [onDeleteGroup, showUndoToast]
+    [onDeleteGroup, deleteWithUndo]
   );
 
   return { deleteTab, deleteGroup };

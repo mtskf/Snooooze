@@ -17,12 +17,12 @@ const tab: SnoozedItemV2 = {
 };
 
 interface HarnessProps {
-  onDeleteTab: (tab: SnoozedItemV2) => void;
+  onDeleteTab: (tab: SnoozedItemV2) => Promise<unknown>;
   onUndo: (items: SnoozedItemV2[]) => Promise<unknown>;
 }
 
 function Harness({ onDeleteTab, onUndo }: HarnessProps) {
-  const { deleteTab } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn(), onUndo });
+  const { deleteTab } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn().mockResolvedValue(undefined), onUndo });
   return (
     <>
       <button onClick={() => deleteTab(tab)}>delete</button>
@@ -32,12 +32,12 @@ function Harness({ onDeleteTab, onUndo }: HarnessProps) {
 }
 
 describe('useUndoDelete with the real sonner Toaster', () => {
-  let onDeleteTab: ReturnType<typeof vi.fn<(tab: SnoozedItemV2) => void>>;
+  let onDeleteTab: ReturnType<typeof vi.fn<(tab: SnoozedItemV2) => Promise<unknown>>>;
   let onUndo: ReturnType<typeof vi.fn<(items: SnoozedItemV2[]) => Promise<unknown>>>;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    onDeleteTab = vi.fn();
+    onDeleteTab = vi.fn().mockResolvedValue(undefined);
     onUndo = vi.fn().mockResolvedValue(undefined);
   });
 

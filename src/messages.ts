@@ -7,6 +7,7 @@
 
 import type {
   StorageV2,
+  SnoozedTabsResponse,
   Settings,
   SnoozedItemV2,
   SuccessResponse,
@@ -152,7 +153,7 @@ interface SnoozeTabInput {
  * Service dependencies for message handlers
  */
 export interface MessageServices {
-  getSnoozedTabsV2: () => Promise<StorageV2>;
+  getSnoozedTabsV2: () => Promise<SnoozedTabsResponse>;
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;

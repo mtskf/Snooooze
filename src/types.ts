@@ -163,6 +163,15 @@ export interface GetSnoozedTabsV2Request {
 }
 
 /**
+ * Response: snoozed tabs for the page.
+ * unsaved: a repair recovered these tabs but could not save them (e.g. storage full), so
+ * restoring or deleting them fails until it is saved. Never part of stored or exported data.
+ */
+export interface SnoozedTabsResponse extends StorageV2 {
+  unsaved?: true;
+}
+
+/**
  * Request: Import tabs (V1/V2 format, merged with existing)
  */
 export interface ImportTabsRequest {
@@ -299,6 +308,7 @@ export interface ErrorResponse {
  */
 export type MessageResponse =
   | StorageV2
+  | SnoozedTabsResponse
   | Settings
   | SuccessResponse
   | ErrorResponse

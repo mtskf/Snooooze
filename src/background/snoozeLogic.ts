@@ -4,7 +4,7 @@
  * Core business logic for snoozing and restoring tabs.
  */
 
-import type { SnoozedItemV2, StorageV2, Settings } from '../types';
+import type { SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
@@ -228,17 +228,19 @@ async function rotateBackups(data: StorageV2): Promise<void> {
 }
 
 /**
- * Gets snoozed tabs in V2 format, repairing the store first if it is invalid
+ * Gets snoozed tabs for the page, repairing the store first if it is invalid.
+ * unsaved marks a repair whose tabs cannot be restored or deleted until it is saved.
  */
-export async function getSnoozedTabsV2(): Promise<StorageV2> {
-  return withStorageLock(getStorageV2);
+export async function getSnoozedTabsV2(): Promise<SnoozedTabsResponse> {
+  const data = await withStorageLock(getStorageV2);
+  return unrestorableRepairs.has(data) ? { ...data, unsaved: true } : data;
 }
 
 /**
- * Gets export data (validated V2 format)
+ * Gets export data (validated V2 format). Includes an unsaved repair, so the user can keep it.
  */
 export async function getExportData(): Promise<StorageV2> {
-  return await getSnoozedTabsV2();
+  return withStorageLock(getStorageV2);
 }
 
 interface ImportResult {
@@ -307,9 +309,9 @@ export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?
     // Get existing data (inside lock to ensure consistency)
     const existingData = await getStorageV2();
 
-    // Merge with collision handling
-    const mergedItems = { ...existingData.items };
-    const mergedSchedule = { ...existingData.schedule };
+    // Merged in place: if existingData is an unsaved repair, saving it announces the recovery
+    const mergedItems = existingData.items;
+    const mergedSchedule = existingData.schedule;
     const addedIds: string[] = [];
 
     for (const [originalId, item] of Object.entries(importV2Data.items)) {
@@ -332,13 +334,7 @@ export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?
       addedIds.push(finalId);
     }
 
-    // Save merged data
-    const mergedData: StorageV2 = {
-      version: CURRENT_SCHEMA_VERSION,
-      items: mergedItems,
-      schedule: mergedSchedule
-    };
-    await saveChanges(mergedData, addedIds);
+    await saveChanges(existingData, addedIds);
   });
 
   storageLock = task.catch(() => { /* ignore */ });
@@ -884,22 +880,25 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
   return Object.values(v2Data.items).filter(item => item.groupId === groupId);
 }
 
+// Rejects when the group was not opened, so the page can tell the user
 export async function restoreWindowGroup(groupId: string): Promise<void> {
   // Shares popCheck's lock: an alarm restoring the same group at the same time would open it twice
   return withRestoreLock(async () => {
     const v2Data = await withStorageLock(getStorageV2);
     // Same guard as popCheck: removing the group could not commit, so it would reopen on every click
-    if (unrestorableRepairs.has(v2Data)) return;
+    if (unrestorableRepairs.has(v2Data)) {
+      throw new Error('Recovered tabs cannot be restored until they are saved');
+    }
 
     const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
+    // Already restored (e.g. by the alarm) or deleted: nothing left to open
     if (groupTabs.length === 0) return;
 
-    if (await openGroupWindow(groupTabs)) {
-      await removeWindowGroup(groupId);
-    } else {
+    if (!(await openGroupWindow(groupTabs))) {
       // The group stays snoozed, so the user can try again
-      console.warn(`Failed to restore group ${groupId} manually after ${MAX_RETRIES} retries`);
+      throw new Error(`Failed to restore group ${groupId} after ${MAX_RETRIES} retries`);
     }
+    await removeWindowGroup(groupId);
   });
 }
 
