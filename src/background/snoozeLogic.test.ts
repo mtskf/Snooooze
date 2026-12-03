@@ -10,6 +10,7 @@ import {
   removeWindowGroup,
   getSettings,
   importTabs,
+  MAX_IMPORT_ITEMS,
   getExportData,
 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
@@ -1185,6 +1186,42 @@ describe('snoozeLogic.js (V2)', () => {
 
             expect(result.success).toBe(true);
             expect(result.addedCount).toBe(0);
+        });
+
+        test('dry run counts the tabs and the already-due ones without saving', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({
+                snoooze_v2: { version: 2, items: {}, schedule: {} }
+            });
+            const importData = {
+                version: 2,
+                items: {
+                    'past': createItem('past', 0),
+                    'now': createItem('now', MOCK_TIME),
+                    'future': createItem('future', MOCK_TIME + 1000)
+                },
+                schedule: { 0: ['past'], [MOCK_TIME]: ['now'], [MOCK_TIME + 1000]: ['future'] }
+            };
+
+            const result = await importTabs(importData, { dryRun: true });
+
+            expect(result).toEqual({ success: true, addedCount: 3, dueCount: 2 });
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+        });
+
+        test('rejects a file over the per-import limit before saving', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({
+                snoooze_v2: { version: 2, items: {}, schedule: {} }
+            });
+            const items: Record<string, SnoozedItemV2> = {};
+            for (let i = 0; i <= MAX_IMPORT_ITEMS; i++) {
+                items[`tab-${i}`] = createItem(`tab-${i}`, 0);
+            }
+
+            const result = await importTabs({ version: 2, items, schedule: { 0: Object.keys(items) } });
+
+            expect(result.success).toBe(false);
+            expect(result.error).toContain(`up to ${MAX_IMPORT_ITEMS}`);
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
 
         test('rejects invalid data structure', async () => {
