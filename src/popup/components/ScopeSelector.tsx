@@ -13,7 +13,10 @@ interface ScopeSelectorProps {
 
 export function ScopeSelector({ scope, setScope }: ScopeSelectorProps) {
   return (
+    // Horizontal: Radix then leaves Up/Down alone, so they always move focus
+    // into the snooze options (useKeyboardNavigation) instead of flipping scope.
     <RadioGroup
+      orientation="horizontal"
       value={scope}
       onValueChange={(value) => setScope(value as Scope)}
       className="grid grid-cols-2 gap-3"
