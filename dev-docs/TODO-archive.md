@@ -85,6 +85,7 @@ Completed / superseded entries moved out of the active TODO file. Newest first.
 - [x] 🚨 🐛 [S] **通知アイコンのパス誤りで復元タブが無限に再オープンしうる** - `snoozeLogic.ts:55, :763` と `serviceWorker.ts:106` の `iconUrl: 'assets/icon128.png'` はビルドに存在しない（実体は `assets/icons/icon128.png`）。`notifications.create` が失敗すると（未検証: Chrome は画像を読めないと reject する）、`restoreTabs` の `handleFailedTabs`（:686）が cleanup（:690）より前で throw し、復元済みタブが storage から消えず毎分再オープンされる。storage 警告・リカバリー通知も表示されない。対応: パスを直し、cleanup を通知より先かつ finally で実行。`popCheck` に catch を追加 (PR #154)
 
 ## 🗑 Resolved / Invalid
+- ~~💡 🔧 plugin marketplace の固定 SHA を上げる手順が無い~~ — INVALID: 固定 SHA を持っていた `.github/workflows/claude-code-review.yml` を、使っていない設定の削除で消したので、上げる対象が無くなった（2026-12-03）
 - ~~💡 🔧 storageLock未適用の初期化経路~~ — RESOLVED: #161 で `initStorage` の read→write が `withStorageLock` の中に入った（`snoozeLogic.ts:435-449`、スヌーズとの競合は `snoozeLogic.safety.test.ts` で pin 済み）。残る `recoverFromBackup` は production から呼ばれないので、削除の entry に分けた（2026-12-03、Fable の確認）
 - ~~⚠️ 🐛 復元先ウィンドウの種類を絞っていない~~ — INVALID: 実機（Chromium 145.0.7632.6、拡張をロードしアラームで `popCheck`）で再現しない。popup に `tabs.create({windowId})` しても Chrome が normal window に振り替える（無ければ作る）ため、3 回失敗も再スケジュールも起きない。devtools は `getLastFocused()` の既定で対象外。`windowTypes: ['normal']` を付けると popup だけの時に `windows.create({})` の fallback に入り、空の `chrome://newtab/` が 1 枚増える（悪化）。未検証: 他の Chromium 系ブラウザ、旧 Chrome、`app` window、incognito。実環境で再スケジュールのループが報告されたら再オープン
 - ~~⚠️ 🐛 `popCheck` の二重実行~~ — RESOLVED: #154 で `isRestoring = true` が最初の await より前に移り、二重実行の窓は無くなった
