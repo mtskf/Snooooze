@@ -1,26 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Globe, type LucideIcon } from "lucide-react";
-
-/**
- * Validates that a URL is safe for use as an image source.
- * Only allows https and chrome-extension protocols.
- *
- * @param url - URL to validate
- * @returns true if the URL uses a safe protocol, false otherwise
- *
- * @security Blocks javascript:, data: and other schemes (XSS), and http: so the
- * favicon request is never sent in plaintext. The privacy policy (docs/privacy.html)
- * describes this request; keep the two in sync.
- */
-function isSafeFaviconUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return ["https:", "chrome-extension:"].includes(parsed.protocol);
-  } catch {
-    // Invalid URL format
-    return false;
-  }
-}
+import { isDisplayableFavicon } from "../utils/validation";
 
 /**
  * Props for the FaviconImage component
@@ -106,7 +86,7 @@ export function FaviconImage({
   }, [src]);
 
   // Show fallback icon if no src provided, unsafe URL, or image failed to load
-  if (!src || !isSafeFaviconUrl(src) || hasError) {
+  if (!src || !isDisplayableFavicon(src) || hasError) {
     return <FallbackIcon className={fallbackClassName ?? className} />;
   }
 

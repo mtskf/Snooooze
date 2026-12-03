@@ -7,7 +7,7 @@
 import type { SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
-import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch } from '../utils/validation';
+import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch, isDisplayableFavicon } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults, mergeSettings } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
@@ -212,15 +212,13 @@ async function rotateBackups(data: StorageV2): Promise<void> {
         return tsB - tsA; // Newest first
       });
 
-    // Create new backup
-    const newBackupKey = `${BACKUP_PREFIX}${Date.now()}`;
-    await storage.setLocal({ [newBackupKey]: dataToBackup });
-
-    // Delete old backups beyond BACKUP_COUNT
-    const keysToDelete = backupKeys.slice(BACKUP_COUNT - 1); // -1 because we just added one
+    // Oldest first, leaving room for the new one: near the quota, writing first would fail
+    // and the backups would stop rotating while the store keeps changing
+    const keysToDelete = backupKeys.slice(BACKUP_COUNT - 1);
     if (keysToDelete.length > 0) {
       await storage.removeLocal(keysToDelete);
     }
+    await storage.setLocal({ [`${BACKUP_PREFIX}${Date.now()}`]: dataToBackup });
   } catch (e) {
     // Backup failed, but don't crash the extension
     console.warn('Backup rotation failed:', e);
@@ -443,6 +441,10 @@ export async function initStorage(): Promise<void> {
     if (unsavedRepairs.has(data)) {
       await saveStorageV2(data).catch(e => console.error('Failed to save repaired storage at startup:', e));
     } else {
+      // Drops favicons stored before only displayable ones were kept
+      for (const item of Object.values(data.items)) {
+        if (item.favicon && !isDisplayableFavicon(item.favicon)) delete item.favicon;
+      }
       await storage.setLocal({ snoooze_v2: data });
     }
   });
@@ -543,7 +545,8 @@ async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | nul
       id: id,
       url: tab.url,
       title: tab.title,
-      favicon: tab.favIconUrl || tab.favicon,
+      // Only favicons the list can show: a data: URI is never shown and can outweigh the item
+      favicon: [tab.favIconUrl, tab.favicon].find(isDisplayableFavicon),
       creationTime: new Date().getTime(),
       popTime: popTime.getTime(),
       groupId: groupId,
