@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import Popup from './Popup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
@@ -310,6 +311,82 @@ describe('Popup', () => {
     fireEvent.keyUp(window, { key: 'Shift' });
 
     expect(windowScope).toHaveAttribute('aria-checked', 'true');
+  });
+
+  describe('keyboard focus', () => {
+    const option = (name: RegExp) => screen.getByRole('button', { name });
+
+    it('snoozes the option that has focus, not the one the arrows last reached', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.keyboard('{ArrowDown}');
+      option(/In a week/).focus(); // e.g. Tab moved focus elsewhere
+      await user.keyboard('{Enter}');
+
+      await waitFor(() => expect(getTime).toHaveBeenCalled());
+      expect(getTime).toHaveBeenCalledTimes(1);
+      expect(getTime).toHaveBeenCalledWith('in-a-week');
+    });
+
+    it('moves focus through the options with the arrow keys, wrapping at the ends', async () => {
+      const user = userEvent.setup();
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.keyboard('{ArrowDown}');
+      expect(option(/Later today/)).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(option(/Pick Date/)).toHaveFocus();
+      await user.keyboard('{ArrowDown}');
+      expect(option(/Later today/)).toHaveFocus();
+    });
+
+    it('moves from a focused scope radio into the options, leaving the scope as it was', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      document.getElementById('scope-selected')!.focus();
+      await user.keyboard('{ArrowDown}');
+
+      expect(option(/Later today/)).toHaveFocus();
+      expect(document.getElementById('scope-selected')).toHaveAttribute('data-state', 'checked');
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('later-today'));
+    });
+
+    it('opens the calendar for the window scope on Shift+Enter at Pick Date', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      calendarState.pick = new Date(2100, 0, 1);
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.keyboard('{ArrowUp}{Shift>}{Enter}{/Shift}');
+      await user.click(await screen.findByText('Mock Calendar'));
+
+      // Window scope queries the whole window, not just the highlighted tabs.
+      await waitFor(() => expect(global.chrome.tabs.query).toHaveBeenCalled());
+      expect(vi.mocked(global.chrome.tabs.query).mock.calls[0][0]).toEqual({ currentWindow: true });
+    });
+
+    it('keeps the options as one tab stop that remembers the last focused option', async () => {
+      const user = userEvent.setup();
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      const tabStops = screen
+        .getAllByRole('button')
+        .filter((b) => /Later today|Tomorrow|morning|evening|weekend|Monday|In a|Pick Date/.test(b.textContent ?? ''))
+        .filter((b) => b.tabIndex === 0);
+      expect(tabStops).toHaveLength(1);
+      expect(tabStops[0]).toHaveFocus();
+    });
   });
 
   describe('closing after a snooze', () => {

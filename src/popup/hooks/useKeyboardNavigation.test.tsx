@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useKeyboardNavigation } from './useKeyboardNavigation';
@@ -11,14 +11,12 @@ interface SnoozeItem {
 
 interface HarnessProps {
   items: SnoozeItem[];
-  initialFocusedIndex?: number;
   initialScope?: Scope;
   initialCalendarOpen?: boolean;
   pickDateShortcut?: string | null;
   snoozedItemsShortcut?: string | null;
   settingsShortcut?: string | null;
   handlers: {
-    handleSnooze: (id: string) => void;
     handleSnoozeWithScope: (id: string, scope: Scope) => void;
     handleOneMinuteSnooze: (scope: Scope) => void;
   };
@@ -26,7 +24,6 @@ interface HarnessProps {
 
 function Harness({
   items,
-  initialFocusedIndex = 0,
   initialScope = 'selected',
   initialCalendarOpen = false,
   pickDateShortcut = null,
@@ -34,7 +31,7 @@ function Harness({
   settingsShortcut = null,
   handlers,
 }: HarnessProps) {
-  const [focusedIndex, setFocusedIndex] = useState(initialFocusedIndex);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const [selectedScope, setSelectedScope] = useState<Scope>(initialScope);
   const [isShiftHeld, setShiftHeld] = useState(false);
   const scope: Scope = isShiftHeld ? 'window' : selectedScope;
@@ -43,12 +40,10 @@ function Harness({
 
   useKeyboardNavigation({
     items,
-    focusedIndex,
-    setFocusedIndex,
+    optionsRef,
     setShiftHeld,
     selectScope: setSelectedScope,
     scope,
-    handleSnooze: handlers.handleSnooze,
     handleSnoozeWithScope: handlers.handleSnoozeWithScope,
     handleOneMinuteSnooze: handlers.handleOneMinuteSnooze,
     setIsCalendarOpen,
@@ -61,7 +56,11 @@ function Harness({
 
   return (
     <div>
-      <div data-testid="focused">{focusedIndex}</div>
+      <div ref={optionsRef}>
+        {items.map((item) => (
+          <button key={item.id}>{item.id}</button>
+        ))}
+      </div>
       <div data-testid="scope">{scope}</div>
       <div data-testid="calendar-open">{String(isCalendarOpen)}</div>
       <div data-testid="calendar-scope">{calendarScope}</div>
@@ -76,7 +75,6 @@ const baseItems: SnoozeItem[] = [
 ];
 
 const getHandlers = () => ({
-  handleSnooze: vi.fn(),
   handleSnoozeWithScope: vi.fn(),
   handleOneMinuteSnooze: vi.fn(),
 });
@@ -113,46 +111,36 @@ describe('useKeyboardNavigation', () => {
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByTestId('scope')).toHaveTextContent('selected');
 
+    const [later, tomorrow] = screen.getAllByRole('button');
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(screen.getByTestId('focused')).toHaveTextContent('1');
+    expect(later).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(tomorrow).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(later).toHaveFocus();
 
     fireEvent.keyDown(window, { key: 'ArrowUp' });
-    expect(screen.getByTestId('focused')).toHaveTextContent('0');
-
-    fireEvent.keyDown(window, { key: 'ArrowUp' });
-    expect(screen.getByTestId('focused')).toHaveTextContent('2');
+    expect(tomorrow).toHaveFocus();
   });
 
-  it('snoozes focused item on Enter and respects input focus', () => {
-    const handlers = getHandlers();
-    render(
-      <Harness
-        items={baseItems}
-        handlers={handlers}
-      />
-    );
+  it('enters the options at the bottom on ArrowUp', () => {
+    render(<Harness items={baseItems} handlers={getHandlers()} />);
 
-    fireEvent.keyDown(window, { key: 'Enter' });
-    expect(handlers.handleSnooze).toHaveBeenCalledWith('later');
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+
+    expect(screen.getByRole('button', { name: 'tomorrow' })).toHaveFocus();
+  });
+
+  it('leaves arrow keys to a focused input', () => {
+    render(<Harness items={baseItems} handlers={getHandlers()} />);
 
     const input = screen.getByTestId('input');
+    input.focus();
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(screen.getByTestId('focused')).toHaveTextContent('0');
-  });
 
-  it('opens calendar from focused pick date option', () => {
-    const handlers = getHandlers();
-    render(
-      <Harness
-        items={baseItems}
-        initialFocusedIndex={baseItems.length}
-        handlers={handlers}
-      />
-    );
-
-    fireEvent.keyDown(window, { key: 'Enter', shiftKey: true });
-    expect(screen.getByTestId('calendar-open')).toHaveTextContent('true');
-    expect(screen.getByTestId('calendar-scope')).toHaveTextContent('window');
+    expect(input).toHaveFocus();
   });
 
   it('honors shortcut key for pick date', () => {
@@ -250,7 +238,7 @@ describe('useKeyboardNavigation', () => {
     ['8', '(', 'Digit8'],
   ])('snoozes the window on Shift+%s whatever symbol it types (%s)', (digit, symbol, code) => {
     const handlers = getHandlers();
-    render(<Harness items={[{ id: 'digit', shortcuts: [digit] }]} initialFocusedIndex={-1} handlers={handlers} />);
+    render(<Harness items={[{ id: 'digit', shortcuts: [digit] }]} handlers={handlers} />);
 
     fireEvent.keyDown(window, { key: symbol, code, shiftKey: true });
 
@@ -262,7 +250,7 @@ describe('useKeyboardNavigation', () => {
     render(
       <Harness
         items={[{ id: 'digit', shortcuts: ['9'] }, { id: 'paren', shortcuts: ['('] }]}
-        initialFocusedIndex={-1}
+       
         handlers={handlers}
       />
     );
@@ -291,10 +279,9 @@ describe('useKeyboardNavigation', () => {
         fireEvent.keyDown(window, { key, [modifier]: true });
       }
 
-      expect(handlers.handleSnooze).not.toHaveBeenCalled();
       expect(handlers.handleSnoozeWithScope).not.toHaveBeenCalled();
       expect(screen.getByTestId('calendar-open')).toHaveTextContent('false');
-      expect(screen.getByTestId('focused')).toHaveTextContent('0');
+      expect(document.body).toHaveFocus();
       expect(screen.getByTestId('scope')).toHaveTextContent('selected');
       expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
       expect(chrome.tabs.create).not.toHaveBeenCalled();
@@ -333,7 +320,7 @@ describe('useKeyboardNavigation', () => {
     );
 
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(screen.getByTestId('focused')).toHaveTextContent('0');
+    expect(document.body).toHaveFocus();
 
     vi.useRealTimers();
   });
