@@ -24,7 +24,7 @@
 
 ### 💡 Low
 
-- [ ] 💡 🧪 [S] **#177（手動のグループ復元と popCheck の直列化）を実ブラウザで確認** - #177 は「使う `chrome.windows.create` / `remove` は自動復元と同じ」としてブラウザ確認を省いたが、手動復元と 1 分ごとの alarm の競合、タブが欠けたウィンドウを閉じる経路は実際の windows / alarms の挙動に依る。対応: テンポラリのビルドを読み込み、期限の来たグループを alarm の直前にオプション画面から手動復元して、ウィンドウが 1 つだけ開くこと、開けない URL を混ぜたグループで中途半端なウィンドウが残らずグループがスヌーズのまま残ることを見る（#181 の CDP 手順を流用できる）。Done when: 結果を TODO の完了記録か PR に残している。コードの変更が要ると分かったら別 entry にする
+- [ ] 🚧 💡 🧪 [S] **#177（手動のグループ復元と popCheck の直列化）を実ブラウザで確認** - #177 は「使う `chrome.windows.create` / `remove` は自動復元と同じ」としてブラウザ確認を省いたが、手動復元と 1 分ごとの alarm の競合、タブが欠けたウィンドウを閉じる経路は実際の windows / alarms の挙動に依る。対応: テンポラリのビルドを読み込み、期限の来たグループを alarm の直前にオプション画面から手動復元して、ウィンドウが 1 つだけ開くこと、開けない URL を混ぜたグループで中途半端なウィンドウが残らずグループがスヌーズのまま残ることを見る（#181 の CDP 手順を流用できる）。Done when: 結果を TODO の完了記録か PR に残している。コードの変更が要ると分かったら別 entry にする (branch: test/verify-group-restore-browser)
 
 - [ ] 💡 🔧 [S] **production で使っていない `recoverFromBackup` を削る** - `src/background/snoozeLogic.ts:412-417`。`storageLock` を取らずに `snoooze_v2` を read→write する export だが、呼ぶのはテストだけ（`snoozeLogic.safety.test.ts:140-164`、`:1118-1192`）。同じ修復は `getStorageV2`（`:91`、`:107`）がロック下で行う。`initStorage` のロック漏れは #161 で修正済み（`:435-449`）。将来ここを呼ぶコードが入ると、スヌーズを上書きする競合が戻る
   - 対応: `recoverFromBackup` を削除し、そのテストは `getSnoozedTabsV2` / `initStorage` 経由の修復に書き換える（`chooseRecoveredData` の選択規則のカバレッジは保つ）
