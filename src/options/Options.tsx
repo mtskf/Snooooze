@@ -54,6 +54,8 @@ interface FailedTab {
   favicon?: string;
 }
 
+type ImportResponse = { success: boolean; addedCount?: number; dueCount?: number; error?: string };
+
 export default function Options() {
   const [snoozedData, setSnoozedData] = useState<StorageV2>({ version: 2, items: {}, schedule: {} });
   const [searchQuery, setSearchQuery] = useState("");
@@ -208,9 +210,19 @@ export default function Options() {
       // Read raw JSON (no validation, background handles it)
       const rawData = await StorageService.readJsonFile(file);
 
-      // Show confirmation dialog
+      // Dry run first: the confirm states what the file will do, including how many tabs open right away
+      const preview = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData, dryRun: true }) as ImportResponse;
+      if (!preview.success || !preview.addedCount) {
+        alert(preview.success ? "No tabs to import." : `Import failed: ${preview.error}`);
+        event.target.value = "";
+        return;
+      }
+
+      const dueNote = preview.dueCount
+        ? ` ${preview.dueCount} of them are already due and will open within a minute.`
+        : "";
       const confirmed = confirm(
-        "インポートしたタブを既存データにマージします。ID衝突時は新しいIDが割り当てられます。"
+        `Add ${preview.addedCount} tabs to your snoozed tabs?${dueNote}`
       );
 
       if (!confirmed) {
@@ -219,7 +231,7 @@ export default function Options() {
       }
 
       // Send to background for validation, migration, and merge
-      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as { success: boolean; addedCount?: number; error?: string };
+      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as ImportResponse;
 
       if (result.success) {
         alert(`Imported ${result.addedCount} tabs successfully!`);

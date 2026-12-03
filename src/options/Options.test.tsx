@@ -192,7 +192,8 @@ describe('Options', () => {
         return;
       }
       if (message.action === 'importTabs') {
-        if (callback) callback({ success: true, addedCount: 1 });
+        const dryRun = (message as { dryRun?: boolean }).dryRun;
+        if (callback) callback(dryRun ? { success: true, addedCount: 1, dueCount: 1 } : { success: true, addedCount: 1 });
         return;
       }
       if (message.action === 'getSettings') {
@@ -210,13 +211,15 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
 
-    // Should show confirmation dialog
-    expect(testGlobals.confirm).toHaveBeenCalled();
+    // The confirm states the counts from the dry run
+    expect(testGlobals.confirm).toHaveBeenCalledWith(
+      'Add 1 tabs to your snoozed tabs? 1 of them are already due and will open within a minute.'
+    );
 
     await waitFor(() => {
       // Should call importTabs message (not setSnoozedTabs)
       expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'importTabs', data: importedDataV2 }),
+        { action: 'importTabs', data: importedDataV2 },
         expect.any(Function)
       );
     });
@@ -234,6 +237,17 @@ describe('Options', () => {
 
     vi.mocked(StorageService.readJsonFile).mockResolvedValue(importedDataV2);
     testGlobals.confirm = vi.fn().mockReturnValue(false);
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'importTabs') {
+        if (callback) callback({ success: true, addedCount: 2, dueCount: 0 });
+        return;
+      }
+      if (message.action === 'getSnoozedTabsV2') {
+        if (callback) callback(currentSnoozedData);
+        return;
+      }
+      if (callback) callback(undefined);
+    });
 
     const { container } = render(<Options />);
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
@@ -243,16 +257,46 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
 
-    // Should show confirmation dialog
-    expect(testGlobals.confirm).toHaveBeenCalled();
+    // No tab is due yet, so the confirm has no "open within a minute" note
+    expect(testGlobals.confirm).toHaveBeenCalledWith('Add 2 tabs to your snoozed tabs?');
 
-    // Should NOT call importTabs
+    // Only the dry run was sent: nothing is imported
     expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'importTabs' }),
+      { action: 'importTabs', data: importedDataV2 },
       expect.any(Function)
     );
 
     // File input should be cleared
+    expect(fileInput.value).toBe('');
+  });
+
+  it('says there is nothing to import when the dry run finds no tabs, without confirming', async () => {
+    vi.mocked(StorageService.readJsonFile).mockResolvedValue({ version: 2, items: {}, schedule: {} });
+    testGlobals.confirm = vi.fn().mockReturnValue(true);
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'importTabs') {
+        if (callback) callback({ success: true, addedCount: 0, dueCount: 0 });
+        return;
+      }
+      if (message.action === 'getSnoozedTabsV2') {
+        if (callback) callback(currentSnoozedData);
+        return;
+      }
+      if (callback) callback(undefined);
+    });
+
+    const { container } = render(<Options />);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [new File(['{}'], 'import.json', { type: 'application/json' })] } });
+    });
+
+    expect(testGlobals.alert).toHaveBeenCalledWith('No tabs to import.');
+    expect(testGlobals.confirm).not.toHaveBeenCalled();
+    expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+      { action: 'importTabs', data: { version: 2, items: {}, schedule: {} } },
+      expect.any(Function)
+    );
     expect(fileInput.value).toBe('');
   });
 
@@ -420,6 +464,8 @@ describe('Options', () => {
         'Failed to import: Invalid data structure'
       );
     });
+    // The rejection comes from the dry run, so nothing is offered for confirmation
+    expect(testGlobals.confirm).not.toHaveBeenCalled();
   });
 
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {

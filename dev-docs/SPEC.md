@@ -108,6 +108,8 @@ Defined in `constants.ts`:
 - Every imported item is checked, even when the file is well-formed: items with an invalid structure or a non-restorable URL are dropped
 - Regenerate UUIDs on collision
 - Merge with existing data (no overwrite)
+- At most 1,000 tabs (after the checks above) per import; a larger file is rejected before anything is saved, with the reason shown
+- Before saving, the confirm states how many tabs will be added and how many are already due (`popTime` passed), since those all open at the next popCheck (within a minute)
 
 ## Storage & UI Features
 

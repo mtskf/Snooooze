@@ -254,14 +254,20 @@ export async function getExportData(): Promise<StorageV2> {
 interface ImportResult {
   success: boolean;
   addedCount?: number;
+  // Dry run only: items whose popTime has passed, which the next popCheck (within a minute) opens all at once
+  dueCount?: number;
   error?: string;
 }
 
+// An imported file can come from anyone, and every due item opens a tab at once
+export const MAX_IMPORT_ITEMS = 1000;
+
 /**
  * Imports tabs from raw data (V1 or V2 format)
+ * dryRun runs the same checks and counts without saving, so the confirm shows what would happen.
  * Uses storageLock to prevent race conditions with other storage operations
  */
-export async function importTabs(rawData: unknown): Promise<ImportResult> {
+export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?: boolean } = {}): Promise<ImportResult> {
   // Validate input is an object (can be done outside lock)
   if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) {
     return { success: false, error: 'Invalid data structure' };
@@ -292,10 +298,18 @@ export async function importTabs(rawData: unknown): Promise<ImportResult> {
   // non-restorable URLs, which would fail and reschedule on every restore attempt
   const importV2Data = sanitizeSnoozedTabsV2(migrated);
 
-  // Count items to add
-  const itemsToImport = Object.keys(importV2Data.items).length;
-  if (itemsToImport === 0) {
-    return { success: true, addedCount: 0 };
+  const items = Object.values(importV2Data.items);
+  const itemsToImport = items.length;
+  if (itemsToImport > MAX_IMPORT_ITEMS) {
+    return {
+      success: false,
+      error: `This file has ${itemsToImport} tabs. You can import up to ${MAX_IMPORT_ITEMS} at a time.`
+    };
+  }
+  const now = Date.now();
+  const dueCount = items.filter(item => item.popTime <= now).length;
+  if (dryRun || itemsToImport === 0) {
+    return { success: true, addedCount: itemsToImport, dueCount };
   }
 
   // Use storageLock for the read-modify-write cycle
