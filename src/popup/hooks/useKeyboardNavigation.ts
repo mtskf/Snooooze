@@ -118,19 +118,9 @@ export function useKeyboardNavigation({
         return;
       }
 
-      // Map Shift+Number symbols back to numbers
-      const shiftMap: Record<string, string> = {
-        "!": "1",
-        "@": "2",
-        "#": "3",
-        $: "4",
-        "%": "5",
-        "^": "6",
-        "&": "7",
-        "*": "8",
-      };
-      if (shiftMap[e.key]) {
-        key = shiftMap[e.key];
+      // Digit-row keys match by position: Shift+digit types a layout-dependent symbol
+      if (/^Digit[0-9]$/.test(e.code)) {
+        key = e.code.slice(-1);
       }
 
       if (key === "ESCAPE") {

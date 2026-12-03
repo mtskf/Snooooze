@@ -55,13 +55,11 @@ export default function ShortcutEditor({
   if (appearance === "heatmap") colorScheme = HEATMAP_COLORS;
 
   const handleChange = (actionId: string, value: string) => {
-    // Validation: Single char only, uppercase
-    let char = value.slice(-1).toUpperCase(); // Take last char if multiple typed
+    const char = value.slice(-1).toUpperCase(); // Take last char if multiple typed
 
-    // Printable ASCII only (space to tilde, codes 32-126)
-    if (char.length !== 1 || char.charCodeAt(0) < 32 || char.charCodeAt(0) > 126) {
-      char = "";
-    }
+    // Letters and digits only: the popup must match the key bare and with Shift (window
+    // scope). Symbols are Shift+digit themselves, and Space activates the focused option.
+    if (char && !/^[A-Z0-9]$/.test(char)) return; // Ignore, keep current value
 
     // Check for duplicates (only if char is valid)
     if (char) {
