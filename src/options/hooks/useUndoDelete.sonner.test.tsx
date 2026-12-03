@@ -17,12 +17,12 @@ const tab: SnoozedItemV2 = {
 };
 
 interface HarnessProps {
-  onDeleteTab: (tab: SnoozedItemV2) => void;
+  onDeleteTab: (tab: SnoozedItemV2) => Promise<unknown>;
   onUndo: (items: SnoozedItemV2[]) => Promise<unknown>;
 }
 
 function Harness({ onDeleteTab, onUndo }: HarnessProps) {
-  const { deleteTab } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn(), onUndo });
+  const { deleteTab } = useUndoDelete({ onDeleteTab, onDeleteGroup: vi.fn().mockResolvedValue(undefined), onUndo });
   return (
     <>
       <button onClick={() => deleteTab(tab)}>delete</button>
@@ -32,12 +32,12 @@ function Harness({ onDeleteTab, onUndo }: HarnessProps) {
 }
 
 describe('useUndoDelete with the real sonner Toaster', () => {
-  let onDeleteTab: ReturnType<typeof vi.fn<(tab: SnoozedItemV2) => void>>;
+  let onDeleteTab: ReturnType<typeof vi.fn<(tab: SnoozedItemV2) => Promise<unknown>>>;
   let onUndo: ReturnType<typeof vi.fn<(items: SnoozedItemV2[]) => Promise<unknown>>>;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    onDeleteTab = vi.fn();
+    onDeleteTab = vi.fn().mockResolvedValue(undefined);
     onUndo = vi.fn().mockResolvedValue(undefined);
   });
 
@@ -78,6 +78,19 @@ describe('useUndoDelete with the real sonner Toaster', () => {
 
     expect(onUndo).toHaveBeenCalledWith([tab]);
     expect(onDeleteTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces the Undo toast with an error that has no Undo when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onDeleteTab.mockRejectedValue(new Error('quota'));
+    deleteAndShowToast();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText(`Couldn't delete: "${tab.title}"`)).toBeTruthy();
+    expect(screen.queryByText('Undo')).toBeNull();
+    consoleError.mockRestore();
   });
 
   it('shows an error toast when Undo fails', async () => {

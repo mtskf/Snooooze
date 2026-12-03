@@ -68,7 +68,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - Restore grouped tabs → new window | ungrouped → last-focused window (fallback: new window)
 - Retry 3x with 200ms intervals
 - Failed tabs → Save to session storage, reschedule +5min, show notification
-- Manual group restore ("Restore" on a window group) waits for a running automatic restore instead of opening the group twice; on failure the partial window is closed and the group stays snoozed
+- Manual group restore ("Restore" on a window group) waits for a running automatic restore instead of opening the group twice; on failure the partial window is closed, the group stays snoozed and Options shows an error toast
 
 ## UI Themes
 
@@ -98,8 +98,9 @@ Defined in `constants.ts`:
 - If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
-- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write if the repair write hit the quota
+- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write (snooze, deletion, Undo, import, restore cleanup) if the repair write failed
 - If the repaired store doesn't fit in storage, every write applies just its own change to the stored items as they are: deletions and restore cleanup remove items, and snoozes, failed-restore reschedules, Undo and import add or update them. The stored schedule is left alone, so the next read repairs it again and each item is restored at its `popTime`. Such a write neither announces the recovery nor queues a backup, so a tab snoozed meanwhile has no backup copy until the repair is saved. It is rejected only if even that change doesn't fit, or if the stored items are unusable (whole-backup recovery); a rejected snooze leaves its tab open
+- While a whole-backup recovery is unsaved, nothing is restored from it (alarm or manual; a manual group restore reports the failure) and deletions fail. Options lists the recovered tabs with a banner saying they aren't saved and how to keep them (Export, Delete All, then import the file); Export includes them
 - Startup never stops on a storage write failure (e.g. the repair or the default settings over the quota): it retries an unsaved repair once, then still runs the overdue check 1 second later and the recovery notice check
 - Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)
 
@@ -124,6 +125,6 @@ Defined in `constants.ts`:
 
 - Search/filter snoozed items (by title/URL)
 - Failed restore dialog (session storage → Options)
-- Undo delete (via `useUndoDelete`): delete is immediate; Undo in the 5s toast re-inserts the items with their original id, popTime and group (an overdue popTime restores on the next alarm)
+- Undo delete (via `useUndoDelete`): delete is immediate; Undo in the 5s toast re-inserts the items with their original id, popTime and group (an overdue popTime restores on the next alarm). A failed delete replaces the Undo toast with an error
 - Clear all (with confirmation)
 - If the Options page fails to render (e.g. a damaged stored item), it shows an error notice with Export and Delete All instead of a blank page. After Delete All succeeds, the page renders again

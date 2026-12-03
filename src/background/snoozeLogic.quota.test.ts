@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, popCheck, initStorage, restoreWindowGroup, snooze, reinsertSnoozedItems, importTabs } from './snoozeLogic';
+import { removeSnoozedTabWrapper, removeWindowGroup, popCheck, initStorage, restoreWindowGroup, snooze, reinsertSnoozedItems, importTabs, getSnoozedTabsV2, getExportData } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 import { DEFAULT_SETTINGS } from '../utils/constants';
 
@@ -124,7 +124,9 @@ describe('repair that does not fit in storage', () => {
     expect(chrome.tabs.create).not.toHaveBeenCalled();
   });
 
-  it('manual group restore opens nothing from an unsaved whole-backup recovery', async () => {
+  // Stored items unusable, so only the whole backup (tabs 1-2 in group g1) holds the tabs, with
+  // room for neither it nor a rebuilt store
+  function unsavedWholeBackupRecovery() {
     const items: Record<string, SnoozedItemV2> = {};
     for (let i = 1; i <= N; i++) items[uuid(i)] = { ...item(i, NOW + i * 3600000), ...(i <= 2 ? { groupId: 'g1' } : {}) };
     const schedule: Record<string, string[]> = {};
@@ -134,13 +136,63 @@ describe('repair that does not fit in storage', () => {
       snoozedTabs_backup_1625000000000: { version: 2, items, schedule },
     };
     limit = bytes(store) + 50;
+    return items;
+  }
+
+  it('manual group restore opens nothing from an unsaved whole-backup recovery and says so', async () => {
+    unsavedWholeBackupRecovery();
     (chrome.windows.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 2, tabs: [{}, {}] });
 
-    await restoreWindowGroup('g1');
-    await restoreWindowGroup('g1');
+    await expect(restoreWindowGroup('g1')).rejects.toThrow();
+    await expect(restoreWindowGroup('g1')).rejects.toThrow();
 
     // As on main, which reads unusable items as empty
     expect(chrome.windows.create).not.toHaveBeenCalled();
+  });
+
+  it('the list read tells the page the recovered tabs are not saved', async () => {
+    const items = unsavedWholeBackupRecovery();
+
+    const data = await getSnoozedTabsV2();
+
+    expect(Object.keys(data.items)).toHaveLength(N);
+    expect(data.unsaved).toBe(true);
+    // Export carries the recovered tabs, not the page-only flag
+    const exported = await getExportData();
+    expect(exported).toEqual({ version: 2, items, schedule: expect.any(Object) });
+  });
+
+  it('the list read does not flag a repair whose changes still save', async () => {
+    unlistedItemsNearQuota(NOW + 999999);
+
+    const data = await getSnoozedTabsV2();
+
+    expect(Object.keys(data.items)).toHaveLength(N + 1);
+    expect(data.unsaved).toBeUndefined();
+  });
+
+  it('deletes from an unsaved whole-backup recovery reject', async () => {
+    unsavedWholeBackupRecovery();
+
+    await expect(removeSnoozedTabWrapper(item(3, NOW + 3 * 3600000))).rejects.toThrow('quota');
+    await expect(removeWindowGroup('g1')).rejects.toThrow('quota');
+  });
+
+  it('an import that first saves a repair announces the recovery', async () => {
+    unsavedWholeBackupRecovery();
+    // A transient failure: only the repair write is rejected, the import's write fits
+    limit = Infinity;
+    const set = chrome.storage.local.set as ReturnType<typeof vi.fn>;
+    const realSet = set.getMockImplementation()!;
+    set.mockImplementationOnce(() => Promise.reject(new Error('transient write failure')));
+    set.mockImplementation(realSet);
+    const fresh = item(100, NOW + 7200000);
+
+    const result = await importTabs({ version: 2, items: { [fresh.id]: fresh }, schedule: { [fresh.popTime]: [fresh.id] } });
+
+    expect(result).toEqual({ success: true, addedCount: 1 });
+    expect(storedItemCount()).toBe(N + 1);
+    expect(sessionSets).toContainEqual({ pendingRecoveryNotification: N });
   });
 
   it('the recovery notice counts the tabs recovered, even if cleanup then removes them', async () => {
