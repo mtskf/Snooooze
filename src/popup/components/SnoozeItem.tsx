@@ -13,17 +13,17 @@ interface SnoozeItemData {
 
 interface SnoozeItemProps {
   item: SnoozeItemData;
-  isFocused: boolean;
+  tabIndex: number;
+  onFocus: () => void;
   onClick: () => void;
 }
 
-export function SnoozeItem({ item, isFocused, onClick }: SnoozeItemProps) {
+export function SnoozeItem({ item, tabIndex, onFocus, onClick }: SnoozeItemProps) {
   return (
     <button
-      className={cn(
-        "w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left",
-        isFocused && "bg-secondary/70 ring-1 ring-primary"
-      )}
+      className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left focus-visible:outline-none focus-visible:bg-secondary/70 focus-visible:ring-1 focus-visible:ring-primary"
+      tabIndex={tabIndex}
+      onFocus={onFocus}
       onClick={onClick}
     >
       <div className="flex items-center gap-3">

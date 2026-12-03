@@ -129,7 +129,10 @@ export default function Popup() {
   const [pickDateShortcut, setPickDateShortcut] = useState("");
   const [snoozedItemsShortcut, setSnoozedItemsShortcut] = useState("");
   const [settingsShortcut, setSettingsShortcut] = useState("");
-  const [focusedIndex, setFocusedIndex] = useState(-1); // -1 = no focus, 0-6 = items, 7 = pick date
+  // Roving tabindex: the options are one Tab stop, which stays on the option
+  // focused last. Activation follows real DOM focus (see useKeyboardNavigation).
+  const [tabStopIndex, setTabStopIndex] = useState(0);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);
   // The overlay only blocks clicks; keydown handlers still fire while a snooze is
@@ -400,12 +403,10 @@ export default function Popup() {
   // Use the extracted hook
   useKeyboardNavigation({
     items: displayItems,
-    focusedIndex,
-    setFocusedIndex,
+    optionsRef,
     setShiftHeld,
     selectScope,
     scope,
-    handleSnooze,
     handleSnoozeWithScope,
     handleOneMinuteSnooze,
     setIsCalendarOpen,
@@ -467,12 +468,13 @@ export default function Popup() {
 
         {/* Sub info */}
 
-        <div className="space-y-1">
+        <div ref={optionsRef} className="space-y-1">
           {displayItems.map((item, index) => (
             <SnoozeItem
               key={item.id}
               item={item}
-              isFocused={focusedIndex === index}
+              tabIndex={tabStopIndex === index ? 0 : -1}
+              onFocus={() => setTabStopIndex(index)}
               onClick={() => handleSnooze(item.id)}
             />
           ))}
@@ -483,11 +485,9 @@ export default function Popup() {
               setCalendarScope(scope); // Capture current scope when opening via mouse
               setIsCalendarOpen(true);
             }}
-            className={cn(
-              "w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left",
-              focusedIndex === displayItems.length &&
-                "bg-secondary/70 ring-1 ring-primary",
-            )}
+            tabIndex={tabStopIndex === displayItems.length ? 0 : -1}
+            onFocus={() => setTabStopIndex(displayItems.length)}
+            className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left focus-visible:outline-none focus-visible:bg-secondary/70 focus-visible:ring-1 focus-visible:ring-primary"
           >
             <div className="flex items-center gap-3">
               <CalendarDays
@@ -507,41 +507,6 @@ export default function Popup() {
               <Kbd>{pickDateShortcut}</Kbd>
             </div>
           </button>
-
-          {/* Calendar Modal Overlay */}
-          {isCalendarOpen && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
-              onClick={() => setIsCalendarOpen(false)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setIsCalendarOpen(false);
-                }
-              }}
-              tabIndex={-1}
-            >
-              <div
-                className="bg-popover rounded-lg border border-border shadow-lg"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Calendar
-                  mode="single"
-                  selected={date}
-                  onSelect={handleDateSelect}
-                  disabled={isPastPick}
-                  defaultMonth={firstPickableDay}
-                  today={today}
-                  initialFocus
-                  weekStartsOn={1}
-                  captionLayout="dropdown-buttons"
-                  fromYear={today.getFullYear()}
-                  toYear={today.getFullYear() + 5}
-                />
-              </div>
-            </div>
-          )}
         </div>
         {/* Navigation hint */}
         <div className="text-center text-[9px] text-muted-foreground flex items-center justify-center gap-1">
@@ -549,6 +514,41 @@ export default function Popup() {
           <Kbd>▼</Kbd> to navigate
         </div>
       </div>
+
+      {/* Calendar Modal Overlay */}
+      {isCalendarOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
+          onClick={() => setIsCalendarOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsCalendarOpen(false);
+            }
+          }}
+          tabIndex={-1}
+        >
+          <div
+            className="bg-popover rounded-lg border border-border shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Calendar
+              mode="single"
+              selected={date}
+              onSelect={handleDateSelect}
+              disabled={isPastPick}
+              defaultMonth={firstPickableDay}
+              today={today}
+              initialFocus
+              weekStartsOn={1}
+              captionLayout="dropdown-buttons"
+              fromYear={today.getFullYear()}
+              toYear={today.getFullYear() + 5}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
