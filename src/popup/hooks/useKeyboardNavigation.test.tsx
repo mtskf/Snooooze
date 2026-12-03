@@ -219,6 +219,37 @@ describe('useKeyboardNavigation', () => {
     expect(screen.getByTestId('scope')).toHaveTextContent('selected');
   });
 
+  // Shift+digit yields a layout-dependent symbol (US Shift+9 is "(", JIS Shift+8 is "("),
+  // so a digit shortcut must still fire for the window scope.
+  it.each([
+    ['1', '!', 'Digit1'],
+    ['9', '(', 'Digit9'],
+    ['8', '(', 'Digit8'],
+  ])('snoozes the window on Shift+%s whatever symbol it types (%s)', (digit, symbol, code) => {
+    const handlers = getHandlers();
+    render(<Harness items={[{ id: 'digit', shortcuts: [digit] }]} initialFocusedIndex={-1} handlers={handlers} />);
+
+    fireEvent.keyDown(window, { key: symbol, code, shiftKey: true });
+
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('digit', 'window');
+  });
+
+  it('still fires a symbol shortcut saved on a digit-row key', () => {
+    const handlers = getHandlers();
+    render(
+      <Harness
+        items={[{ id: 'digit', shortcuts: ['9'] }, { id: 'paren', shortcuts: ['('] }]}
+        initialFocusedIndex={-1}
+        handlers={handlers}
+      />
+    );
+
+    fireEvent.keyDown(window, { key: '(', code: 'Digit9', shiftKey: true });
+
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('paren', 'window');
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
     'ignores every shortcut while %s is held',
     (modifier) => {

@@ -58,7 +58,8 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - `Shift` + key → Snooze entire window
 - `Shift + P` or window scope → DatePicker preserves scope
 - Any key with `Ctrl` / `Cmd` / `Alt` held → ignored (left to the browser/OS)
-- Customizable in Options UI
+- Customizable in Options UI: letters and digits only, so every key works bare and with `Shift` (symbols are `Shift` + digit; `Space` activates the focused option)
+- Digit keys also match by key position, so `Shift` + digit works whatever symbol the layout types (a shortcut saved as the typed symbol still wins)
 
 ## Restore
 
