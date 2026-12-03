@@ -14,7 +14,7 @@ vi.mock('../background/snoozeLogic', () => ({
   initStorage: vi.fn(),
 }));
 
-// parseTimeString stays real: the Popup's start-day/end-day hours depend on its fallbacks
+// settingMinutes stays real: the Popup's start-day/end-day times depend on its fallbacks
 vi.mock('../utils/timeUtils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/timeUtils')>()),
   getTime: vi.fn().mockResolvedValue(new Date('2024-01-01T10:00:00Z')),
@@ -246,6 +246,36 @@ describe('Popup', () => {
     expect(
       morning.compareDocumentPosition(evening) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+
+    vi.useRealTimers();
+  });
+
+  it('shows This morning until start-day minutes pass, not just its hour', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2024-01-01T08:15:00Z'));
+    mockStoredSettings({ 'start-day': '8:30 AM', timezone: 'UTC' });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByText('This morning')).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('keeps This evening until end-day minutes pass, not just its hour', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2024-01-05T17:10:00Z'));
+    mockStoredSettings({ 'start-day': '8:00 AM', 'end-day': '5:30 PM', timezone: 'UTC' });
+
+    render(<Popup />);
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(screen.getByText('This evening')).toBeInTheDocument();
 
     vi.useRealTimers();
   });
@@ -767,6 +797,28 @@ describe('Popup', () => {
 
       expect(isDisabled(new Date(2024, 0, 10))).toBe(true);
       expect(isDisabled(new Date(2024, 0, 11))).toBe(false);
+    });
+
+    it('snoozes a picked day until start-day including its minutes', async () => {
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      mockStoredSettings({ 'start-day': '8:30 AM', timezone: 'UTC' });
+      await openCalendarAt(new Date(Date.UTC(2024, 0, 10, 8, 15)));
+
+      // 8:15 is before today's 8:30, so today can still be picked.
+      expect(calendarState.disabled!(new Date(2024, 0, 10))).toBe(false);
+
+      calendarState.pick = new Date(2024, 0, 11);
+      fireEvent.click(screen.getByText('Mock Calendar'));
+
+      await waitFor(() => {
+        expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'snooze',
+            popTime: Date.UTC(2024, 0, 11, 8, 30),
+          }),
+          expect.any(Function)
+        );
+      });
     });
 
     it('opens on next month when no day is left in this one', async () => {
