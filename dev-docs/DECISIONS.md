@@ -74,7 +74,7 @@ Documents significant architectural decisions made during development.
 - **Consequences**:
     - New `src/utils/validation.js` for data integrity checks.
     - `initStorage()` now validates and creates initial backup for existing users (migration).
-    - Slight storage overhead (~3x for backups), acceptable for data safety.
+    - Slight storage overhead (~3x for backups), acceptable for data safety. To keep it small, items store only favicons the list can show (no `data:` URIs), and rotation removes the oldest backup before writing the new one. `unlimitedStorage` was not added: it would only hide the growth and adds a permission.
 
 ## ADR-013: Storage Size Warning & Hysteresis
 - **Context**: `chrome.storage.local` has a quota (5MB default, unnecessary to hit but implementations vary). If storage fills up, writes fail silently or with errors, causing data loss.
