@@ -343,3 +343,54 @@ describe('repair that does not fit in storage', () => {
     expect(store.settings).toEqual(DEFAULT_SETTINGS);
   });
 });
+
+describe('storage footprint', () => {
+  const v2 = (items: SnoozedItemV2[]) => ({
+    version: 2,
+    items: Object.fromEntries(items.map(i => [i.id, i])),
+    schedule: Object.fromEntries(items.map(i => [String(i.popTime), [i.id]])),
+  });
+  const backupKeys = () => Object.keys(store).filter(k => k.startsWith('snoozedTabs_backup_')).sort();
+  const stored = () => (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+
+  it('a backup still rotates when only the three backups fit, by removing the oldest first', async () => {
+    const old = v2([item(1, NOW + 3600000)]);
+    store = {
+      snoooze_v2: old,
+      snoozedTabs_backup_1625000000001: old,
+      snoozedTabs_backup_1625000000002: old,
+      snoozedTabs_backup_1625000000003: old,
+    };
+    // Room for the new item in the store and in one backup, not for a fourth backup
+    limit = bytes(store) + 2 * JSON.stringify(item(2, NOW + 60000)).length + 100;
+
+    await snooze({ url: 'https://example.com/new', id: 7 }, NOW + 60000);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    const keys = backupKeys();
+    expect(keys).toHaveLength(3);
+    expect(keys).not.toContain('snoozedTabs_backup_1625000000001');
+    const newest = store[keys[2]] as { items: Record<string, SnoozedItemV2> };
+    expect(Object.values(newest.items).map(i => i.url)).toContain('https://example.com/new');
+  });
+
+  it('a snooze keeps an https favicon and drops a data: one, which the list never shows', async () => {
+    await snooze({ url: 'https://example.com/a', id: 1, favIconUrl: 'https://example.com/a.ico' }, NOW + 60000);
+    await snooze({ url: 'https://example.com/b', id: 2, favIconUrl: `data:image/png;base64,${'A'.repeat(5000)}` }, NOW + 60000);
+
+    const byUrl = Object.fromEntries(Object.values(stored()).map(i => [i.url, i]));
+    expect(byUrl['https://example.com/a'].favicon).toBe('https://example.com/a.ico');
+    expect(byUrl['https://example.com/b'].favicon).toBeUndefined();
+  });
+
+  it('startup drops data: favicons already stored', async () => {
+    const inline = { ...item(1, NOW + 3600000), favicon: 'data:image/png;base64,AAAA' };
+    const kept = item(2, NOW + 7200000);
+    store = { snoooze_v2: v2([inline, kept]) };
+
+    await initStorage();
+
+    expect(stored()[inline.id].favicon).toBeUndefined();
+    expect(stored()[kept.id].favicon).toBe('https://example.com/favicon.ico');
+  });
+});

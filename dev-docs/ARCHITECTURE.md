@@ -26,7 +26,7 @@ interface SnoozedItemV2 {
   id: string;                              // UUID
   url: string;
   title?: string;
-  favicon?: string | null;
+  favicon?: string | null;                 // https:/chrome-extension: only (isDisplayableFavicon)
   popTime: number;                         // Restore timestamp (ms)
   creationTime: number;
   groupId?: string | null;                 // Window group UUID
@@ -92,7 +92,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 **Backup**:
 
 - Auto-save on write (debounced 2s)
-- Rotate: keep 3 latest backups
+- Rotate: keep 3 latest backups, removing the oldest before writing the new one (writing first fails near the quota)
 - Validates before backup (skip if invalid)
 
 **Schedule is derived**: `item.popTime` is the source of truth. `validateSnoozedTabsV2` requires each item to be listed exactly once under `String(popTime)`; `sanitizeSnoozedTabsV2` and the V1 migration rebuild `schedule` with `buildSchedule(items)` instead of trusting stored bucket keys.

@@ -85,9 +85,10 @@ Defined in `constants.ts`:
 
 **Backup:**
 
-- 3 rotating backups: `snoozedTabs_backup_<ts>`
+- 3 rotating backups: `snoozedTabs_backup_<ts>`. The oldest is removed before the new one is written, so rotation still works when storage only fits the current three
 - Debounced 2s
 - Validates before backup
+- Only favicons the list can show (`https:`, `chrome-extension:`) are stored. Others, often large `data:` URIs, are dropped on snooze, import and recovery, and startup removes any already stored
 - Delete All empties the store and removes every backup and legacy key before it reports success, so no recovery brings a cleared tab back; a backup scheduled before it is dropped
 
 **Recovery:**

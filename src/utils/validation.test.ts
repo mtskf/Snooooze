@@ -214,6 +214,24 @@ describe('validation', () => {
   });
 
   describe('sanitizeSnoozedTabsV2', () => {
+    it('keeps only favicons the list can show (https:, chrome-extension:)', () => {
+      const base = { url: 'https://example.com', creationTime: 1, popTime: 2 };
+      const { items } = sanitizeSnoozedTabsV2({
+        version: 2,
+        items: {
+          a: { ...base, id: 'a', favicon: 'https://example.com/a.ico' },
+          b: { ...base, id: 'b', favicon: 'chrome-extension://id/icon.png' },
+          c: { ...base, id: 'c', favicon: 'data:image/png;base64,AAAA' },
+          d: { ...base, id: 'd', favicon: 'http://example.com/d.ico' },
+        },
+        schedule: { 2: ['a', 'b', 'c', 'd'] },
+      });
+      expect(items.a.favicon).toBe('https://example.com/a.ico');
+      expect(items.b.favicon).toBe('chrome-extension://id/icon.png');
+      expect(items.c.favicon).toBeUndefined();
+      expect(items.d.favicon).toBeUndefined();
+    });
+
     it('should return empty structure for null/undefined', () => {
       expect(sanitizeSnoozedTabsV2(null)).toEqual({ items: {}, schedule: {} });
       expect(sanitizeSnoozedTabsV2(undefined)).toEqual({ items: {}, schedule: {} });

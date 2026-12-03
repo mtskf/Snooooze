@@ -161,6 +161,21 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
+/**
+ * Whether the list may show this favicon: https: or chrome-extension: only. data: and other
+ * schemes are blocked (XSS), and http: so the request is never sent in plaintext; the privacy
+ * policy (docs/privacy.html) describes this request, so keep the two in sync. Storage keeps only
+ * these favicons: anything else is never shown, and a data: URI can be larger than the rest of the item.
+ */
+export function isDisplayableFavicon(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  try {
+    return ['https:', 'chrome-extension:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
 // Generous for any real page title; a longer one is cut, not rejected
 const MAX_TITLE_LENGTH = 1000;
 
@@ -182,7 +197,7 @@ export function normalizeItem(raw: unknown): SnoozedItemV2 | null {
     popTime: raw.popTime as number,
   };
   if (typeof title === 'string') item.title = title.slice(0, MAX_TITLE_LENGTH);
-  if (typeof favicon === 'string' || favicon === null) item.favicon = favicon;
+  if (favicon === null || isDisplayableFavicon(favicon)) item.favicon = favicon;
   if (typeof groupId === 'string' || groupId === null) item.groupId = groupId;
   if (Number.isFinite(index)) item.index = index as number;
   return item;
