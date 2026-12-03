@@ -17,6 +17,8 @@ interface SnoozedListProps {
   appearance?: "default" | "vivid" | "heatmap";
   /** Timezone days and times are shown in (see resolveTimezone). */
   timezone: string;
+  /** Shown when there are no days; the caller knows why (nothing snoozed, or no search match). */
+  empty?: React.ReactNode;
 }
 
 const SnoozedList = React.memo(
@@ -27,6 +29,7 @@ const SnoozedList = React.memo(
     onRestoreGroup,
     appearance = "default",
     timezone,
+    empty = "No snoozed tabs.",
   }: SnoozedListProps) => {
     const deleteHoverStyle = cn(DELETE_HOVER_CLASSES[appearance], "hover:bg-transparent");
 
@@ -34,18 +37,22 @@ const SnoozedList = React.memo(
       if (!dayGroups || dayGroups.length === 0) {
         return (
           <div className="text-center p-8 text-muted-foreground">
-            No snoozed tabs.
+            {empty}
           </div>
         );
       }
 
       return dayGroups.map((day) => {
         const { displayItems } = day;
+        const tabCount = displayItems.reduce(
+          (sum, item) => sum + (item.type === "group" ? item.groupItems.length : 1),
+          0
+        );
 
         return (
           <div key={day.key} className="mb-6">
             <h3 className="text-sm font-medium mb-2 ml-1 text-muted-foreground">
-              {formatDay(day.date, timezone)}
+              {formatDay(day.date, timezone)} · {tabCount}
             </h3>
             <div className="grid gap-2">
               {displayItems.map((item, index) => {
