@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🔒 [S] **使っていない `activeTab` permission** - `public/manifest.json:33`。`tabs` permission があるので URL / タイトル / favicon は読める。`chrome.scripting` や content script は無く（`src` を grep して確認）、`activeTab` が与えるものを使う箇所が無い。害は小さいが、ストア審査で「必要最小限」を説明する項目が 1 つ減る。対応: `activeTab` を削る。Done when: ビルド後の manifest から消え、実ブラウザでポップアップからのスヌーズ（選択タブ・ウィンドウ）が動くことを確認している（E2E のブラウザ確認が要る。権限を減らすだけなので更新時の再承認は出ない見込み。未検証） (PR #190)
 - [x] 💡 🔒 [S] **オプション画面が favicon を各サイトから直接読み込む（「外部送信なし」と食い違う）** - `src/components/FaviconImage.tsx:13-22`、`:112-118` は保存した `favicon`（http / https の URL）をそのまま `<img src>` に入れる。使うのは `src/options/SnoozedList.tsx:122`、`:161` と `src/options/FailedTabsDialog.tsx:51`。オプション画面を開くたびに、スヌーズ中の各サイトの favicon ホストへリクエストが飛び、相手に IP と開いた時刻が伝わる。インポートした JSON なら favicon の URL を自由に決められるので、開いたことを知らせるビーコンにもなる。`http:` も許している。ストアの説明は "no tracking"（`docs/STORE_DESCRIPTION.txt:37`）で、プライバシーポリシーの TODO も「外部送信なし」と書く予定 (PR #189)
   - 対応（どれかを選ぶ）: (a) そのまま残し、プライバシーポリシーに「一覧の表示時に favicon を各サイトから読み込む」と書く。`<img>` に `referrerPolicy="no-referrer"` を付け、`https:` だけにする (b) Chrome の `_favicon` API（`favicon` permission。権限の警告が増えるかは未検証）でブラウザのキャッシュから出す (c) リモートの favicon をやめてフォールバックのアイコンだけにする。おすすめは (a)（最小の変更で記述と実装が一致する）
   - Done when: 選んだ方針が実装され、プライバシーポリシーとストアの説明が実際の通信と一致している
