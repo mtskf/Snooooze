@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **設定保存・全消去の失敗がユーザーに見えない** - `Options.tsx:157-163`: SET_SETTINGS が失敗しても楽観更新した値が画面に残り、`console.error` だけ。`dataActions.ts:9-18`: 全消去の失敗がキャンセルと同じ無反応（false を返すだけ）。削除とグループ復元はすでに toast を出す（`useUndoDelete.ts:47,55`、`Options.tsx:200`）。対応: 設定は `toast.error` ＋値を戻す、全消去は失敗を通知する（`OptionsErrorBoundary.tsx:22` からも呼ばれ、そこに `<Toaster>` が無ければ `exportSnoozedTabs` と同じく `alert`） (PR #207)
 - [x] 💡 🐛 [S] **仮想フォーカスと DOM フォーカスの不一致** - `useKeyboardNavigation.ts:96-105`。Tab で DOM フォーカスを A に移しても `focusedIndex` が B なら Enter で B がスヌーズされる。対応: roving tabindex で実フォーカスに一本化 (PR #206)
 - [x] 💡 🐛 [S] **Shift を離すとスコープが必ず「selected」に戻る** - `useKeyboardNavigation.ts:169-173`。Window を選んだ後に Shift を押して離すと黙って戻る。対応: Shift 前のスコープを覚えて復元 (PR #205)
 - [x] 💡 🐛 [S] **ShortcutEditor が発火しないキーを受け付ける** - `ShortcutEditor.tsx:57-80` は `!@#$%^&*` とスペースを許すが、ポップアップ側（`useKeyboardNavigation.ts:115-127`）は記号を数字に戻して照合するため `!` は発火しない。スペースは Enter / Space の決定操作と衝突。対応: エディタ側で拒否。あわせて、Shift+数字が記号で届く時の対応表（`useKeyboardNavigation.ts:122-134`、テストが一度も通らない。2026-12-03 のカバレッジレビュー）を、エディタが許すキーで window スヌーズが効くことのテストで pin する (PR #204)
