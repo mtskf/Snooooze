@@ -35,7 +35,9 @@ function Harness({
   handlers,
 }: HarnessProps) {
   const [focusedIndex, setFocusedIndex] = useState(initialFocusedIndex);
-  const [scope, setScope] = useState<Scope>(initialScope);
+  const [selectedScope, setSelectedScope] = useState<Scope>(initialScope);
+  const [isShiftHeld, setShiftHeld] = useState(false);
+  const scope: Scope = isShiftHeld ? 'window' : selectedScope;
   const [isCalendarOpen, setIsCalendarOpen] = useState(initialCalendarOpen);
   const [calendarScope, setCalendarScope] = useState<Scope>('selected');
 
@@ -43,8 +45,8 @@ function Harness({
     items,
     focusedIndex,
     setFocusedIndex,
-    setScope,
-    selectScope: setScope,
+    setShiftHeld,
+    selectScope: setSelectedScope,
     scope,
     handleSnooze: handlers.handleSnooze,
     handleSnoozeWithScope: handlers.handleSnoozeWithScope,
@@ -216,6 +218,27 @@ describe('useKeyboardNavigation', () => {
     expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('later', 'window');
 
     fireEvent.keyUp(window, { key: 'Shift' });
+    expect(screen.getByTestId('scope')).toHaveTextContent('selected');
+  });
+
+  it('returns to the window scope when Shift is released after choosing Window', () => {
+    render(<Harness items={baseItems} handlers={getHandlers()} />);
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyDown(window, { key: 'Shift' });
+    fireEvent.keyUp(window, { key: 'Shift' });
+
+    expect(screen.getByTestId('scope')).toHaveTextContent('window');
+  });
+
+  it('keeps a scope chosen while Shift is held after Shift is released', () => {
+    render(<Harness items={baseItems} initialScope="window" handlers={getHandlers()} />);
+
+    fireEvent.keyDown(window, { key: 'Shift' });
+    fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
+    expect(screen.getByTestId('scope')).toHaveTextContent('window');
+    fireEvent.keyUp(window, { key: 'Shift' });
+
     expect(screen.getByTestId('scope')).toHaveTextContent('selected');
   });
 

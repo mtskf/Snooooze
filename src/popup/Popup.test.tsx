@@ -300,6 +300,18 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  it('returns to the chosen Window scope when Shift is released', async () => {
+    render(<Popup />);
+    await screen.findByText('Window');
+    const windowScope = document.getElementById('scope-window');
+
+    fireEvent.click(screen.getByText('Window'));
+    fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
+    fireEvent.keyUp(window, { key: 'Shift' });
+
+    expect(windowScope).toHaveAttribute('aria-checked', 'true');
+  });
+
   describe('closing after a snooze', () => {
     async function clickLaterToday() {
       (getTime as ReturnType<typeof vi.fn>).mockResolvedValue(new Date('2024-01-01T10:00:00Z'));
