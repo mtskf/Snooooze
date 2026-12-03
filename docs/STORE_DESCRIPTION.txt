@@ -1,79 +1,34 @@
-======================================
-  ✨✨ SNOOOOZE ✨✨
-  The Modern Tab Snoozer for Focus
-======================================
+Close a tab now. It reopens when you say.
 
-🎯 Focus on now. Snooze for later.
-Declutter your browser and your mind with Snooooze, the privacy-focused tab manager designed for productivity pros.
+Snooooze closes a tab and opens it again at the time you pick, such as this evening, tomorrow morning or next Monday. It's free and open source. Your tabs are stored on your computer, and there's no account.
 
+HOW IT WORKS
 
+1. Open the popup with Cmd + . on a Mac or Ctrl + . on Windows and Linux. Clicking the toolbar icon works too.
+2. Press one key, such as T for tomorrow. The tab closes straight away.
+3. It reopens at the time you chose.
 
-== 🤔 WHY SNOOOOZE? ==
+WHAT IT DOES
 
-Too many open tabs? 😰 Afraid to close them because you might forget? Snooooze lets you temporarily stash tabs away until you're actually ready to deal with them. They disappear now and ✨ magically reopen exactly when you need them.
+• Each snooze time has its own key: L later today (in an hour), E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month and P to pick a date. You can change the keys in Options.
+• Hold Shift with any key to snooze every tab in the window. They come back together in a new window.
+• If a tab comes due while Chrome is closed or your computer is asleep, it opens as soon as Chrome is running again.
+• Tomorrow means 8:00 AM and this evening means 5:00 PM, unless you set other times in Options.
+• Options lists every snoozed tab. You can search the list, open a tab early or delete it, and Undo brings back one you deleted by mistake.
+• Export saves your snoozed tabs to a JSON file, and Import loads them back, on this computer or another one.
+• There are three colour themes: Default, Vivid and Warm Heatmap.
 
+Only ordinary web pages (http and https) can be snoozed. Chrome's own pages, such as Settings, stay open.
 
-== 🚀 KEY FEATURES ==
+PRIVACY
 
-⏱️ Smart Scheduling
-One-click presets for "Later Today", "Tomorrow", "This Weekend", or pick any custom date.
+Snoozed tabs and settings are kept in Chrome's storage on your own computer. There's no account, no server and no tracking. The one thing loaded from the web is each site's favicon in your snoozed list, over HTTPS and with no referrer.
 
-🔄 Auto Restoration
-Tabs reopen automatically at your scheduled time—even if your computer was sleeping 💤 or Chrome was closed.
+Privacy policy: https://mtskf.github.io/Snooooze/privacy.html
 
-⚡️ Keyboard First
-Blazing fast shortcuts. Press Cmd/Ctrl + . to open, then single keys (L for Later, T for Tomorrow) to snooze. Zero friction.
+LINKS
 
-📥 Inbox Zero for Tabs
-View all pending tabs in a clean, organized list. Restore or delete them early if you change your mind.
-
-🎨 Personalized Themes
-Customize your experience with the calm Default (Neo Carbon) theme 🌙, vibrant Vivid colors 🌈, or an urgency-focused Heatmap 🔥.
-
-🌍 Timezone Aware
-Works perfectly wherever you are. "8:00 AM" means your 8:00 AM.
-
-🔒 Privacy First
-All data is stored locally on your device. No cloud ☁️, no tracking 👀. The only thing loaded from the web is each site's favicon in your list, over HTTPS and with no referrer.
-
-
-
-== ⌨️ SHORTCUTS ==
-
-🔹 Cmd/Ctrl + . → Open Snooooze Popup
-🔹 L → Snooze for Later Today
-🔹 E → Snooze for This Evening
-🔹 T → Snooze for Tomorrow
-🔹 S → Snooze for This Weekend
-🔹 N → Snooze for Next Monday
-🔹 W → Snooze for a Week
-🔹 M → Snooze for a Month
-🔹 P → Pick a Custom Date
-
-💡 Pro Tip: Hold Shift while pressing any shortcut to snooze your entire window at once! 🪟
-
-
-
-== 🆕 WHAT'S NEW ==
-
-v0.3.5 🛠 Fixes: The popup no longer closes when nothing was snoozed, ignores double presses and Ctrl/Cmd/Alt combos, and won't let you pick a date that has already passed. Deleting in Options now sticks, with Undo to bring tabs back.
-
-v0.3.4 🛠 Reliability: Notifications now show, snoozed tabs restore reliably after a browser restart or with no open window, and data recovery no longer loses recently snoozed tabs.
-
-v0.3.3 ✨ UX Improvements: Undo toast for accidental deletions—restore tabs and groups instantly! Favicon fallback with Globe icon for cleaner visuals.
-
-v0.3.2 🔒 Data Safety: Fixed storage race conditions that could occur during concurrent operations. Non-restorable URLs (chrome://, about:, etc.) are now filtered from import/restore.
-
-v0.3.1 🧹 Cleanup: Fixed asset paths and removed unused UI components for a leaner, faster extension.
-
-v0.3.0 🛠️ Deep Refactor: Complete overhaul of internal architecture for maximum stability. Improved error handling and robust restoration logic means your tabs are safer than ever.
-
-
-
-
-== 💻 OPEN SOURCE ==
-
-Snooooze is open-source and MIT licensed. 📄
-🌐 Website: https://mtskf.github.io/Snooooze/
-🐙 GitHub: https://github.com/mtskf/Snooooze
-🐦 X (Twitter): https://x.com/snooooze_dev
+Website: https://mtskf.github.io/Snooooze/
+Source code (MIT licence): https://github.com/mtskf/Snooooze
+Report an issue: https://github.com/mtskf/Snooooze/issues
+X: https://x.com/snooooze_dev
