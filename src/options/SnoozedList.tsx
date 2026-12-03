@@ -1,9 +1,8 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trash2, AppWindow } from "lucide-react";
-import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
-import { getHexFromClass } from "@/utils/colorUtils";
+import { DELETE_HOVER_CLASSES } from "@/utils/constants";
 import { formatDay, formatTime, getHostname } from "@/utils/formatUtils";
 import { FaviconImage } from "@/components/FaviconImage";
 import { cn } from "@/lib/utils";
@@ -29,16 +28,7 @@ const SnoozedList = React.memo(
     appearance = "default",
     timezone,
   }: SnoozedListProps) => {
-    // Memoized delete button hover style based on appearance theme
-    const deleteHoverStyle = useMemo(() => {
-      if (appearance === "vivid" && VIVID_COLORS?.delete) {
-        return `hover:text-[${getHexFromClass(VIVID_COLORS.delete)}] hover:bg-transparent`;
-      }
-      if (appearance === "heatmap" && HEATMAP_COLORS?.delete) {
-        return `hover:text-[${getHexFromClass(HEATMAP_COLORS.delete)}] hover:bg-transparent`;
-      }
-      return "hover:text-destructive hover:bg-transparent";
-    }, [appearance]);
+    const deleteHoverStyle = cn(DELETE_HOVER_CLASSES[appearance], "hover:bg-transparent");
 
     const renderList = () => {
       if (!dayGroups || dayGroups.length === 0) {
