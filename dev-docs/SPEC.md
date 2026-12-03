@@ -85,12 +85,13 @@ Defined in `constants.ts`:
 - 3 rotating backups: `snoozedTabs_backup_<ts>`
 - Debounced 2s
 - Validates before backup
+- Delete All empties the store and removes every backup and legacy key before it reports success, so no recovery brings a cleared tab back; a backup scheduled before it is dropped
 
 **Recovery:**
 
 - Every read of `snoooze_v2` (startup, UI, alarm, writers) validates it under the storage lock and repairs or migrates it first, so the first writer, not only startup, builds on the right data:
   - An absent key with no legacy data and no backup tab is a fresh install: nothing is written. An absent key with a backup tab is recovered from the backup (whole-backup fallback below, with notice)
-  - No V2 data (absent or empty) next to legacy `snoozedTabs`: the legacy tabs are migrated and merged with the whole-backup candidate (legacy wins an ID clash), then archived to `snoozedTabs_legacy_backup` and removed. Neither source is a superset: legacy is written again only after the V2 migration removed it, and backups hold tabs snoozed under V2. A notice is shown only if the backup had a tab, and its count is the merged total
+  - No V2 data (absent or empty) next to legacy `snoozedTabs`: the legacy tabs are migrated and merged with the whole-backup candidate (legacy wins an ID clash), then removed once the V2 store is saved (no archive copy is kept; startup deletes `snoozedTabs_legacy_backup` left by 0.3.5 and earlier). Neither source is a superset: legacy is written again only after the V2 migration removed it, and backups hold tabs snoozed under V2. A notice is shown only if the backup had a tab, and its count is the merged total
   - Any other invalid value is corruption and is repaired
 - Valid means every item has a restorable URL (the snooze allowlist above, so items saved by 0.3.5 and earlier with another scheme are dropped by the repair, with the recovery notice), a valid `popTime` (non-negative integer within the Date range) and is listed exactly once in `schedule`, under `String(popTime)`; `schedule` is an index derived from item `popTime`
 - If invalid and `items` is a map → keep the current valid items, take a backup copy only for current items that are broken, rebuild `schedule` from `popTime`. Tabs snoozed after the corruption are kept; items not in current data are not brought back

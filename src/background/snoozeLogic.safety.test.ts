@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, removeWindowGroup, reinsertSnoozedItems, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, setSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
+import { removeSnoozedTabWrapper, removeWindowGroup, reinsertSnoozedItems, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, clearAllSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 import { validateSnoozedTabsV2 } from '../utils/validation';
 
@@ -119,19 +119,6 @@ describe('snoozeLogic Safety Checks (V2)', () => {
     const stored = mockStorage.snoooze_v2 as TestStorageV2;
     expect(Object.keys(stored.items).sort()).toEqual(['t1', 't2']);
     expect(stored.schedule).toEqual({ [t1.popTime]: ['t1'], [t2.popTime]: ['t2'] });
-  });
-
-  it('setSnoozedTabs persists only valid V1 data', async () => {
-    await setSnoozedTabs({
-      '1000': [
-        { id: 'moved', url: TAB_URL, popTime: 2000, creationTime: 900 },
-        { id: 'huge', url: TAB_URL, popTime: 1e21, creationTime: 900 },
-      ]
-    });
-
-    const stored = mockStorage.snoooze_v2 as TestStorageV2;
-    expect(validateSnoozedTabsV2(stored).valid).toBe(true);
-    expect(Object.keys(stored.items)).toEqual(['moved']);
   });
 
   describe('recovery prefers current data', () => {
@@ -432,7 +419,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
       const stored = mockStorage.snoooze_v2 as TestStorageV2;
       expect(Object.keys(stored.items)).toEqual(['legacy']);
-      expect(mockStorage.snoozedTabs_legacy_backup).toBeDefined();
+      expect(mockStorage.snoozedTabs_legacy_backup).toBeUndefined();
     });
 
     it('a rebuilt backup is stored as V2 even if tagged otherwise, and survives startup', async () => {
@@ -515,7 +502,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(true);
         expect(validateSnoozedTabsV2(stored).valid).toBe(true);
         expect(mockStorage.snoozedTabs).toBeUndefined();
-        expect(mockStorage.snoozedTabs_legacy_backup).toEqual(legacy);
+        expect(mockStorage.snoozedTabs_legacy_backup).toBeUndefined();
         expect(chrome.storage.session.set).not.toHaveBeenCalledWith(expect.objectContaining({ pendingRecoveryNotification: expect.anything() }));
 
         await initStorage();
@@ -551,7 +538,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         expect(Object.values(stored.items).some(i => i.popTime === MOCK_TIME + 9000)).toBe(snoozeFirst);
         expect(validateSnoozedTabsV2(stored).valid).toBe(true);
         expect(mockStorage.snoozedTabs).toBeUndefined();
-        expect(mockStorage.snoozedTabs_legacy_backup).toEqual(legacy);
+        expect(mockStorage.snoozedTabs_legacy_backup).toBeUndefined();
         expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 2 });
       });
 
@@ -695,6 +682,60 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       }
       expect(chrome.storage.local.set).not.toHaveBeenCalled();
       expect(chrome.tabs.remove).not.toHaveBeenCalled();
+    });
+  });
+
+  it('startup removes a legacy archive left by an older version', async () => {
+    mockStorage = { snoooze_v2: { version: 2, items: {}, schedule: {} }, snoozedTabs_legacy_backup: { tabCount: 1 }, settings: {} };
+
+    await initStorage();
+
+    expect(mockStorage).not.toHaveProperty('snoozedTabs_legacy_backup');
+  });
+
+  describe('clearAllSnoozedTabs (Delete All)', () => {
+    it('leaves no copy of a cleared tab, even after a pending backup and a later corruption', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      mockStorage = {
+        snoozedTabs_backup_100: createV2Data({ t1 }, { [t1.popTime]: ['t1'] }).snoooze_v2,
+        snoozedTabs: { tabCount: 1, [MOCK_TIME + 5000]: [{ id: 'legacy', url: TAB_URL, popTime: MOCK_TIME + 5000, creationTime: 1 }] },
+        snoozedTabs_legacy_backup: { tabCount: 1 },
+        settings: {},
+      };
+      // Migrates legacy, saves V2 and schedules a debounced backup of the pre-clear data
+      await initStorage();
+
+      await clearAllSnoozedTabs();
+      await vi.runAllTimersAsync();
+
+      expect(mockStorage.snoooze_v2).toEqual({ version: 2, items: {}, schedule: {} });
+      expect(Object.keys(mockStorage).filter(k => k.startsWith('snoozedTabs'))).toEqual([]);
+
+      mockStorage.snoooze_v2 = 'corrupt';
+      expect((await getSnoozedTabsV2()).items).toEqual({});
+    });
+
+    it('a backup rotation already running when Delete All starts does not write after it', async () => {
+      const t1 = createItem('t1', MOCK_TIME + 1000);
+      const t2 = createItem('t2', MOCK_TIME + 2000);
+      mockStorage = createV2Data({ t1, t2 }, { [t1.popTime]: ['t1'], [t2.popTime]: ['t2'] });
+      // Schedules a debounced backup holding t2
+      await removeSnoozedTabWrapper(t1);
+      let release!: () => void;
+      const gate = new Promise<void>(r => { release = r; });
+      const get = chrome.storage.local.get as ReturnType<typeof vi.fn>;
+      // Hold the rotation's read of all keys, so the clear starts while the rotation is in flight
+      get.mockImplementationOnce(async () => { await gate; return { ...mockStorage }; });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(get).toHaveBeenLastCalledWith(null);
+
+      const cleared = clearAllSnoozedTabs();
+      await vi.advanceTimersByTimeAsync(0);
+      release();
+      await cleared;
+      await vi.runAllTimersAsync();
+
+      expect(Object.keys(mockStorage).filter(k => k.startsWith('snoozedTabs'))).toEqual([]);
     });
   });
 
@@ -1305,8 +1346,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
           expect(finalData.items['import-1']).toBeDefined();
       });
 
-      it('setSnoozedTabs should serialize with removeSnoozedTabWrapper via storageLock', async () => {
-          // Setup: existing tab in storage
+      it('clearAllSnoozedTabs waits for a removal already writing', async () => {
           const existingItem = createItem('tab-to-remove', MOCK_TIME + 5000);
           mockStorage = createV2Data(
               { 'tab-to-remove': existingItem },
@@ -1316,55 +1356,28 @@ describe('snoozeLogic Safety Checks (V2)', () => {
           let removeResolve: () => void;
           const removeBarrier = new Promise<void>(resolve => { removeResolve = resolve; });
           const operationOrder: string[] = [];
-
-          (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockImplementation(() => {
-              return Promise.resolve({ snoooze_v2: mockStorage.snoooze_v2 });
+          const set = chrome.storage.local.set as ReturnType<typeof vi.fn>;
+          const write = (data: Record<string, unknown>) => { Object.assign(mockStorage, data); };
+          // The first V2 write is the removal's: hold it until the clear has been called
+          set.mockImplementationOnce(async (data: Record<string, unknown>) => {
+              operationOrder.push('remove-write-start');
+              await removeBarrier;
+              operationOrder.push('remove-write-end');
+              write(data);
+          });
+          set.mockImplementation(async (data: Record<string, unknown>) => {
+              if (data.snoooze_v2) operationOrder.push('clear-write');
+              write(data);
           });
 
-          (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockImplementation(async (data: Record<string, unknown>) => {
-              if (data.snoooze_v2) {
-                  const v2 = data.snoooze_v2 as TestStorageV2;
-                  // If this is from remove (items empty or tab-to-remove missing)
-                  if (!v2.items['tab-to-remove'] && Object.keys(v2.items).length === 0) {
-                      operationOrder.push('remove-write-start');
-                      await removeBarrier;
-                      operationOrder.push('remove-write-end');
-                  } else {
-                      operationOrder.push('set-write');
-                  }
-                  mockStorage.snoooze_v2 = v2;
-              }
-              return Promise.resolve();
-          });
-
-          // Start remove operation (will be delayed at write)
           const removePromise = removeSnoozedTabWrapper(existingItem);
-
-          // Allow remove to start
           await vi.advanceTimersByTimeAsync(10);
-
-          // Start setSnoozedTabs while remove is blocked
-          const newData = {
-              version: 2,
-              items: { 'new-tab': createItem('new-tab', MOCK_TIME + 10000) },
-              schedule: { [MOCK_TIME + 10000]: ['new-tab'] }
-          };
-          const setPromise = setSnoozedTabs(newData);
-
-          // Release remove write
+          const clearPromise = clearAllSnoozedTabs();
           removeResolve!();
-
-          // Wait for both operations
           await removePromise;
-          await setPromise;
+          await clearPromise;
 
-          // If storageLock is properly used, operations should serialize
-          // Without lock: setSnoozedTabs might overwrite remove's changes
-          // With lock: remove completes first, then setSnoozedTabs overwrites with new data
-          // The key is that no data corruption occurs (partial writes)
-          expect(operationOrder[0]).toBe('remove-write-start');
-          expect(operationOrder[1]).toBe('remove-write-end');
-          expect(operationOrder[2]).toBe('set-write');
+          expect(operationOrder).toEqual(['remove-write-start', 'remove-write-end', 'clear-write']);
       });
 
       it('concurrent importTabs calls should not lose data', async () => {
