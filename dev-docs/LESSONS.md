@@ -12,7 +12,7 @@ Key insights and patterns learned during development. Read this before starting 
 ## 🏗️ Architecture & State
 - **Settings Merge**: Always merge defaults (`{ ...defaults, ...user }`) to support new options safely.
 - **Background Truth**: UI must fetch state via messages, not direct storage reads. Import logic belongs in the background/service layer.
-- **Central Validation**: Use shared `src/utils/validation.js` for all data entry points (Import, Backup, Recovery).
+- **Central Validation**: Use shared `src/utils/validation.ts` for all data entry points (Import, Backup, Recovery).
 - **One Timezone**: Anything that reads a date or hour (snooze math, list grouping, labels, calendar) must use `resolveTimezone(settings.timezone)` with `date-fns-tz`, never the system clock fields (`getHours`, `toDateString`, `toLocale*` without `timeZone`). Otherwise the shown day disagrees with the snooze when the setting differs from the system zone.
 - **Service Layer**: Delegate heavy logic (File IO, Repair) to `StorageService` to keep UI components thin.
 
