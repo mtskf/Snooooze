@@ -7,7 +7,7 @@
 import type { SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
-import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject } from '../utils/validation';
+import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
@@ -408,11 +408,22 @@ export async function getSettings(): Promise<Settings> {
   return getSettingsWithDefaults();
 }
 
+// Queues settings writes so two quick changes cannot both read the old value and drop each other
+let settingsLock: Promise<unknown> = Promise.resolve();
+
 /**
- * Updates extension settings
+ * Merges a validated partial update into the stored settings. Callers send only what changed,
+ * so a caller that never loaded the settings cannot wipe the others. A failed read writes nothing.
  */
-export async function setSettings(val: Partial<Settings>): Promise<void> {
-  await storage.setLocal({ settings: val });
+export function setSettings(patch: Partial<Settings>): Promise<void> {
+  const task = settingsLock.then(async () => {
+    const { valid, errors } = validateSettingsPatch(patch);
+    if (!valid) throw new Error(errors.join('; '));
+    const { settings } = await storage.getLocal('settings');
+    await storage.setLocal({ settings: { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}), ...patch } });
+  });
+  settingsLock = task.catch(() => undefined);
+  return task;
 }
 
 // --- Initialization ---

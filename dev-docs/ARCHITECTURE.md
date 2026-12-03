@@ -48,6 +48,8 @@ interface Settings {
 }
 ```
 
+Saving: the options page sends only the changed field (`setSettings`). The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue, so a page whose settings load failed cannot wipe the rest.
+
 ## Core Flows
 
 (Terminology: see SPEC.md § Terminology)

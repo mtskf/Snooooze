@@ -8,6 +8,7 @@ import {
   removeSnoozedTabWrapper,
   removeWindowGroup,
   getSettings,
+  setSettings,
   importTabs,
   MAX_IMPORT_ITEMS,
   getExportData,
@@ -317,6 +318,34 @@ describe('snoozeLogic.js (V2)', () => {
             expect(settings.timezone).toBe('Mock/Zone');
 
 
+        });
+    });
+
+    describe('setSettings', () => {
+        const stored = {
+            'start-day': '9:00 AM',
+            'end-day': '6:00 PM',
+            'week-begin': 1,
+            'weekend-begin': 6,
+            shortcuts: { tomorrow: ['X'] },
+        };
+
+        test('a one-field change keeps every other stored setting', async () => {
+            // The options page sends only the changed field, e.g. after its settings load failed
+            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
+
+            await setSettings({ appearance: 'vivid' });
+
+            expect(chromeMock.storage.local.set).toHaveBeenCalledWith({
+                settings: { ...stored, appearance: 'vivid' },
+            });
+        });
+
+        test('rejects an invalid field and writes nothing', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
+
+            await expect(setSettings({ 'start-day': '25:00' })).rejects.toThrow(/start-day/);
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
     });
 

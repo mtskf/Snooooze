@@ -133,7 +133,7 @@ type TimeSettingKey = "start-day" | "end-day";
 const TIME_PATTERN = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
 
 /** "8:00 AM" -> { hour: 8, minute: 0 }; null for anything that is not a valid 12-hour time. */
-function parseClock(timeStr: unknown): { hour: number; minute: number } | null {
+export function parseClock(timeStr: unknown): { hour: number; minute: number } | null {
   if (typeof timeStr !== "string") return null;
   const match = TIME_PATTERN.exec(timeStr.trim());
   if (!match) return null;
