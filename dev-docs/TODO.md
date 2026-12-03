@@ -24,7 +24,6 @@
 
 ### 💡 Low
 
-- [ ] 🚧 💡 🔒 [S] **「全消去しても URL が残る」キー `snoozedTabs_legacy_backup`** - `src/background/snoozeLogic.ts:133` で V1 移行時に旧データを丸ごと `snoozedTabs_legacy_backup` に書くが、読む箇所も消す箇所も無い（`src` を grep して確認）。移行したユーザーの端末には、後でタブを削除・Delete All しても当時の URL とタイトルが残り続け、容量も使う。対応: 移行が保存できた後は残さない（または次の起動で消す）。既存 TODO「全消去がバックアップを更新せず…」と同じ PR で、Delete All がこのキーも消すようにする。Done when: 移行後と Delete All 後の `chrome.storage.local` に `snoozedTabs_legacy_backup` が無いことをテストで pin している (branch: fix/drop-legacy-backup-key)
 - [ ] 💡 🔒 [S] **CI workflow とリリース手順の固定が緩い** - (1) `.github/workflows/claude-code-review.yml:39` は `github.event.pull_request.number` を使うが、trigger は `issue_comment`（`:5`）なのでこの値は空になり、プロンプトが `…/pull/` で終わる（`github.event.issue.number` が正）。コードを読んで確認、実行結果は未検証 (2) action を tag で参照している（`actions/checkout@v4` の `claude-code-review.yml:28` と `claude.yml:29`、`anthropics/claude-code-action@v1` の `:34` と `claude.yml:35`）。plugin marketplace も branch の先頭（`claude-code-review.yml:37`）。tag が動くと `CLAUDE_CODE_OAUTH_TOKEN` と `id-token: write` を持つ job で別のコードが走る (3) `claude.yml:4-14` は issue の作成やコメントでも動く。`@claude` を書けるのは誰でもなので、起動できる人を write 権限に絞るのは action の既定動作に頼っている（未検証。action の README で確かめる） (4) リリース手順（`README.md:105`）が `pnpm run build` だけで、lockfile どおりの依存で作る保証が無い
   - 対応: PR 番号の式を直す。action を commit SHA で固定する（コメントに tag を書く）。(3) は README で既定を確かめ、違えば `if:` に `author_association` の条件を足す。リリース手順に `pnpm install --frozen-lockfile` を足し、`package.json` に `packageManager` を書く
   - Done when: workflow が SHA 固定になり、PR コメントからのレビューが PR 番号付きで動くことを 1 回確認し、README のリリース手順が frozen install から始まっている
