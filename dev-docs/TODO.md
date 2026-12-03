@@ -22,8 +22,6 @@
 
 ### ⚠️ Medium
 
-- [ ] 🚧 ⚠️ 🎨 [S] **README を事実に合わせて書き直す** - 2026-12-03 の文面レビュー（Fable）で見つかった誤り: 開発手順（:89-98）は `pnpm run dev` の後で `dist` を読み込ませるが、`dev` はただの `vite` で `dist` を作らない（`package.json:9`、`vite.config.ts`）。手順どおりにやると読み込むものが無い（設定から読んだだけで未実行）。popup のショートカットが `Cmd` + `.` だけになっている（:59）。Windows / Linux は `Ctrl` + `.`（`public/manifest.json:42-43`）。「your Mac was sleeping」（:35）と書いているが Mac 専用ではない。「Snooze Settings」（:70）は実在せず、画面の見出しは「Settings」、サイトでは「Options」と呼んでいる。リリース手順（:104）の `manifest.json` は `public/manifest.json` の誤り。版番号が直書きされている `README.md:20`・`docs/index.html:40, :117`・`docs/ja/index.html:102` も手順に無い。「exactly when you need them」系の言い過ぎ（:35, :46）は上のストア entry と同じ。構成の問題: 見出しが「for pros」、「Why Snooooze?」と「Key Features」（:30-49）が同じことを 2 回言っている、Buy Me A Coffee がインストールのリンクより前にある。対応: サイトの見出しとリード文で始める。機能の 2 節は 1 つのリストにまとめる。開発手順は build → `dist` を読み込む流れに直し、`pnpm test` / `pnpm run typecheck` と `dev-docs/` へのリンクを足す。手で直す版番号のバッジは外す。文面は `/humanize` skill に通してから確定する。Done when: 上の誤りが全部直り、開発手順を新しい clone で実際に試し、`/humanize` を通した文面が PR に入っている (branch: feat/rewrite-readme)
-
 ### 💡 Low
 
 - [ ] 💡 🐛 [S] **`setSettings` がマージせず全置換** - `snoozeLogic.ts:382`。`Options.tsx:86-90` で GET_SETTINGS が失敗すると `settings = {}` になり、次の変更（:152-157）で start-day / end-day / shortcuts が消える。対応: service worker 側で既存設定とマージし、フィールドを検証
