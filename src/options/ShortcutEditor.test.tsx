@@ -113,4 +113,9 @@ describe('ShortcutEditor', () => {
 
     expect(mockOnUpdate).toHaveBeenCalledWith({ 'later-today': [] });
   });
+
+  it('labels each shortcut input with its action', () => {
+    render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
+    expect(screen.getByRole('textbox', { name: 'Later today' })).toHaveValue('L');
+  });
 });

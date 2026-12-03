@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SnoozedTabsResponse } from '@/types';
 import { toast } from 'sonner';
@@ -312,19 +312,17 @@ describe('Options', () => {
   });
 
   it('filters snoozed tabs by search and clears the query', async () => {
-    const { container } = render(<Options />);
+    render(<Options />);
 
     await waitFor(() => {
       expect(screen.getByText('Example Tab')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByPlaceholderText('Search tabs...');
+    const searchInput = screen.getByRole('textbox', { name: 'Search snoozed tabs' });
     fireEvent.change(searchInput, { target: { value: 'nomatch' } });
     expect(screen.queryByText('Example Tab')).not.toBeInTheDocument();
 
-    const clearButton = container.querySelector('button.absolute');
-    expect(clearButton).toBeTruthy();
-    fireEvent.click(clearButton!);
+    fireEvent.click(within(searchInput.parentElement!).getByRole('button', { name: 'Clear search' }));
 
     await waitFor(() => {
       expect(screen.getByText('Example Tab')).toBeInTheDocument();
@@ -340,7 +338,8 @@ describe('Options', () => {
     expect(screen.getByText('No tabs match "nomatch".')).toBeInTheDocument();
     expect(screen.queryByText('No snoozed tabs.')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    // The empty state's text button (the input's icon button has the same name)
+    fireEvent.click(screen.getByText('Clear search'));
 
     expect(screen.getByText('Example Tab')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search tabs...')).toHaveValue('');

@@ -63,24 +63,28 @@ const SnoozedList = React.memo(
                       key={`${groupId}-${index}`}
                       className="p-0 bg-card hover:bg-accent/5 transition-colors overflow-hidden"
                     >
-                      {/* Group Header - Styled like a Snoozed Tab Item */}
+                      {/* Group Header - Styled like a Snoozed Tab Item. A real button (not a
+                          clickable div) so the group can be restored from the keyboard; the
+                          delete button sits beside it because buttons can't nest. */}
                       <div
                         className={cn(
                           "flex flex-row items-center p-3 justify-between border-b border-border/40",
-                          onRestoreGroup &&
-                            "cursor-pointer hover:bg-accent/10 transition-colors"
+                          onRestoreGroup && "hover:bg-accent/10 transition-colors"
                         )}
-                        onClick={() =>
-                          onRestoreGroup && onRestoreGroup(groupId)
-                        }
                       >
-                        <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={!onRestoreGroup}
+                          aria-label={`Restore Window Group, ${groupItems.length} tabs`}
+                          onClick={() => onRestoreGroup?.(groupId)}
+                          className="flex flex-1 items-center gap-3 text-left rounded-sm enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                        >
                           {/* Icon Facade */}
                           <div className="w-4 h-4 ml-1 flex items-center justify-center bg-muted/40 text-foreground rounded-[2px]">
                             <AppWindow className="w-3 h-3" />
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-sm font-medium hover:underline cursor-pointer">
+                            <span className="text-sm font-medium hover:underline">
                               Window Group
                             </span>
                             <span className="text-xs text-muted-foreground flex gap-2">
@@ -89,15 +93,13 @@ const SnoozedList = React.memo(
                               <span>{formatTime(groupItems[0].popTime, timezone)}</span>
                             </span>
                           </div>
-                        </div>
+                        </button>
                         {onClearGroup && (
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onClearGroup(groupId, groupItems);
-                            }}
+                            aria-label="Delete window group"
+                            onClick={() => onClearGroup(groupId, groupItems)}
                             className={cn(
                               "h-8 w-8 text-muted-foreground transition-colors",
                               deleteHoverStyle
@@ -134,9 +136,10 @@ const SnoozedList = React.memo(
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete ${tab.title}`}
                               onClick={() => onClearTab?.(tab)}
                               className={cn(
-                                "h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground",
+                                "h-8 w-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground",
                                 deleteHoverStyle
                               )}
                             >
@@ -180,6 +183,7 @@ const SnoozedList = React.memo(
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Delete ${tab.title}`}
                         onClick={() => onClearTab?.(tab)}
                         className={cn(
                           "h-8 w-8 text-muted-foreground transition-colors",

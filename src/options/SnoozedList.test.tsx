@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import SnoozedList from './SnoozedList';
 import { describe, it, expect, vi } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
@@ -346,5 +347,44 @@ describe('SnoozedList', () => {
     expect(newImg).toBeInTheDocument();
     expect(newImg).toHaveAttribute('src', 'https://example.com/new-favicon.ico');
     expect(container.querySelector('svg.lucide-globe')).not.toBeInTheDocument();
+  });
+
+  describe('accessibility', () => {
+    const groupTab = (id: string, title: string) => ({
+      id, url: `https://example.com/${id}`, title, favicon: '',
+      creationTime: 1, popTime: mockPopTime, groupId: 'g1',
+    });
+    const groupDayGroups = [{
+      key: mockDate.toDateString(),
+      date: new Date(mockDate.getFullYear(), mockDate.getMonth(), mockDate.getDate()),
+      displayItems: [{
+        type: 'group' as const, groupId: 'g1', popTime: mockPopTime,
+        groupItems: [groupTab('a', 'Grouped Tab A'), groupTab('b', 'Grouped Tab B')],
+      }],
+    }];
+
+    it('names each delete button after what it deletes', () => {
+      render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onClearTab={vi.fn()} />);
+      expect(screen.getByRole('button', { name: 'Delete Example Tab' })).toBeInTheDocument();
+    });
+
+    it('restores a window group from the keyboard', async () => {
+      const user = userEvent.setup();
+      const onRestoreGroup = vi.fn();
+      render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onRestoreGroup={onRestoreGroup} onClearGroup={vi.fn()} />);
+
+      await user.tab();
+      expect(screen.getByRole('button', { name: /Restore Window Group/ })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(onRestoreGroup).toHaveBeenCalledTimes(1);
+      expect(onRestoreGroup).toHaveBeenCalledWith('g1');
+      expect(screen.getByRole('button', { name: 'Delete window group' })).toBeInTheDocument();
+    });
+
+    it('shows a grouped tab delete button when it has keyboard focus', () => {
+      render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onClearTab={vi.fn()} />);
+      // Hidden until hover, so keyboard users would tab onto an invisible button
+      expect(screen.getByRole('button', { name: 'Delete Grouped Tab A' })).toHaveClass('focus-visible:opacity-100');
+    });
   });
 });

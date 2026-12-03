@@ -336,6 +336,7 @@ export default function Options() {
                   <Input
                     ref={searchInputRef}
                     placeholder="Search tabs..."
+                    aria-label="Search snoozed tabs"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
@@ -350,6 +351,8 @@ export default function Options() {
                   />
                   {searchQuery && (
                     <button
+                      type="button"
+                      aria-label="Clear search"
                       onClick={() => setSearchQuery("")}
                       className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
                     >

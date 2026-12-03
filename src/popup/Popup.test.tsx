@@ -877,4 +877,45 @@ describe('Popup', () => {
       });
     });
   });
+
+  describe('accessibility', () => {
+    it('names the icon-only header buttons', async () => {
+      render(<Popup />);
+      await screen.findByText('Later today');
+      fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    });
+
+    it('opens the calendar as a dialog that keeps focus and closes on Escape without closing the popup', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      const pickDate = screen.getByRole('button', { name: /Pick Date/ });
+      await user.click(pickDate);
+      const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+      expect(dialog).toContainElement(screen.getByText('Mock Calendar'));
+
+      // Focus trap: Tab cycles inside the dialog instead of reaching the options behind it.
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      await user.tab({ shift: true });
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+      // Escape must not reach window, where the popup closes itself on Escape. In a real
+      // browser React re-renders between listeners, so the hook's isCalendarOpen guard
+      // can already read false by then; jsdom can't show that race, so check the event.
+      const windowKeys = vi.fn();
+      window.addEventListener('keydown', windowKeys);
+      await user.keyboard('{Escape}');
+      window.removeEventListener('keydown', windowKeys);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(windowKeys).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      // Focus goes back to where it was, so keyboard users don't land on <body>.
+      await waitFor(() => expect(pickDate).toHaveFocus());
+    });
+  });
 });
