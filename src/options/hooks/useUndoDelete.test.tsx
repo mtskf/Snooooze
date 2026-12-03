@@ -142,8 +142,8 @@ describe('useUndoDelete', () => {
     });
 
     await vi.waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: \"Example Tab\"", { id: 'toast-1' });
-      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: Window group (2 tabs)", { id: 'toast-2' });
+      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: \"Example Tab\"", { id: 'toast-1', action: undefined });
+      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: Window group (2 tabs)", { id: 'toast-2', action: undefined });
     });
     consoleError.mockRestore();
   });

@@ -80,6 +80,19 @@ describe('useUndoDelete with the real sonner Toaster', () => {
     expect(onDeleteTab).toHaveBeenCalledTimes(1);
   });
 
+  it('replaces the Undo toast with an error that has no Undo when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onDeleteTab.mockRejectedValue(new Error('quota'));
+    deleteAndShowToast();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.getByText(`Couldn't delete: "${tab.title}"`)).toBeTruthy();
+    expect(screen.queryByText('Undo')).toBeNull();
+    consoleError.mockRestore();
+  });
+
   it('shows an error toast when Undo fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     onUndo.mockRejectedValue(new Error('worker unavailable'));

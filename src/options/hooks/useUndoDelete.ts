@@ -51,7 +51,8 @@ export function useUndoDelete({
       });
       remove.catch((error) => {
         console.error('Failed to delete:', error);
-        toast.error(`Couldn't delete: ${label}`, { id });
+        // sonner merges an update into the toast by id, so the Undo action must be cleared explicitly
+        toast.error(`Couldn't delete: ${label}`, { id, action: undefined });
       });
     },
     [onUndo]
