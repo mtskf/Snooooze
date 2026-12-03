@@ -160,7 +160,7 @@ export interface MessageServices {
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
   restoreWindowGroup: (groupId: string) => Promise<void>;
-  importTabs: (data: unknown) => Promise<{ success: boolean; addedCount?: number; error?: string }>;
+  importTabs: (data: unknown, options?: { dryRun?: boolean }) => Promise<{ success: boolean; addedCount?: number; dueCount?: number; error?: string }>;
   getExportData: () => Promise<StorageV2>;
   reinsertSnoozedItems: (items: SnoozedItemV2[]) => Promise<void>;
 }
@@ -221,8 +221,8 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   },
 
   [MESSAGE_ACTIONS.IMPORT_TABS]: async (request, { importTabs }) => {
-    const req = request as unknown as { data: unknown };
-    return await importTabs(req.data);
+    const req = request as unknown as { data: unknown; dryRun?: unknown };
+    return await importTabs(req.data, { dryRun: req.dryRun === true });
   },
 
   [MESSAGE_ACTIONS.EXPORT_TABS]: async (_request, { getExportData }) => {
