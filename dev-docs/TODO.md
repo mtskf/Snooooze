@@ -24,7 +24,7 @@
 
 ### 💡 Low
 
-- [ ] 💡 🐛 [S] **保存できない修復（quota）中の UI 応答** - 修復を保存できない時（whole-backup 修復で、保存済みの items が使えない場合）: 手動の group 復元は何も開かないのに成功を返す（`messages.ts`。main も同じ）。Options の一覧には未保存の修復結果が出るので、タイトルリンクで開けるが、削除は保存されずに残る。import（`importTabs`）が修復を初めて保存しても回復通知が出ない（一時的な書き込み失敗でも起きる）。Done when: 未保存の修復を UI に伝え、復元・削除の結果を正しく返し、import 経由の初回保存も通知されることをテストで確認する
+- [ ] 🚧 💡 🐛 [S] **保存できない修復（quota）中の UI 応答** - 修復を保存できない時（whole-backup 修復で、保存済みの items が使えない場合）: 手動の group 復元は何も開かないのに成功を返す（`messages.ts`。main も同じ）。Options の一覧には未保存の修復結果が出るので、タイトルリンクで開けるが、削除は保存されずに残る。import（`importTabs`）が修復を初めて保存しても回復通知が出ない（一時的な書き込み失敗でも起きる）。Done when: 未保存の修復を UI に伝え、復元・削除の結果を正しく返し、import 経由の初回保存も通知されることをテストで確認する (branch: fix/unsaved-repair-ui-feedback)
   - E2E: ブラウザ確認が要る（実際の quota 超過で起きる挙動。#181 の CDP 手順を流用できる）
 - [ ] 💡 🐛 [S] **manifest に `minimum_chrome_version` が無い** - #161 で `structuredClone`（Chrome 98+、`snoozeLogic.ts:141` 付近）と `Object.hasOwn`（Chrome 93+）が `src` に入ったが、`public/manifest.json` に `minimum_chrome_version` が無い。古い Chrome では書き込みが確定した後で保存のたびに例外になる。対応: `"minimum_chrome_version": "98"` を追加（または両 API を使わない）。Done when: ビルド後の manifest に入り、E2E のビルドチェックが通る
 - [ ] 💡 🐛 [S] **リカバリー修正（#161）のレビューで残った main との細かい差分** - 独立レビュー（2026-11-30、head 0835ecf）で非ブロッキングとされたもの。どれも外部からの破損か手編集のインポートでしか起きない: (1) バックアップ全体の段で厳しい検証を先に使うため、main が受け入れた新しいバックアップより古い厳密に正しいバックアップが選ばれうる（`snoozeLogic.ts:379-380`） (2) 小数・負の `popTime`（手編集のインポートのみ）を main は復元したが、修復時に捨てる（`validation.ts:31, :198`） (3) 現在の `items` が外部から一部消され schedule も壊れている時、main はバックアップ全体を戻したが、PR は現データだけを残す（TODO の規則どおり、記録として） (4) legacy もバックアップも無い保存値 `null` で「corruption でリセット」通知が出る（main は無通知） (5) main からの更新後の初回修復で、何も失っていなくても「Recovered N snoozed tabs.」が 1 回出る。対応: 件ごとに要否を判断し、必要なものだけ直す
