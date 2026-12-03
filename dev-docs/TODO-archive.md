@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **manifest に `minimum_chrome_version` が無い** - #161 で `structuredClone`（Chrome 98+、`snoozeLogic.ts:141` 付近）と `Object.hasOwn`（Chrome 93+）が `src` に入ったが、`public/manifest.json` に `minimum_chrome_version` が無い。古い Chrome では書き込みが確定した後で保存のたびに例外になる。対応: `"minimum_chrome_version": "98"` を追加（または両 API を使わない）。Done when: ビルド後の manifest に入り、E2E のビルドチェックが通る (PR #196)
 - [x] 💡 🐛 [S] **保存できない修復（quota）中の UI 応答** - 修復を保存できない時（whole-backup 修復で、保存済みの items が使えない場合）: 手動の group 復元は何も開かないのに成功を返す（`messages.ts`。main も同じ）。Options の一覧には未保存の修復結果が出るので、タイトルリンクで開けるが、削除は保存されずに残る。import（`importTabs`）が修復を初めて保存しても回復通知が出ない（一時的な書き込み失敗でも起きる）。Done when: 未保存の修復を UI に伝え、復元・削除の結果を正しく返し、import 経由の初回保存も通知されることをテストで確認する (PR #195)
   - E2E: ブラウザ確認が要る（実際の quota 超過で起きる挙動。#181 の CDP 手順を流用できる）
 - [x] 💡 🔧 [S] **production で使っていない `recoverFromBackup` を削る** - `src/background/snoozeLogic.ts:412-417`。`storageLock` を取らずに `snoooze_v2` を read→write する export だが、呼ぶのはテストだけ（`snoozeLogic.safety.test.ts:140-164`、`:1118-1192`）。同じ修復は `getStorageV2`（`:91`、`:107`）がロック下で行う。`initStorage` のロック漏れは #161 で修正済み（`:435-449`）。将来ここを呼ぶコードが入ると、スヌーズを上書きする競合が戻る (PR #194)
