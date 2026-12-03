@@ -917,7 +917,8 @@ describe('snoozeLogic Safety Checks (V2)', () => {
             tabs: [{ id: 100, url: TAB_URL }] // Only 1 tab
         });
 
-        const restore = restoreWindowGroup(groupId);
+        // Rejects, so the page can tell the user the group did not open
+        const restore = expect(restoreWindowGroup(groupId)).rejects.toThrow();
         await vi.runAllTimersAsync();
         await restore;
 

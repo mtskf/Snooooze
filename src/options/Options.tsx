@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import logo from "../assets/logo.svg";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
@@ -45,7 +46,7 @@ import {
   selectTabCount,
 } from "@/utils/selectors";
 import { useUndoDelete } from "./hooks/useUndoDelete";
-import type { StorageV2, Settings as SettingsType, SnoozedItemV2 } from "@/types";
+import type { SnoozedTabsResponse, Settings as SettingsType, SnoozedItemV2 } from "@/types";
 
 interface FailedTab {
   id: string;
@@ -57,7 +58,7 @@ interface FailedTab {
 type ImportResponse = { success: boolean; addedCount?: number; dueCount?: number; error?: string };
 
 export default function Options() {
-  const [snoozedData, setSnoozedData] = useState<StorageV2>({ version: 2, items: {}, schedule: {} });
+  const [snoozedData, setSnoozedData] = useState<SnoozedTabsResponse>({ version: 2, items: {}, schedule: {} });
   const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<Partial<SettingsType>>({});
   const [extensionShortcut, setExtensionShortcut] = useState<string | null>(null);
@@ -74,7 +75,7 @@ export default function Options() {
 
   const fetchSnoozedTabs = useCallback(async () => {
     try {
-      const response = await sendMessage(MESSAGE_ACTIONS.GET_SNOOZED_TABS_V2) as StorageV2 | null;
+      const response = await sendMessage(MESSAGE_ACTIONS.GET_SNOOZED_TABS_V2) as SnoozedTabsResponse | null;
       setSnoozedData(response || { version: 2, items: {}, schedule: {} });
     } catch (error) {
       console.error('Failed to fetch snoozed tabs:', error);
@@ -161,17 +162,15 @@ export default function Options() {
     });
   };
 
-  const executeDeleteTab = useCallback((tab: SnoozedItemV2) => {
-    sendMessage(MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, { tab }).catch(error => {
-      console.error('Failed to clear tab:', error);
-    });
-  }, []);
+  const executeDeleteTab = useCallback(
+    (tab: SnoozedItemV2) => sendMessage(MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, { tab }),
+    []
+  );
 
-  const executeDeleteGroup = useCallback((groupId: string) => {
-    sendMessage(MESSAGE_ACTIONS.REMOVE_WINDOW_GROUP, { groupId }).catch(error => {
-      console.error('Failed to clear group:', error);
-    });
-  }, []);
+  const executeDeleteGroup = useCallback(
+    (groupId: string) => sendMessage(MESSAGE_ACTIONS.REMOVE_WINDOW_GROUP, { groupId }),
+    []
+  );
 
   const undoDelete = useCallback(
     (items: SnoozedItemV2[]) => sendMessage(MESSAGE_ACTIONS.REINSERT_SNOOZED_ITEMS, { items }),
@@ -198,6 +197,7 @@ export default function Options() {
       fetchSnoozedTabs();
     } catch (error) {
       console.error('Failed to restore group:', error);
+      toast.error("Couldn't restore window group");
     }
   };
 
@@ -266,6 +266,18 @@ export default function Options() {
   return (
     <div className="w-[672px] mx-auto py-8">
       <img src={logo} alt="Snooze" className="h-8 mb-6" />
+
+      {snoozedData.unsaved && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Recovered tabs aren't saved</AlertTitle>
+          <AlertDescription>
+            These tabs were recovered from a backup but couldn't be saved, usually because storage is
+            full. Until they're saved, they can't be restored or deleted. To keep them, export them,
+            then Delete All and import the file.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {sizeWarningActive && (
         <Alert variant="destructive" className="mb-4">

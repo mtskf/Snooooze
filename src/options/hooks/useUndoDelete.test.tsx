@@ -47,8 +47,8 @@ describe('useUndoDelete', () => {
   });
 
   const setup = (onUndo = vi.fn().mockResolvedValue(undefined)) => {
-    const onDeleteTab = vi.fn();
-    const onDeleteGroup = vi.fn();
+    const onDeleteTab = vi.fn().mockResolvedValue(undefined);
+    const onDeleteGroup = vi.fn().mockResolvedValue(undefined);
     const hook = renderHook(() => useUndoDelete({ onDeleteTab, onDeleteGroup, onUndo }));
     return { onDeleteTab, onDeleteGroup, onUndo, ...hook };
   };
@@ -127,6 +127,24 @@ describe('useUndoDelete', () => {
     undo();
 
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't undo delete"));
+    consoleError.mockRestore();
+  });
+
+  it('replaces the Undo toast with an error when the delete fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result, onDeleteTab, onDeleteGroup } = setup();
+    onDeleteTab.mockRejectedValue(new Error('quota'));
+    onDeleteGroup.mockRejectedValue(new Error('quota'));
+
+    act(() => {
+      result.current.deleteTab(mockTab);
+      result.current.deleteGroup('group-1', mockGroupTabs);
+    });
+
+    await vi.waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: \"Example Tab\"", { id: 'toast-1', action: undefined });
+      expect(toast.error).toHaveBeenCalledWith("Couldn't delete: Window group (2 tabs)", { id: 'toast-2', action: undefined });
+    });
     consoleError.mockRestore();
   });
 

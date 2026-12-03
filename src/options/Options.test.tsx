@@ -1,6 +1,7 @@
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { StorageV2 } from '@/types';
+import type { SnoozedTabsResponse } from '@/types';
+import { toast } from 'sonner';
 
 // Access globalThis with a type that allows mock assignments
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,7 +51,7 @@ import { OptionsErrorBoundary } from './OptionsErrorBoundary';
 
 describe('Options', () => {
   // V2 format data
-  const snoozedDataV2: StorageV2 = {
+  const snoozedDataV2: SnoozedTabsResponse = {
     version: 2,
     items: {
       'tab-1': {
@@ -68,7 +69,7 @@ describe('Options', () => {
   };
 
   let onChangedListener: ((changes: Record<string, { newValue?: unknown }>, areaName: string) => void) | undefined;
-  let currentSnoozedData: StorageV2 | { error: string };
+  let currentSnoozedData: SnoozedTabsResponse | { error: string };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -150,7 +151,7 @@ describe('Options', () => {
       schedule: {
         '1704200000000': ['tab-2'],
       },
-    } as StorageV2;
+    } as SnoozedTabsResponse;
 
     act(() => {
       onChangedListener?.(
@@ -466,6 +467,48 @@ describe('Options', () => {
     });
     // The rejection comes from the dry run, so nothing is offered for confirmation
     expect(testGlobals.confirm).not.toHaveBeenCalled();
+  });
+
+  it('says when the listed tabs are a recovery that could not be saved', async () => {
+    currentSnoozedData = { ...snoozedDataV2, unsaved: true };
+
+    render(<Options />);
+
+    expect(await screen.findByText("Recovered tabs aren't saved")).toBeInTheDocument();
+    expect(screen.getByText('Example Tab')).toBeInTheDocument();
+  });
+
+  it('shows no recovery notice for saved tabs', async () => {
+    render(<Options />);
+
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+    expect(screen.queryByText("Recovered tabs aren't saved")).not.toBeInTheDocument();
+  });
+
+  it('tells the user when a window group could not be restored', async () => {
+    window.location.hash = '';
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: { g1: { id: 'g1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' } },
+      schedule: { [popTime]: ['g1'] },
+    };
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'restoreWindowGroup') {
+        callback?.({ error: 'Recovered tabs cannot be restored until they are saved' });
+        return;
+      }
+      baseImpl(message, callback);
+    });
+
+    render(<Options />);
+    fireEvent.click(await screen.findByText('Window Group'));
+
+    expect(await screen.findByText("Couldn't restore window group")).toBeInTheDocument();
+    act(() => { toast.dismiss(); });
+    consoleError.mockRestore();
   });
 
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {
