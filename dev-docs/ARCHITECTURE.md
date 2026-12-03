@@ -55,7 +55,7 @@ interface Settings {
 ### Snooze
 
 1. Calculate `popTime` (timeUtils.ts)
-2. Validate URL (`isRestorableUrl`: http / https / ftp only)
+2. Validate URL (`isRestorableUrl`: http / https only)
 3. Generate UUID, save to storage
 4. **After save succeeds** → close tab
 
@@ -175,6 +175,6 @@ src/
 
 - **No DOM API** in Service Worker
 - **Storage quota**: 10MB limit, warn at 8MB (80% threshold)
-- **URL validation**: Allowlist `RESTORABLE_PROTOCOLS` (http / https / ftp), not a blocklist
+- **URL validation**: Allowlist `RESTORABLE_PROTOCOLS` (http / https), not a blocklist. `validateTabEntry` checks it too, so stored data saved under the old blocklist fails validation and is repaired on read
 - **Tab close safety**: Always save first
 - **Restore retry**: 3x before reschedule

@@ -175,15 +175,6 @@ export interface GetSnoozedTabsV2Request {
 }
 
 /**
- * Request: Set snoozed tabs (overwrite, V1/V2 auto-detected and migrated)
- */
-export interface SetSnoozedTabsRequest {
-  action: 'setSnoozedTabs';
-  /** V1 legacy format or V2 data (auto-detected and migrated) */
-  data: unknown;
-}
-
-/**
  * Request: Import tabs (V1/V2 format, merged with existing)
  */
 export interface ImportTabsRequest {
@@ -288,7 +279,6 @@ export interface ClearAllSnoozedTabsRequest {
  */
 export type MessageRequest =
   | GetSnoozedTabsV2Request
-  | SetSnoozedTabsRequest
   | GetSettingsRequest
   | SetSettingsRequest
   | SnoozeRequest

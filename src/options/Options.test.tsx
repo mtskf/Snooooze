@@ -69,13 +69,11 @@ describe('Options', () => {
 
   let onChangedListener: ((changes: Record<string, { newValue?: unknown }>, areaName: string) => void) | undefined;
   let currentSnoozedData: StorageV2 | { error: string };
-  let lastSetTabs: unknown;
 
   beforeEach(() => {
     vi.clearAllMocks();
     currentSnoozedData = snoozedDataV2;
     onChangedListener = undefined;
-    lastSetTabs = undefined;
     testGlobals.alert = vi.fn();
 
     testGlobals.chrome.storage.local.get.mockImplementation((keys: string | string[] | null, callback?: (items: Record<string, unknown>) => void) => {
@@ -103,11 +101,6 @@ describe('Options', () => {
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string; data?: unknown }, callback?: (response: unknown) => void) => {
       if (message.action === 'getSnoozedTabsV2') {
         if (callback) callback(currentSnoozedData);
-        return;
-      }
-      if (message.action === 'setSnoozedTabs') {
-        lastSetTabs = message.data;
-        if (callback) callback(undefined);
         return;
       }
       if (message.action === 'getSettings') {
