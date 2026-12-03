@@ -87,15 +87,30 @@ describe('ShortcutEditor', () => {
     expect(mockOnUpdate).not.toHaveBeenCalled();
   });
 
-  it('rejects non-ASCII characters', () => {
+  // The popup matches a shortcut as the bare key and as Shift+key (window scope).
+  // Only letters and digits do both: symbols are themselves Shift+digit, and Space is
+  // the popup's "activate focused option" key.
+  it.each(['!', '(', ' ', '-', '©'])('ignores %j and keeps the current shortcut', (char) => {
     render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
 
-    const inputL = screen.getByDisplayValue('L');
-    fireEvent.change(inputL, { target: { value: '©' } }); // Copyright symbol
+    fireEvent.change(screen.getByDisplayValue('L'), { target: { value: `L${char}` } });
 
-    // Should result in empty string or ignored? Logic says: char = ""
-    expect(mockOnUpdate).toHaveBeenCalledWith(expect.objectContaining({
-        'later-today': []
-    }));
+    expect(mockOnUpdate).not.toHaveBeenCalled();
+  });
+
+  it('accepts a digit', () => {
+    render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
+
+    fireEvent.change(screen.getByDisplayValue('L'), { target: { value: 'L9' } });
+
+    expect(mockOnUpdate).toHaveBeenCalledWith({ 'later-today': ['9'] });
+  });
+
+  it('clears the shortcut when the input is emptied', () => {
+    render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
+
+    fireEvent.change(screen.getByDisplayValue('L'), { target: { value: '' } });
+
+    expect(mockOnUpdate).toHaveBeenCalledWith({ 'later-today': [] });
   });
 });
