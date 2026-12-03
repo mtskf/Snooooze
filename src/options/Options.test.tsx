@@ -386,6 +386,39 @@ describe('Options', () => {
     expect(searchInput).toHaveValue('');
   });
 
+  it('leaves the query alone when Esc only cancels an IME composition', async () => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+    const searchInput = screen.getByPlaceholderText('Search tabs...');
+
+    fireEvent.change(searchInput, { target: { value: 'google しごと' } });
+    fireEvent.keyDown(searchInput, { key: 'Escape', isComposing: true });
+
+    expect(searchInput).toHaveValue('google しごと');
+  });
+
+  it.each([['metaKey'], ['ctrlKey'], ['altKey']])('leaves "/" with %s to the browser', async (modifier) => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+    const searchInput = screen.getByPlaceholderText('Search tabs...');
+    searchInput.blur();
+
+    const notPrevented = fireEvent.keyDown(document.body, { key: '/', [modifier]: true });
+
+    expect(notPrevented).toBe(true);
+    expect(searchInput).not.toHaveFocus();
+  });
+
+  it('does not take "/" on the Settings tab', async () => {
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Settings/ }), { button: 0 });
+    await waitFor(() => expect(screen.queryByPlaceholderText('Search tabs...')).not.toBeInTheDocument());
+
+    expect(fireEvent.keyDown(document.body, { key: '/' })).toBe(true);
+  });
+
   it('types "/" into a text field instead of jumping to search', async () => {
     render(<Options />);
     await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
@@ -743,6 +776,24 @@ describe('Options', () => {
       // Verify failed tabs are displayed
       expect(screen.getByText('Failed Page 1')).toBeInTheDocument();
       expect(screen.getByText('Failed Page 2')).toBeInTheDocument();
+    });
+
+    it('does not take "/" while the dialog is open', async () => {
+      Object.defineProperty(window, 'location', {
+        value: { search: '?showFailedTabs=true', pathname: '/src/options/index.html', hash: '' },
+        writable: true,
+      });
+      vi.mocked(testGlobals.chrome.storage.session.get).mockResolvedValue({
+        failedRestoreTabs: mockFailedTabs,
+      });
+
+      render(<Options />);
+      await waitFor(() => expect(screen.getByText('Failed to Restore Tabs')).toBeInTheDocument());
+
+      const notPrevented = fireEvent.keyDown(document.body, { key: '/' });
+
+      expect(notPrevented).toBe(true);
+      expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
     });
 
     it('does NOT open FailedTabsDialog when session storage is empty', async () => {

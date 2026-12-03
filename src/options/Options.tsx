@@ -339,7 +339,8 @@ export default function Options() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Escape" && searchQuery) {
+                      // During IME composition Esc cancels the conversion, not the query
+                      if (e.key === "Escape" && searchQuery && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         setSearchQuery("");
                       }
