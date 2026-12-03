@@ -3,6 +3,10 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🔒 [S] **オプション画面が favicon を各サイトから直接読み込む（「外部送信なし」と食い違う）** - `src/components/FaviconImage.tsx:13-22`、`:112-118` は保存した `favicon`（http / https の URL）をそのまま `<img src>` に入れる。使うのは `src/options/SnoozedList.tsx:122`、`:161` と `src/options/FailedTabsDialog.tsx:51`。オプション画面を開くたびに、スヌーズ中の各サイトの favicon ホストへリクエストが飛び、相手に IP と開いた時刻が伝わる。インポートした JSON なら favicon の URL を自由に決められるので、開いたことを知らせるビーコンにもなる。`http:` も許している。ストアの説明は "no tracking"（`docs/STORE_DESCRIPTION.txt:37`）で、プライバシーポリシーの TODO も「外部送信なし」と書く予定 (PR #189)
+  - 対応（どれかを選ぶ）: (a) そのまま残し、プライバシーポリシーに「一覧の表示時に favicon を各サイトから読み込む」と書く。`<img>` に `referrerPolicy="no-referrer"` を付け、`https:` だけにする (b) Chrome の `_favicon` API（`favicon` permission。権限の警告が増えるかは未検証）でブラウザのキャッシュから出す (c) リモートの favicon をやめてフォールバックのアイコンだけにする。おすすめは (a)（最小の変更で記述と実装が一致する）
+  - Done when: 選んだ方針が実装され、プライバシーポリシーとストアの説明が実際の通信と一致している
+  - E2E: ブラウザ確認が要る（オプション画面を開いた時の実際の通信を DevTools の Network で見る。(b) なら manifest も変わるのでビルドチェックも）
 - [x] 💡 🔒 [S] **インポートの確認に件数が出ず、期限切れの item は次のアラームで全部開く** - `src/options/Options.tsx:233-235` の確認文は中身に触れない（件数も、すぐ開く件数も出ない）。`importTabs`（`src/background/snoozeLogic.ts:264-347`）は件数の上限も `popTime` の下限も無く、過去の `popTime` の item は 1 分以内の `popCheck`（`snoozeLogic.ts:645-658`）でまとめて開く。成立条件: 他人から渡された JSON（`popTime: 0` の https URL を数千件）をユーザーが Import すると、任意のサイトが大量に開く。コードを読んで確認（実ブラウザでは未検証） (PR #188)
   - 対応: 確認に「N 件を追加、うち M 件はすぐ開きます」を出す。1 回のインポートの件数に上限を付ける（例 1,000 件。超えたら拒否して理由を出す）。既存 TODO「オプションのネイティブ alert / confirm を toast と Dialog に統一」は「インポート確認は結果 toast だけ」としているが、確認は残す（件数入りの Dialog にする）
   - Done when: 確認に件数とすぐ開く件数が出て、上限超えのインポートが保存前に拒否されることをテストで pin している
