@@ -24,7 +24,6 @@
 
 ### 💡 Low
 
-- [ ] 💡 🔧 [S] **全消去がバックアップを更新しない** - 全消去（`Options.tsx:200`）は `CLEAR_ALL_SNOOZED_TABS` を送り、ハンドラー（`messages.ts:210`）が共有の `setSnoozedTabs`（`snoozeLogic.ts:107-137`）で空データを書く。この経路はバックアップを更新しないので、後のリカバリーで消したタブが戻りうる。対応: 全消去は成功を返す前にバックアップも空にする（`saveStorageV2` の 2 秒 debounce 任せだと、その間のリカバリーで古いバックアップが選ばれる）。`CLEAR_ALL` の配線（`messages.ts:213-234` の一部）はテストが通らないので（2026-12-03 のカバレッジレビュー）、直す時に「全消去の後はバックアップからも戻らない」ことをテストで pin する
 - [ ] 💡 🔧 [S] **「Later today」と早朝判定の時刻計算** - `timeUtils.ts:39` は時計の 1 時間を足すため、夏時間が終わる日は実 2 時間になりうる。:55 の早朝判定は時だけ比較し、start-day 8:30 の 8:15 に「Tomorrow」が今日の 8:30 を飛ばす（SPEC 側も曖昧）。対応: `now + 3600000`、時分で比較、SPEC を明記
 - [ ] 💡 ✨ [M] **アクセシビリティ** - アイコンだけのボタン（`Popup.tsx:339-362`、SnoozedList のゴミ箱、`Options.tsx:310` の検索クリア）に `aria-label` が無い。検索 Input と ShortcutEditor の入力に label が無い。グループ見出し（`SnoozedList.tsx:104-112`）はクリックできる div で、キーボードでグループ復元できない。ゴミ箱ボタンはキーボードフォーカス時も不可視（`focus-visible:opacity-100` を追加）。カレンダーのオーバーレイ（`Popup.tsx:413`）に focus trap と dialog role が無い
 - [ ] 💡 🔧 [S] **キーボードフックの依存配列** - `useKeyboardNavigation.ts:182-196` が `isCalendarOpen` を deps に含まず、`displayItems` とハンドラーが毎 render 新しいことで偶然動いている（毎 render リスナーを張り直す）。対応: deps に追加し、memo 化するか ref 経由で最新値を読む
@@ -39,7 +38,7 @@
   - (1) バックアップの 3 世代ローテーション: `snoozeLogic.ts:219-233` の並べ替えと古い分の削除が一度も走らない（既存テストはバックアップ 0〜1 件から書く）。向きが逆になると新しい方が消えても気づけない。テスト: 3 件置いて 2 秒以内に 2 回書き、2 秒進めると、1 件増えて最新 3 件だけが残る。「storage 使用量が必要量の約 4 倍」でここを変えるなら、その前に pin する
   - (2) 容量警告のヒステリシスと 24 時間のクールダウン（SPEC Storage Warning）: `snoozeLogic.ts:40-60`。テストは 8MB 超の 1 件だけ。it.each で 3 件: active のまま 7.5MB → 変化なし・通知なし、active で 6MB → `sizeWarningActive: false`、8MB 超で前回通知が 1 時間前 → active になるが通知なし
   - (3) service worker の `onMessage`: `serviceWorker.ts:66-100` が丸ごと未通過（mock は `addListener: vi.fn()` だけ）。登録された listener が `true` を返すこと、handler が throw した時に `sendResponse({ error })` が呼ばれることを pin する
-  - (4) 削除とグループ復元のメッセージ配線: `messages.ts:213-234` の `REMOVE_SNOOZED_TAB` / `REMOVE_WINDOW_GROUP` / `RESTORE_WINDOW_GROUP` と、必須フィールドの検証（`:94-97`、`:106-109`）。it.each で `dispatchMessage` から正しい service に正しい引数で届くことを見る。あわせて Options のグループ見出しのクリックで `RESTORE_WINDOW_GROUP` が groupId 付きで送られ、一覧を取り直すこと（`Options.tsx:191-199`）。Clear All は「全消去がバックアップを更新せず…」の entry で pin する
+  - (4) 削除とグループ復元のメッセージ配線: `messages.ts:213-234` の `REMOVE_SNOOZED_TAB` / `REMOVE_WINDOW_GROUP` / `RESTORE_WINDOW_GROUP` と、必須フィールドの検証（`:94-97`、`:106-109`）。it.each で `dispatchMessage` から正しい service に正しい引数で届くことを見る。あわせて Options のグループ見出しのクリックで `RESTORE_WINDOW_GROUP` が groupId 付きで送られ、一覧を取り直すこと（`Options.tsx:191-199`）
   - (5) Shift+P は window スコープで日付選択を開く（SPEC Keyboard）: `useKeyboardNavigation.ts:143` の window 側が 0 回。`p` + Shift → Shift を離した後も calendar のスコープが `window` のまま、を pin する（「Shift を離すとスコープが必ず selected に戻る」と同じ hook なので、順番に注意）
   - Done when: 上の 5 つがそれぞれ、直す前のコード（または該当行を壊したコード）で赤くなることを確かめたテストで pin されている。同じ経路の重複ケースは足さない
 - [ ] 💡 📦 [M] **ビルド・テスト系の major を上げる（vite 8 / vitest 5）** - 2026-12-03 の `pnpm outdated`: vite 7 → 8、vitest 4 → 5（`@vitest/coverage-v8` も 5）、`@vitejs/plugin-react` 4 → 6、jsdom 27 → 31、`@testing-library/jest-dom` 6 → 8。`@types/node` は最新の 26 でなく、手元の Node 24 に合わせて 24 にする。各 major の移行ガイドを読み、設定（`vite.config.*`、vitest の設定）と破壊的変更に当たる箇所だけ直す。「Dependabot alert をまとめて解消する」entry の後に行う

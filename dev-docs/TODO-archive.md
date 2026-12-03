@@ -99,6 +99,7 @@ Completed / superseded entries moved out of the active TODO file. Newest first.
 - [x] 🚨 🐛 [S] **通知アイコンのパス誤りで復元タブが無限に再オープンしうる** - `snoozeLogic.ts:55, :763` と `serviceWorker.ts:106` の `iconUrl: 'assets/icon128.png'` はビルドに存在しない（実体は `assets/icons/icon128.png`）。`notifications.create` が失敗すると（未検証: Chrome は画像を読めないと reject する）、`restoreTabs` の `handleFailedTabs`（:686）が cleanup（:690）より前で throw し、復元済みタブが storage から消えず毎分再オープンされる。storage 警告・リカバリー通知も表示されない。対応: パスを直し、cleanup を通知より先かつ finally で実行。`popCheck` に catch を追加 (PR #154)
 
 ## 🗑 Resolved / Invalid
+- ~~全消去がバックアップを更新しない~~ — RESOLVED: #191 で `clearAllSnoozedTabs` が lock 下で V2 を空にし全バックアップ・legacy キーを削除、保留中の rotation も止める。`snoozeLogic.safety.test.ts` と `messages.test.ts` で pin 済み
 - ~~💡 🐛 リカバリー修正（#161）のレビューで残った main との細かい差分~~ — INVALID: 5 件とも対応不要（2026-12-03 の確認、Fable レビュー済み）。(1) バックアップ全体の段で厳密に正しいものを先に選ぶのは意図どおり（`snoozeLogic.ts:379-386`）で、現データに使える `items` が無い時だけ通る (2) 小数・負の `popTime` は #175 で意図して拒否（`validation.ts:31-33`、SPEC Recovery） (3) 現データ優先は #161 の設計どおり（`snoozeLogic.ts:353-377`） (4) 保存値 `null` は通常の経路では起きない: 新規インストールはキー無し（`undefined`）で無通知（`snoozeLogic.ts:103-107`）、書き込みはすべてオブジェクト（`:148, :167, :434, :512`）なので、外部から書いた時だけ (5) 修復のたびに残った件数を 1 回知らせるのは仕様（SPEC Recovery、`snoozeLogic.ts:109, :149-153`、`serviceWorker.ts:133-135`）。#161 より前からの更新に限らず #187 の URL allowlist でも同じ通知が出るが、実際に修復が起きているので誤報ではない
 - ~~💡 🔧 plugin marketplace の固定 SHA を上げる手順が無い~~ — INVALID: 固定 SHA を持っていた `.github/workflows/claude-code-review.yml` を、使っていない設定の削除で消したので、上げる対象が無くなった（2026-12-03）
 - ~~💡 ✨ ショートカットを読める・見つけられるようにする~~ — REMOVED: ユーザーが TODO から削除（2026-12-03）
