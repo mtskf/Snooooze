@@ -242,6 +242,12 @@ describe('messages', () => {
 
       expect(mockService.importTabs).toHaveBeenCalledWith(importData, { dryRun: true });
       expect(result).toEqual(mockResult);
+
+      // Only a literal true is a dry run: anything else is the real import
+      await MESSAGE_HANDLERS[MESSAGE_ACTIONS.IMPORT_TABS]({ action: MESSAGE_ACTIONS.IMPORT_TABS, data: importData, dryRun: 'true' } as never, mockService as never);
+      await MESSAGE_HANDLERS[MESSAGE_ACTIONS.IMPORT_TABS]({ action: MESSAGE_ACTIONS.IMPORT_TABS, data: importData } as never, mockService as never);
+      expect(mockService.importTabs).toHaveBeenNthCalledWith(2, importData, { dryRun: false });
+      expect(mockService.importTabs).toHaveBeenNthCalledWith(3, importData, { dryRun: false });
     });
 
     it('exportTabs handler calls getExportData', async () => {
