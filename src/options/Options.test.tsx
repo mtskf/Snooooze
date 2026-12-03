@@ -570,7 +570,8 @@ describe('Options', () => {
     expect(sendMessageSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'setSettings',
-        data: expect.objectContaining({ 'start-day': '9:00 AM' })
+        // Only the changed field, not the page's loaded (or empty) settings
+        data: { 'start-day': '9:00 AM' }
       }),
       expect.any(Function)
     );

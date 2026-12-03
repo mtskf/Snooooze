@@ -9,7 +9,7 @@ import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
-import { getSettingsWithDefaults } from '../utils/settingsHelper';
+import { getSettingsWithDefaults, mergeSettings } from '../utils/settingsHelper';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
 
 // Backup configuration
@@ -420,7 +420,8 @@ export function setSettings(patch: Partial<Settings>): Promise<void> {
     const { valid, errors } = validateSettingsPatch(patch);
     if (!valid) throw new Error(errors.join('; '));
     const { settings } = await storage.getLocal('settings');
-    await storage.setLocal({ settings: { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}), ...patch } });
+    const base: Partial<Settings> = { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}) };
+    await storage.setLocal({ settings: mergeSettings(base, patch) });
   });
   settingsLock = task.catch(() => undefined);
   return task;

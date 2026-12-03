@@ -31,6 +31,7 @@ import SnoozedList from "./SnoozedList";
 import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
 import { getHexFromClass } from "@/utils/colorUtils";
 import { resolveTimezone } from "@/utils/timeUtils";
+import { mergeSettings } from "@/utils/settingsHelper";
 import TimeSettings from "./TimeSettings";
 import GlobalShortcutSettings from "./GlobalShortcutSettings";
 import SnoozeActionSettings from "./SnoozeActionSettings";
@@ -154,7 +155,7 @@ export default function Options() {
   }, [fetchSnoozedTabs]);
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
-    setSettings({ ...settings, [key]: value });
+    setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
     sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
       console.error('Failed to update settings:', error);
