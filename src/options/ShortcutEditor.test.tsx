@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ShortcutEditor from './ShortcutEditor';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { toast } from 'sonner';
@@ -112,10 +113,13 @@ describe('ShortcutEditor', () => {
     expect(mockOnUpdate).toHaveBeenCalledWith({ 'later-today': [] });
   });
 
-  it('labels each shortcut input with its action', () => {
+  it('labels each shortcut input with its action', async () => {
+    const user = userEvent.setup();
     render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
     for (const action of SNOOZE_ACTIONS) {
-      expect(screen.getByRole('textbox', { name: action.label })).toBeInTheDocument();
+      // The visible label is wired to its input: clicking it focuses that input
+      await user.click(screen.getByText(action.label));
+      expect(screen.getByRole('textbox', { name: action.label })).toHaveFocus();
     }
     expect(screen.getByRole('textbox', { name: 'Later today' })).toHaveValue('L');
   });

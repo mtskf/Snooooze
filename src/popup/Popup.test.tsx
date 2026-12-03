@@ -892,6 +892,23 @@ describe('Popup', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(global.chrome.tabs.query).not.toHaveBeenCalled();
       expect(window.close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('button', { name: /Pick Date/ })).toHaveFocus());
+    });
+
+    it('closes the calendar with its Cancel button without snoozing', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.click(screen.getByRole('button', { name: /Pick Date/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('button', { name: /Pick Date/ })).toHaveFocus());
     });
 
     it('names the icon-only header buttons', async () => {

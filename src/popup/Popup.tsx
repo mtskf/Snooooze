@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getTime, minutesOfDay, resolveTimezone, settingMinutes } from "@/utils/timeUtils";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import {
@@ -536,7 +536,9 @@ export default function Popup() {
             pickDateRef.current?.focus();
           }}
           // No exit animation: while it ran, Radix kept the calendar mounted, so Enter on
-          // the still-focused day could snooze after Escape, and a second Escape was eaten.
+          // the still-focused day could snooze after Escape, a second Escape was eaten, and
+          // the fading backdrop swallowed clicks.
+          overlayClassName="data-[state=closed]:!animate-none"
           className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:!animate-none"
         >
           <DialogTitle className="sr-only">Pick a date</DialogTitle>
@@ -553,6 +555,12 @@ export default function Popup() {
             fromYear={today.getFullYear()}
             toYear={today.getFullYear() + 5}
           />
+          {/* A visible way out for anyone who can't press Escape or click the backdrop */}
+          <div className="flex justify-end px-3 pb-3">
+            <DialogClose asChild>
+              <Button variant="ghost" size="xs">Cancel</Button>
+            </DialogClose>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

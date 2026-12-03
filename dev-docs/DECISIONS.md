@@ -36,8 +36,8 @@ Documents significant architectural decisions made during development.
 
 ## ADR-007: Calendar Modal Overlay
 - **Context**: The standard `Popover` for calendar selection felt too subtle and sometimes closed unexpectedly.
-- **Decision**: Replaced the `Popover` with a full-screen semi-transparent (`bg-black/30`) modal overlay.
-- **Consequences**: Provides stronger focus on the "Pick Date" action. The calendar is centered, and clicking the overlay reliably dismisses it. The overlay is now the Radix `Dialog` (role, focus trap, focus return to Pick Date).
+- **Decision**: Replaced the `Popover` with a full-screen semi-transparent modal overlay.
+- **Consequences**: Provides stronger focus on the "Pick Date" action. The calendar is centered, and clicking the overlay reliably dismisses it. The overlay is now the Radix `Dialog` (role, focus trap, focus return to Pick Date) with a Cancel button for anyone who can't use Escape or the backdrop.
 
 ## ADR-008: Custom Calendar Dropdown
 - **Context**: `react-day-picker` v8's default dropdowns are native unstyled elements, while Shadcn UI typically uses its own `Select` component (which is complex to integrate cleanly into v8 due to focus management).

@@ -71,17 +71,19 @@ const SnoozedList = React.memo(
                           delete button sits beside it because buttons can't nest. */}
                       <div
                         className={cn(
-                          "flex flex-row items-center p-3 justify-between border-b border-border/40",
+                          "flex flex-row items-stretch justify-between border-b border-border/40",
                           onRestoreGroup && "hover:bg-accent/10 transition-colors"
                         )}
                       >
                         <button
                           type="button"
                           disabled={!onRestoreGroup}
-                          // The time tells same-size groups apart
-                          aria-label={`Restore Window Group, ${groupItems.length} tabs, ${formatTime(groupItems[0].popTime, timezone)}`}
+                          // Day and time tell groups apart. No count: under a search groupItems holds
+                          // only the matches, while Restore opens the whole group.
+                          aria-label={`Restore Window Group, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`}
                           onClick={() => onRestoreGroup?.(groupId)}
-                          className="flex flex-1 items-center gap-3 text-left rounded-sm enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                          // p-3 lives on the button so the whole header (bar Delete) restores, as the old clickable div did
+                          className="flex flex-1 items-center gap-3 p-3 text-left enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
                         >
                           {/* Icon Facade */}
                           <div className="w-4 h-4 ml-1 flex items-center justify-center bg-muted/40 text-foreground rounded-[2px]">
@@ -105,7 +107,7 @@ const SnoozedList = React.memo(
                             aria-label="Delete window group"
                             onClick={() => onClearGroup(groupId, groupItems)}
                             className={cn(
-                              "h-8 w-8 text-muted-foreground transition-colors",
+                              "h-8 w-8 self-center mr-3 text-muted-foreground transition-colors",
                               deleteHoverStyle
                             )}
                           >

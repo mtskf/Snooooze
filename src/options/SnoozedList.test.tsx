@@ -368,19 +368,27 @@ describe('SnoozedList', () => {
       expect(screen.getByRole('button', { name: 'Delete Example Tab' })).toBeInTheDocument();
     });
 
-    it('names an untitled tab by its URL', () => {
-      // title is optional in storage
-      const untitled = { ...groupTab('u', ''), groupId: undefined };
+    it('names untitled tabs by their URL, standalone and grouped', () => {
+      // title is optional in storage; blank counts as missing
+      const { title: _omitted, ...noTitle } = { ...groupTab('none', 'x'), groupId: undefined };
+      const blank = { ...groupTab('blank', '   '), groupId: undefined };
       render(
         <SnoozedList
           timezone="UTC"
-          dayGroups={[
-            { ...groupDayGroups[0], displayItems: [{ type: 'tab' as const, data: untitled }, ...groupDayGroups[0].displayItems] },
-          ]}
+          dayGroups={[{
+            ...groupDayGroups[0],
+            displayItems: [
+              { type: 'tab' as const, data: noTitle },
+              { type: 'tab' as const, data: blank },
+              { type: 'group' as const, groupId: 'g1', popTime: mockPopTime, groupItems: [groupTab('grouped', '')] },
+            ],
+          }]}
           onClearTab={vi.fn()}
         />
       );
-      expect(screen.getByRole('button', { name: 'Delete https://example.com/u' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete https://example.com/none' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete https://example.com/blank' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete https://example.com/grouped' })).toBeInTheDocument();
     });
 
     it('restores a window group from the keyboard', async () => {
@@ -389,8 +397,9 @@ describe('SnoozedList', () => {
       render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onRestoreGroup={onRestoreGroup} onClearGroup={vi.fn()} />);
 
       await user.tab();
-      // The time tells same-size groups apart
-      expect(screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, \d{1,2}:\d{2}/ })).toHaveFocus();
+      // Day and time tell groups apart; no count, since a search may show only some tabs
+      // of a group that Restore opens in full
+      expect(screen.getByRole('button', { name: 'Restore Window Group, Sunday, December 31, 9:06 AM' })).toHaveFocus();
       await user.keyboard('{Enter}');
       expect(onRestoreGroup).toHaveBeenCalledTimes(1);
       expect(onRestoreGroup).toHaveBeenCalledWith('g1');
