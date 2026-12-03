@@ -1,5 +1,6 @@
-import type { SnoozedItemV2, ValidationResult } from '../types';
+import type { Settings, SnoozedItemV2, ValidationResult } from '../types';
 import { RESTORABLE_PROTOCOLS } from './constants';
+import { parseClock, resolveTimezone } from './timeUtils';
 
 // Chrome's own URL length limit; a longer URL could not be opened anyway
 const MAX_URL_LENGTH = 2 * 1024 * 1024;
@@ -221,4 +222,30 @@ export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
   }
 
   return { items, schedule: buildSchedule(items) };
+}
+
+const isDayOfWeek = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
+
+const SETTING_CHECKS: Record<keyof Settings, (v: unknown) => boolean> = {
+  'start-day': v => parseClock(v) !== null,
+  'end-day': v => parseClock(v) !== null,
+  'week-begin': isDayOfWeek,
+  'weekend-begin': isDayOfWeek,
+  // resolveTimezone returns its input only for a zone Intl knows
+  timezone: v => typeof v === 'string' && resolveTimezone(v) === v,
+  shortcuts: v => isPlainObject(v) && Object.values(v).every(
+    keys => Array.isArray(keys) && keys.every(k => typeof k === 'string')
+  ),
+  appearance: v => v === 'default' || v === 'vivid' || v === 'heatmap',
+};
+
+/**
+ * Validates a partial settings update: every key must be a known setting with a valid value.
+ */
+export function validateSettingsPatch(patch: unknown): ValidationResult {
+  if (!isPlainObject(patch)) return { valid: false, errors: ['Settings must be an object'] };
+  const errors = Object.entries(patch)
+    .filter(([key, value]) => !Object.hasOwn(SETTING_CHECKS, key) || !SETTING_CHECKS[key as keyof Settings](value))
+    .map(([key]) => `Invalid setting: ${key}`);
+  return { valid: errors.length === 0, errors };
 }

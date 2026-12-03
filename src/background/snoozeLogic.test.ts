@@ -8,6 +8,7 @@ import {
   removeSnoozedTabWrapper,
   removeWindowGroup,
   getSettings,
+  setSettings,
   importTabs,
   MAX_IMPORT_ITEMS,
   getExportData,
@@ -317,6 +318,62 @@ describe('snoozeLogic.js (V2)', () => {
             expect(settings.timezone).toBe('Mock/Zone');
 
 
+        });
+    });
+
+    describe('setSettings', () => {
+        const stored = {
+            'start-day': '9:00 AM',
+            'end-day': '6:00 PM',
+            'week-begin': 1,
+            'weekend-begin': 6,
+            shortcuts: { tomorrow: ['X'] },
+        };
+
+        test('a one-field change keeps every other stored setting', async () => {
+            // The options page sends only the changed field, e.g. after its settings load failed
+            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
+
+            await setSettings({ appearance: 'vivid' });
+
+            expect(chromeMock.storage.local.set).toHaveBeenCalledWith({
+                settings: { ...stored, appearance: 'vivid' },
+            });
+        });
+
+        test('a one-shortcut change keeps the other stored shortcuts', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({ settings: { ...stored, shortcuts: { tomorrow: ['X'], 'in-a-week': ['Y'] } } });
+
+            await setSettings({ shortcuts: { tomorrow: ['Z'] } });
+
+            expect(chromeMock.storage.local.set).toHaveBeenCalledWith({
+                settings: { ...stored, shortcuts: { tomorrow: ['Z'], 'in-a-week': ['Y'] } },
+            });
+        });
+
+        test('two changes sent at once both survive', async () => {
+            // Storage that returns what was last written, so an unqueued second read would miss the first write
+            let saved: Record<string, unknown> = { settings: stored };
+            chromeMock.storage.local.get.mockImplementation(async () => saved);
+            chromeMock.storage.local.set.mockImplementation(async (v: Record<string, unknown>) => { saved = { ...saved, ...v }; });
+
+            await Promise.all([setSettings({ appearance: 'vivid' }), setSettings({ 'start-day': '7:00 AM' })]);
+
+            expect(saved.settings).toEqual({ ...stored, appearance: 'vivid', 'start-day': '7:00 AM' });
+        });
+
+        test('a failed read writes nothing', async () => {
+            chromeMock.storage.local.get.mockRejectedValue(new Error('read failed'));
+
+            await expect(setSettings({ appearance: 'vivid' })).rejects.toThrow('read failed');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+        });
+
+        test('rejects an invalid field and writes nothing', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
+
+            await expect(setSettings({ 'start-day': '25:00' })).rejects.toThrow(/start-day/);
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
     });
 
