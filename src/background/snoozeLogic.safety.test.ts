@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { removeSnoozedTabWrapper, removeWindowGroup, reinsertSnoozedItems, restoreWindowGroup, snooze, popCheck, initStorage, recoverFromBackup, importTabs, clearAllSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
+import { removeSnoozedTabWrapper, removeWindowGroup, reinsertSnoozedItems, restoreWindowGroup, snooze, popCheck, initStorage, importTabs, clearAllSnoozedTabs, getSnoozedTabsV2 } from './snoozeLogic';
 import type { SnoozedItemV2 } from '../types';
 import { validateSnoozedTabsV2 } from '../utils/validation';
 
@@ -124,7 +124,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
   describe('recovery prefers current data', () => {
     const backupKey = 'snoozedTabs_backup_100';
 
-    it('recoverFromBackup keeps current items and rebuilds schedule', async () => {
+    it('initStorage keeps current items and rebuilds schedule', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       const old = createItem('old', MOCK_TIME + 5000);
       mockStorage = {
@@ -132,14 +132,14 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         snoooze_v2: { items: { t1 }, schedule: { [t1.popTime]: 'not-array' } },
       };
 
-      const result = await recoverFromBackup();
+      await initStorage();
 
       const stored = mockStorage.snoooze_v2 as TestStorageV2;
       expect(stored).toEqual({ version: 2, items: { t1 }, schedule: { [t1.popTime]: ['t1'] } });
-      expect(result).toEqual({ recovered: true, tabCount: 1, sanitized: true });
+      expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
     });
 
-    it('recoverFromBackup borrows only unschedulable items from backup', async () => {
+    it('initStorage borrows only unschedulable items from backup', async () => {
       const t1 = createItem('t1', MOCK_TIME + 1000);
       const t2 = createItem('t2', MOCK_TIME + 2000);
       const t3 = createItem('t3', MOCK_TIME + 3000);
@@ -148,7 +148,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         snoooze_v2: { items: { t1, t2: { ...t2, popTime: NaN } }, schedule: { [t1.popTime]: ['t1'], NaN: ['t2'] } },
       };
 
-      await recoverFromBackup();
+      await initStorage();
 
       const stored = mockStorage.snoooze_v2 as TestStorageV2;
       expect(stored.items).toEqual({ t1, t2 });
@@ -1193,33 +1193,12 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       }
   });
 
-  describe('recoverFromBackup', () => {
-      it('should prefer an older VALID backup over a newer INVALID backup', async () => {
-          const validOld = createV2Data({ 't1': createItem('t1', MOCK_TIME) }, { [MOCK_TIME]: ['t1'] }).snoooze_v2;
-          const invalidNew = { items: 'broken', schedule: {} };
-
-          mockStorage = {
-              'snoozedTabs_backup_100': validOld,  // Oldest
-              'snoozedTabs_backup_200': invalidNew // Newest
-          };
-          (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockStorage);
-
-          const result = await recoverFromBackup();
-
-          expect(result.recovered).toBe(true);
-          expect(result.tabCount).toBe(1);
-          // Should save the valid old backup, with the schema version filled in
-          expect(chrome.storage.local.set).toHaveBeenCalledWith(
-              expect.objectContaining({ snoooze_v2: { ...validOld, version: 2 } })
-          );
-      });
-
+  describe('whole-backup recovery (current data has no usable items map)', () => {
       it('should prefer sanitized backup with MORE items over newer sanitized backup with FEWER items', async () => {
           // Backup A (Newest): Invalid structure, sanitizes to 0 items
           const backupA = { items: { 't1': { id: 't1' } }, schedule: {} }; // Missing required fields, sanitize clears it
 
-          // Backup B (Middle): Invalid structure (orphaned ID), sanitizes to 1 item
-          // Corrupt V2: schedule references t2, but t2 is valid. t3 is missing.
+          // Backup B (Middle): orphaned ID in schedule, sanitizes to 1 item
           const item2 = createItem('t2', MOCK_TIME);
           const backupB = {
               items: { 't2': item2 },
@@ -1230,53 +1209,21 @@ describe('snoozeLogic Safety Checks (V2)', () => {
           const backupC = { items: 'invalid', schedule: {} };
 
           mockStorage = {
+              snoooze_v2: null, // Corrupted main storage
               'snoozedTabs_backup_300': backupA,
               'snoozedTabs_backup_200': backupB,
               'snoozedTabs_backup_100': backupC
           };
-          (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockStorage);
 
-          const result = await recoverFromBackup();
+          await initStorage();
 
-          expect(result.recovered).toBe(true);
-          expect(result.sanitized).toBe(true);
-          expect(result.tabCount).toBe(1); // Should pick Backup B
-
-          // Should save the sanitized version of B with version field
-          const expectedSaved = {
+          // Saves the sanitized version of B, with the schema version filled in
+          expect(mockStorage.snoooze_v2).toEqual({
               version: 2,
               items: { 't2': item2 },
               schedule: { [MOCK_TIME]: ['t2'] }
-          };
-          expect(chrome.storage.local.set).toHaveBeenCalledWith(
-              expect.objectContaining({ snoooze_v2: expectedSaved })
-          );
-      });
-
-      it('should add version field when recovering from sanitized backup', async () => {
-          const item = createItem('t1', MOCK_TIME);
-          // Mock backup without version field (will need sanitization due to orphaned reference)
-          const backupWithoutVersion = {
-              items: { 't1': item },
-              schedule: { [MOCK_TIME]: ['t1', 'orphaned-id'] } // Has orphaned reference, needs sanitization
-          };
-
-          mockStorage = {
-              snoooze_v2: null, // Corrupted main storage
-              snoozedTabs_backup_1234567890: backupWithoutVersion
-          };
-          (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockStorage);
-
-          await recoverFromBackup();
-
-          // Check that set was called with version: 2
-          expect(chrome.storage.local.set).toHaveBeenCalledWith({
-              snoooze_v2: expect.objectContaining({
-                  version: 2,
-                  items: expect.any(Object),
-                  schedule: expect.any(Object)
-              })
           });
+          expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
       });
   });
 
