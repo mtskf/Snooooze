@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
-import { getTime, parseTimeString, resolveTimezone } from "@/utils/timeUtils";
+import { getTime, minutesOfDay, resolveTimezone, settingMinutes } from "@/utils/timeUtils";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import {
   Clock,
@@ -144,9 +144,9 @@ export default function Popup() {
   // stuck would hang on a resend too, so skipping these loses nothing.
   const unansweredTabIdsRef = useRef(new Set<number>());
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
-  /* Default to 8/17 to match DEFAULT_SETTINGS */
-  const [startDayHour, setStartDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["start-day"]));
-  const [endDayHour, setEndDayHour] = useState(parseTimeString(DEFAULT_SETTINGS["end-day"], "end-day"));
+  // Minutes since midnight, defaulting to DEFAULT_SETTINGS until settings load.
+  const [startDay, setStartDay] = useState(settingMinutes(DEFAULT_SETTINGS["start-day"], "start-day"));
+  const [endDay, setEndDay] = useState(settingMinutes(DEFAULT_SETTINGS["end-day"], "end-day"));
   // Labels and calendar days follow the timezone getTime() snoozes in.
   const [timezone, setTimezone] = useState(() => resolveTimezone(undefined));
 
@@ -190,9 +190,9 @@ export default function Popup() {
         setSnoozedItemsShortcut(finalShortcuts["snoozed-items"]?.[0] || "I");
         setSettingsShortcut(finalShortcuts["settings"]?.[0] || ",");
 
-        // Parse start-day and end-day hours for visibility logic
-        setStartDayHour(parseTimeString(settings["start-day"]));
-        setEndDayHour(parseTimeString(settings["end-day"], "end-day"));
+        // start-day and end-day drive the visibility and labels below
+        setStartDay(settingMinutes(settings["start-day"], "start-day"));
+        setEndDay(settingMinutes(settings["end-day"], "end-day"));
         setTimezone(resolveTimezone(settings.timezone));
       } catch (error) {
         console.error('Failed to load settings:', error);
@@ -211,9 +211,10 @@ export default function Popup() {
   // Compute display items with visibility and dynamic labels.
   // Wall-clock fields of zonedNow are the current time in the user's timezone.
   const zonedNow = toZonedTime(Date.now(), timezone);
-  const currentHour = zonedNow.getHours();
-  const isEarlyMorning = currentHour < startDayHour;
-  const isPastEndDay = currentHour >= endDayHour;
+  // Compare hours and minutes: with start-day at 8:30, 8:15 is still early morning.
+  const nowMinutes = minutesOfDay(zonedNow);
+  const isEarlyMorning = nowMinutes < startDay;
+  const isPastEndDay = nowMinutes >= endDay;
   const currentDay = zonedNow.getDay();
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
@@ -250,7 +251,7 @@ export default function Popup() {
   // local-midnight Dates standing for wall dates in the user's timezone.
   const startDayOn = (day: Date) =>
     fromZonedTime(
-      new Date(day.getFullYear(), day.getMonth(), day.getDate(), startDayHour),
+      new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, startDay),
       timezone,
     );
 
