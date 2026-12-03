@@ -34,7 +34,7 @@ Customize your experience with the calm Default (Neo Carbon) theme 🌙, vibrant
 Works perfectly wherever you are. "8:00 AM" means your 8:00 AM.
 
 🔒 Privacy First
-All data is stored locally on your device. No cloud ☁️, no tracking 👀, complete privacy.
+All data is stored locally on your device. No cloud ☁️, no tracking 👀. The only thing loaded from the web is each site's favicon in your list, over HTTPS and with no referrer.
 
 
 
