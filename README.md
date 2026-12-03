@@ -102,10 +102,11 @@ This extension is built with **React**, **Vite**, and **Tailwind CSS**.
 To create a new release for the Chrome Web Store:
 
 1.  **Bump Version**: Update version in `package.json` and `manifest.json`.
-2.  **Build**: Run `pnpm run build`.
-3.  **Package**: Zip the contents of the `dist` folder.
+2.  **Install**: Run `pnpm install --frozen-lockfile` so the build uses exactly the locked dependencies.
+3.  **Build**: Run `pnpm run build`.
+4.  **Package**: Zip the contents of the `dist` folder.
     *   `cd dist && zip -r ../release/snooooze-vX.X.X-release.zip .`
-4.  **Upload**: Submit the zip file from the `release/` directory to the Chrome Web Store Dashboard.
+5.  **Upload**: Submit the zip file from the `release/` directory to the Chrome Web Store Dashboard.
 
 <br>
 
