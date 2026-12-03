@@ -35,7 +35,8 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
 
 interface ShortcutEditorProps {
   shortcuts: Record<string, string[]>;
-  onUpdate: (newShortcuts: Record<string, string[]>) => void;
+  /** Receives only the changed actions */
+  onUpdate: (changedShortcuts: Record<string, string[]>) => void;
   appearance?: "default" | "vivid" | "heatmap";
 }
 
@@ -74,12 +75,8 @@ export default function ShortcutEditor({
       }
     }
 
-    const newShortcuts = {
-      ...shortcuts,
-      [actionId]: char ? [char] : [],
-    };
-
-    onUpdate(newShortcuts);
+    // Only the changed action: the page's map may be defaults if its settings load failed
+    onUpdate({ [actionId]: char ? [char] : [] });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

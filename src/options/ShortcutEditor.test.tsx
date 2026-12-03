@@ -59,9 +59,8 @@ describe('ShortcutEditor', () => {
     const inputL = screen.getByDisplayValue('L');
     fireEvent.change(inputL, { target: { value: 'X' } });
 
-    expect(mockOnUpdate).toHaveBeenCalledWith(expect.objectContaining({
-        'later-today': ['X']
-    }));
+    // Only the changed action: the service worker merges it into the stored shortcuts
+    expect(mockOnUpdate).toHaveBeenCalledWith({ 'later-today': ['X'] });
   });
 
   it('forces uppercase input', () => {

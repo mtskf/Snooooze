@@ -31,6 +31,7 @@ import SnoozedList from "./SnoozedList";
 import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
 import { getHexFromClass } from "@/utils/colorUtils";
 import { resolveTimezone } from "@/utils/timeUtils";
+import { mergeSettings } from "@/utils/settingsHelper";
 import TimeSettings from "./TimeSettings";
 import GlobalShortcutSettings from "./GlobalShortcutSettings";
 import SnoozeActionSettings from "./SnoozeActionSettings";
@@ -114,8 +115,7 @@ export default function Options() {
         if (changes.snoooze_v2 || changes.snoozedTabs) {
           fetchSnoozedTabs();
         }
-        // For settings, we might want to re-merge if partial?
-        // But usually changes.settings.newValue is the full object from set() actions.
+        // setSettings stores the merged object, so newValue is complete
         if (changes.settings) setSettings(changes.settings.newValue || {});
         if (changes.sizeWarningActive !== undefined)
           setSizeWarningActive(Boolean(changes.sizeWarningActive.newValue));
@@ -155,9 +155,9 @@ export default function Options() {
   }, [fetchSnoozedTabs]);
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
-    const newSettings = { ...settings, [key]: value };
-    setSettings(newSettings);
-    sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: newSettings }).catch(error => {
+    setSettings(prev => mergeSettings(prev, { [key]: value }));
+    // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
+    sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
       console.error('Failed to update settings:', error);
     });
   };
