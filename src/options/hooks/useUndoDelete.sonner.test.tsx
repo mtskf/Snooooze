@@ -1,6 +1,6 @@
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Toaster } from 'sonner';
+import { Toaster, toast } from 'sonner';
 import { useUndoDelete } from './useUndoDelete';
 import type { SnoozedItemV2 } from '@/types';
 
@@ -42,6 +42,11 @@ describe('useUndoDelete with the real sonner Toaster', () => {
   });
 
   afterEach(() => {
+    // sonner keeps toasts in module state and replays active ones to the next
+    // Toaster that mounts (2.0.8+), so clear them to keep tests independent.
+    act(() => {
+      toast.dismiss();
+    });
     vi.useRealTimers();
   });
 
