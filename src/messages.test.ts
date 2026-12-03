@@ -282,6 +282,15 @@ describe('messages', () => {
       expect(result).toEqual({ success: true });
     });
 
+    it('routes Delete All to clearAllSnoozedTabs', async () => {
+      const mockService = { clearAllSnoozedTabs: vi.fn().mockResolvedValue(undefined) };
+
+      const result = await dispatchMessage({ action: MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS }, mockService as never);
+
+      expect(mockService.clearAllSnoozedTabs).toHaveBeenCalledOnce();
+      expect(result).toEqual({ success: true });
+    });
+
     it('propagates a reinsert failure so the page can report it', async () => {
       const mockService = { reinsertSnoozedItems: vi.fn().mockRejectedValue(new Error('quota')) };
 

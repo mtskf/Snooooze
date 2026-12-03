@@ -14,6 +14,11 @@ import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_
 
 // Backup configuration
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
+// Bumped by Delete All: a backup scheduled before it must not write the cleared tabs back
+let backupGeneration = 0;
+// Copy of the V1 data that 0.3.5 and earlier kept after migrating it. Nothing reads it, so it
+// only kept deleted URLs on disk: startup and Delete All remove it.
+const LEGACY_ARCHIVE_KEY = 'snoozedTabs_legacy_backup';
 
 /**
  * Check storage size and warn user if approaching limit.
@@ -93,7 +98,7 @@ async function getStorageV2(): Promise<StorageV2> {
   // No V2 data beside legacy V1 data: migrate the legacy tabs, here on the first read so the
   // first writer builds on them too, and keep the backup's tabs as well
   if (!raw && stored.snoozedTabs) {
-    return migrateLegacy(stored.snoozedTabs, recovered);
+    return migrateLegacy(recovered);
   }
   // Fresh install: no key and no backup tab to bring back
   if (raw === undefined && recovered.result.tabCount === 0) {
@@ -115,13 +120,13 @@ async function getStorageV2(): Promise<StorageV2> {
 }
 
 /**
- * Migrates legacy V1 data to V2, merges it with the backup candidate, and archives it.
+ * Migrates legacy V1 data to V2, merges it with the backup candidate, and removes it.
  * Neither source is a superset of the other: legacy reappears only if written after the V2
  * migration removed it, and backups hold the tabs snoozed under V2. Keeping both loses neither.
  * Caller must hold storageLock.
  */
-async function migrateLegacy(legacy: unknown, fromBackup: { data: StorageV2; result: RecoveryResult }): Promise<StorageV2> {
-  console.log('Detected legacy data - migrating and creating backup');
+async function migrateLegacy(fromBackup: { data: StorageV2; result: RecoveryResult }): Promise<StorageV2> {
+  console.log('Detected legacy data - migrating');
   // Falls back to the legacy key because V2 is absent or empty
   const migrated = await ensureValidStorage();
   // Chosen tie-break: on an ID clash the legacy item wins
@@ -129,8 +134,8 @@ async function migrateLegacy(legacy: unknown, fromBackup: { data: StorageV2; res
   const data: StorageV2 = { version: CURRENT_SCHEMA_VERSION, items, schedule: buildSchedule(items) };
   // A plain upgrade (no backup tab) stays silent; otherwise announce the merged store
   if (fromBackup.result.tabCount > 0) unsavedRepairs.set(data, Object.keys(items).length);
+  // Removed only once V2 is saved, so a failed save keeps the legacy tabs for the next read
   await saveStorageV2(data);
-  await storage.setLocal({ snoozedTabs_legacy_backup: legacy });
   await storage.removeLocal('snoozedTabs');
   return data;
 }
@@ -151,40 +156,20 @@ async function saveStorageV2(v2Data: StorageV2): Promise<void> {
 }
 
 /**
- * Write Adapter (V1 -> V2)
- * Used if legacy code calls setSnoozedTabs. Converts structure and saves V2.
- * Uses storageLock to prevent race conditions with other storage operations
+ * Delete All: empties the store and removes every other copy of the tabs (backups, legacy
+ * data), so no later recovery can bring a cleared tab back.
  */
-export async function setSnoozedTabs(legacyData: unknown): Promise<void> {
-  // Detect source version and migrate to current version (can be done outside lock)
-  const sourceVersion = detectSchemaVersion(legacyData);
-
-  // Reject future schema versions (cannot downgrade)
-  if (sourceVersion !== null && sourceVersion > CURRENT_SCHEMA_VERSION) {
-    throw new Error(`Cannot import data from future schema version ${sourceVersion}. Current version is ${CURRENT_SCHEMA_VERSION}.`);
-  }
-
-  // Prepare data outside lock
-  let v2Data: StorageV2;
-  if (sourceVersion === null) {
-    // Empty/invalid data - use empty V2
-    v2Data = { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} };
-  } else {
-    // Migrate from source version to current version
-    v2Data = await runMigrations(legacyData, sourceVersion, CURRENT_SCHEMA_VERSION);
-    // Ensure version field is always present (even if source == target)
-    if (!v2Data.version) {
-      v2Data = { ...v2Data, version: CURRENT_SCHEMA_VERSION };
-    }
-  }
-
-  // Use storageLock for the storage write
-  const task = storageLock.then(async () => {
-    await storage.setLocal({ snoooze_v2: v2Data });
+export async function clearAllSnoozedTabs(): Promise<void> {
+  await withStorageLock(async () => {
+    backupGeneration++;
+    // Empty V2 first: while it is valid no backup is read, so a failed removal below leaves a safe state
+    await storage.setLocal({ snoooze_v2: { version: CURRENT_SCHEMA_VERSION, items: {}, schedule: {} } });
+    const copies = Object.keys(await storage.getLocal(null))
+      .filter(k => k.startsWith(BACKUP_PREFIX) || k === 'snoozedTabs' || k === LEGACY_ARCHIVE_KEY);
+    await storage.removeLocal(copies);
   });
-
-  storageLock = task.catch(() => { /* ignore */ });
-  return task;
+  // Clears a size warning the emptied store no longer needs
+  await checkStorageSize();
 }
 
 // --- Backup & Rotation ---
@@ -193,9 +178,13 @@ function scheduleBackupRotation(data: StorageV2): void {
   if (backupTimer) {
     clearTimeout(backupTimer);
   }
+  const generation = backupGeneration;
   backupTimer = setTimeout(async () => {
     backupTimer = null;
-    await rotateBackups(data);
+    // Under the lock, so Delete All cannot run between this check and the backup write
+    await withStorageLock(async () => {
+      if (generation === backupGeneration) await rotateBackups(data);
+    });
     await checkStorageSize();
   }, BACKUP_DEBOUNCE_MS);
 }
@@ -447,6 +436,8 @@ export async function setSettings(val: Partial<Settings>): Promise<void> {
 // --- Initialization ---
 
 export async function initStorage(): Promise<void> {
+  // First, so a failure below cannot skip it
+  await storage.removeLocal(LEGACY_ARCHIVE_KEY).catch(e => console.warn('Failed to remove legacy archive:', e));
   // One locked task from the first read to the last write of snoooze_v2,
   // so a snooze arriving during startup cannot be overwritten
   await withStorageLock(async () => {

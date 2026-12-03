@@ -153,7 +153,7 @@ interface SnoozeTabInput {
  */
 export interface MessageServices {
   getSnoozedTabsV2: () => Promise<StorageV2>;
-  setSnoozedTabs: (data: unknown) => Promise<void>;
+  clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null) => Promise<void>;
@@ -203,8 +203,8 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
     return { success: true };
   },
 
-  [MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS]: async (_request, { setSnoozedTabs }) => {
-    await setSnoozedTabs({ tabCount: 0 });
+  [MESSAGE_ACTIONS.CLEAR_ALL_SNOOZED_TABS]: async (_request, { clearAllSnoozedTabs }) => {
+    await clearAllSnoozedTabs();
     return { success: true };
   },
 

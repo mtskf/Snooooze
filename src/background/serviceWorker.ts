@@ -12,7 +12,7 @@ import {
   removeWindowGroup,
   restoreWindowGroup,
   getSnoozedTabsV2,
-  setSnoozedTabs,
+  clearAllSnoozedTabs,
   getSettings,
   setSettings,
   importTabs,
@@ -80,7 +80,7 @@ async function handleMessage(
     // Create services object with all dependencies needed by message handlers
     const services: MessageServices = {
       getSnoozedTabsV2,
-      setSnoozedTabs,
+      clearAllSnoozedTabs,
       getSettings,
       setSettings,
       snooze,

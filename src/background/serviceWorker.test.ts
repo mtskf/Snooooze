@@ -14,7 +14,7 @@ vi.mock('./snoozeLogic', () => ({
   removeWindowGroup: vi.fn(),
   restoreWindowGroup: vi.fn(),
   getSnoozedTabsV2: vi.fn(),
-  setSnoozedTabs: vi.fn(),
+  clearAllSnoozedTabs: vi.fn(),
   getSettings: vi.fn(),
   setSettings: vi.fn(),
   importTabs: vi.fn(),
