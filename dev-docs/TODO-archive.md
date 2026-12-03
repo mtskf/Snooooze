@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 ✨ [S] **オプション一覧の空表示・件数・検索キー** - 検索 0 件でも「No snoozed tabs.」と出る（`SnoozedList.tsx:80-84`、フィルタ済みデータが同じ prop に入る `Options.tsx:255-262`）。総数は計算済み（`Options.tsx:265-267`）だが見出しは「Snoozed Items」だけ（`Options.tsx:298`）。対応: 空表示を 2 種類に（未スヌーズ / 「"foo" に一致なし」＋ Clear）、見出しに件数（`Snoozed · 23`、絞り込み中は `4 of 23`）、日見出しにも件数、`/` で検索にフォーカス・Esc でクリア。`SnoozedList` は presentational のまま（ADR-006、空表示は node で渡す）。Done when: 検索 0 件と本当の 0 件で表示が分かれることをテストで pin (PR #208)
 - [x] 💡 🐛 [S] **設定保存・全消去の失敗がユーザーに見えない** - `Options.tsx:157-163`: SET_SETTINGS が失敗しても楽観更新した値が画面に残り、`console.error` だけ。`dataActions.ts:9-18`: 全消去の失敗がキャンセルと同じ無反応（false を返すだけ）。削除とグループ復元はすでに toast を出す（`useUndoDelete.ts:47,55`、`Options.tsx:200`）。対応: 設定は `toast.error` ＋値を戻す、全消去は失敗を通知する（`OptionsErrorBoundary.tsx:22` からも呼ばれ、そこに `<Toaster>` が無ければ `exportSnoozedTabs` と同じく `alert`） (PR #207)
 - [x] 💡 🐛 [S] **仮想フォーカスと DOM フォーカスの不一致** - `useKeyboardNavigation.ts:96-105`。Tab で DOM フォーカスを A に移しても `focusedIndex` が B なら Enter で B がスヌーズされる。対応: roving tabindex で実フォーカスに一本化 (PR #206)
 - [x] 💡 🐛 [S] **Shift を離すとスコープが必ず「selected」に戻る** - `useKeyboardNavigation.ts:169-173`。Window を選んだ後に Shift を押して離すと黙って戻る。対応: Shift 前のスコープを覚えて復元 (PR #205)
