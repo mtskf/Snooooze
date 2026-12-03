@@ -344,6 +344,21 @@ describe('Popup', () => {
       expect(option(/Later today/)).toHaveFocus();
     });
 
+    it('moves from a focused scope radio into the options, leaving the scope as it was', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      document.getElementById('scope-selected')!.focus();
+      await user.keyboard('{ArrowDown}');
+
+      expect(option(/Later today/)).toHaveFocus();
+      expect(document.getElementById('scope-selected')).toHaveAttribute('data-state', 'checked');
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('later-today'));
+    });
+
     it('opens the calendar for the window scope on Shift+Enter at Pick Date', async () => {
       const user = userEvent.setup();
       vi.spyOn(window, 'close').mockImplementation(() => {});
