@@ -81,6 +81,37 @@ describe('SnoozedList', () => {
     expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument();
   });
 
+  it('renders the given empty node instead of the default when there are no days', () => {
+    render(<SnoozedList timezone="UTC" dayGroups={[]} empty={<p>Nothing here</p>} />);
+    expect(screen.getByText('Nothing here')).toBeInTheDocument();
+    expect(screen.queryByText('No snoozed tabs.')).not.toBeInTheDocument();
+  });
+
+  it('counts every tab of the day in its heading, including tabs inside window groups', () => {
+    const tab = mockDayGroups[0].displayItems[0].data;
+    const dayGroups = [
+      {
+        ...mockDayGroups[0],
+        displayItems: [
+          mockDayGroups[0].displayItems[0],
+          {
+            type: 'group' as const,
+            groupId: 'g1',
+            popTime: mockPopTime,
+            groupItems: [
+              { ...tab, id: 'g-1', groupId: 'g1' },
+              { ...tab, id: 'g-2', groupId: 'g1' },
+            ],
+          },
+        ],
+      },
+    ];
+
+    render(<SnoozedList timezone="UTC" dayGroups={dayGroups} />);
+
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(/· 3$/);
+  });
+
   it('renders "No snoozed tabs" when dayGroups is undefined', () => {
     render(<SnoozedList timezone="UTC" dayGroups={undefined} />);
     expect(screen.getByText('No snoozed tabs.')).toBeInTheDocument();
