@@ -12,8 +12,8 @@ interface UseKeyboardNavigationProps {
   items: SnoozeItem[];
   focusedIndex: number;
   setFocusedIndex: Dispatch<SetStateAction<number>>;
-  /** Momentary scope change (holding Shift). */
-  setScope: Dispatch<SetStateAction<Scope>>;
+  /** Holding Shift borrows the window scope; releasing it returns to the chosen scope. */
+  setShiftHeld: (held: boolean) => void;
   /** Deliberate scope switch (arrow keys). */
   selectScope: (scope: Scope) => void;
   scope: Scope;
@@ -32,7 +32,7 @@ export function useKeyboardNavigation({
   items,
   focusedIndex,
   setFocusedIndex,
-  setScope,
+  setShiftHeld,
   selectScope,
   scope,
   handleSnooze,
@@ -114,7 +114,7 @@ export function useKeyboardNavigation({
 
       // Shift handling for scope
       if (e.key === "Shift") {
-        setScope("window");
+        setShiftHeld(true);
         return;
       }
 
@@ -170,9 +170,8 @@ export function useKeyboardNavigation({
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      // Shift release always returns to 'selected'
       if (e.key === "Shift") {
-        setScope("selected");
+        setShiftHeld(false);
       }
     };
 
@@ -186,7 +185,7 @@ export function useKeyboardNavigation({
     items,
     focusedIndex,
     setFocusedIndex,
-    setScope,
+    setShiftHeld,
     selectScope,
     scope,
     handleSnooze,

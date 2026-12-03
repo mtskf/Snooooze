@@ -120,7 +120,10 @@ export default function Popup() {
   ]);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
-  const [scope, setScope] = useState<Scope>("selected"); // 'selected' | 'window'
+  // The scope the user chose; holding Shift borrows "window" without changing it.
+  const [selectedScope, setSelectedScope] = useState<Scope>("selected");
+  const [isShiftHeld, setShiftHeld] = useState(false);
+  const scope: Scope = isShiftHeld ? "window" : selectedScope;
   // Shortcut state starts empty: binding defaults before stored settings arrive
   // could fire the wrong action for a user who has reassigned keys.
   const [pickDateShortcut, setPickDateShortcut] = useState("");
@@ -278,9 +281,9 @@ export default function Popup() {
   };
 
   // A deliberate scope switch makes the last error stale (it was about other
-  // tabs). Holding Shift only borrows the window scope, so it keeps setScope.
+  // tabs). Holding Shift only borrows the window scope, so it keeps the error.
   const selectScope = (nextScope: Scope) => {
-    setScope(nextScope);
+    setSelectedScope(nextScope);
     setSnoozeError(null);
   };
 
@@ -399,7 +402,7 @@ export default function Popup() {
     items: displayItems,
     focusedIndex,
     setFocusedIndex,
-    setScope,
+    setShiftHeld,
     selectScope,
     scope,
     handleSnooze,

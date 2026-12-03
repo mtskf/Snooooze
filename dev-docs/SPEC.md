@@ -56,6 +56,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 
 - Single key (e.g., `T`) → Snooze selected tabs
 - `Shift` + key → Snooze entire window
+- Holding `Shift` shows the window scope; releasing it returns to the scope chosen before
 - `Shift + P` or window scope → DatePicker preserves scope
 - Any key with `Ctrl` / `Cmd` / `Alt` held → ignored (left to the browser/OS)
 - Customizable in Options UI: letters and digits only, so every key works bare and with `Shift` (symbols are `Shift` + digit; `Space` activates the focused option)
