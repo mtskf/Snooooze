@@ -3,18 +3,19 @@ import { Globe, type LucideIcon } from "lucide-react";
 
 /**
  * Validates that a URL is safe for use as an image source.
- * Only allows http, https, and chrome-extension protocols to prevent XSS attacks.
+ * Only allows https and chrome-extension protocols.
  *
  * @param url - URL to validate
  * @returns true if the URL uses a safe protocol, false otherwise
  *
- * @security Prevents XSS via javascript:, data:, and other potentially malicious URL schemes
+ * @security Blocks javascript:, data: and other schemes (XSS), and http: so the
+ * favicon request is never sent in plaintext. The privacy policy (docs/privacy.html)
+ * describes this request; keep the two in sync.
  */
 function isSafeFaviconUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
-    // Only allow http(s) and chrome-extension protocols
-    return ["http:", "https:", "chrome-extension:"].includes(parsed.protocol);
+    return ["https:", "chrome-extension:"].includes(parsed.protocol);
   } catch {
     // Invalid URL format
     return false;
@@ -58,14 +59,15 @@ interface FaviconImageProps {
  * 3. Error state resets when src prop changes (allows retry)
  *
  * @param props - Component properties
- * @param props.src - Favicon URL to display (must use http/https/chrome-extension protocol)
+ * @param props.src - Favicon URL to display (must use https/chrome-extension protocol)
  * @param props.className - CSS class for the favicon
  * @param props.fallbackClassName - CSS class for fallback icon (defaults to className)
  * @param props.FallbackIcon - Lucide icon to show on error (defaults to Globe)
  * @returns JSX element displaying favicon or fallback icon
  *
- * @security Only accepts http, https, and chrome-extension protocols to prevent XSS attacks.
- * URLs with javascript:, data:, or other protocols will show the fallback icon.
+ * @security Only accepts https and chrome-extension protocols, and loads the image with
+ * no referrer so the favicon host does not learn the extension page's URL.
+ * URLs with http:, javascript:, data:, or other protocols will show the fallback icon.
  *
  * @example
  * ```tsx
@@ -114,6 +116,7 @@ export function FaviconImage({
       className={className}
       alt=""
       role="presentation"
+      referrerPolicy="no-referrer"
       onError={() => setHasError(true)} // Trigger error state on load failure
     />
   );

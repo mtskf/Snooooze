@@ -161,22 +161,22 @@ describe("FaviconImage", () => {
       expect(container.querySelector("img")).not.toBeInTheDocument();
     });
 
-    it("allows http: protocol URLs", () => {
+    it("blocks http: protocol URLs (plaintext request to the favicon host)", () => {
       const { container } = render(
         <FaviconImage src="http://example.com/favicon.ico" />
       );
-      const img = container.querySelector("img");
-      expect(img).toBeInTheDocument();
-      expect(img).toHaveAttribute("src", "http://example.com/favicon.ico");
+      expect(container.querySelector("img")).not.toBeInTheDocument();
+      expect(container.querySelector("svg.lucide-globe")).toBeInTheDocument();
     });
 
-    it("allows https: protocol URLs", () => {
+    it("allows https: protocol URLs without sending a referrer", () => {
       const { container } = render(
         <FaviconImage src="https://example.com/favicon.ico" />
       );
       const img = container.querySelector("img");
       expect(img).toBeInTheDocument();
       expect(img).toHaveAttribute("src", "https://example.com/favicon.ico");
+      expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
     });
 
     it("allows chrome-extension: protocol URLs", () => {

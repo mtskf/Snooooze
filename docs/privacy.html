@@ -31,7 +31,7 @@
             <h2>Where it is stored</h2>
             <p>All of this stays in Chrome's storage for the extension on your computer (<code>chrome.storage.local</code>). A few short-lived values, such as the list of tabs that could not be reopened, go in <code>chrome.storage.session</code>, which Chrome clears when it closes.</p>
             <p>There is no account and no Snooooze server. The extension does not send your data anywhere, and it has no analytics or tracking.</p>
-            <p>The snoozed tab list shows each site's favicon. To draw it, Chrome loads the image from the address the site gave, the same way it does when you visit that site.</p>
+            <p>The one exception is favicons. When you open the snoozed tab list, Chrome loads each tab's favicon from the address saved with it, so that site sees a request from your IP address at that time. Snooooze only loads favicons over HTTPS and sends no referrer with them.</p>
             <p>If you export your data, Snooooze saves a JSON file on your computer. What happens to that file afterwards is up to you.</p>
 
             <h2>Permissions</h2>
@@ -64,7 +64,7 @@
             <h2>保存場所</h2>
             <p>どれもお使いのパソコン上の、Chrome が拡張機能に用意する保存領域（<code>chrome.storage.local</code>）に入ります。再表示できなかったタブの一覧など一時的な値は <code>chrome.storage.session</code> に置き、Chrome を閉じると消えます。</p>
             <p>アカウントも Snooooze のサーバーもありません。データを外部に送ることはなく、アクセス解析やトラッキングもしていません。</p>
-            <p>スヌーズ中のタブ一覧には各サイトの favicon を表示します。この画像は、サイトを開いたときと同じように、Chrome がサイトの指定したアドレスから読み込みます。</p>
+            <p>例外は favicon です。スヌーズ中のタブ一覧を開くと、Chrome は各タブに保存された favicon のアドレスから画像を読み込みます。そのため、相手のサイトにはその時刻にあなたの IP アドレスからのリクエストが届きます。Snooooze は favicon を HTTPS でのみ読み込み、リファラーも送りません。</p>
             <p>データをエクスポートすると、JSON ファイルをパソコンに保存します。そのファイルの扱いはご自身で決めてください。</p>
 
             <h2>権限</h2>
