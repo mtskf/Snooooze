@@ -5,7 +5,8 @@ import type { StorageV2 } from "@/types";
 // Shared by the Options page and its error fallback, so both offer the same
 // way out when stored data cannot be rendered.
 
-// Resolves true once the tabs are cleared, false if cancelled or failed
+// Resolves true once the tabs are cleared, false if cancelled or failed.
+// Failures use alert, not a toast: the error fallback has no <Toaster>.
 export async function clearAllSnoozedTabs(): Promise<boolean> {
   if (!confirm("Are you sure you want to clear all snoozed tabs?")) return false;
   try {
@@ -13,6 +14,7 @@ export async function clearAllSnoozedTabs(): Promise<boolean> {
     return true;
   } catch (error) {
     console.error('Failed to clear all tabs:', error);
+    alert(`Couldn't delete snoozed tabs: ${(error as Error).message}`);
     return false;
   }
 }

@@ -129,5 +129,6 @@ Defined in `constants.ts`:
 - Search/filter snoozed items (by title/URL)
 - Failed restore dialog (session storage → Options)
 - Undo delete (via `useUndoDelete`): delete is immediate; Undo in the 5s toast re-inserts the items with their original id, popTime and group (an overdue popTime restores on the next alarm). A failed delete replaces the Undo toast with an error
-- Clear all (with confirmation)
+- Clear all (with confirmation); a failure is reported in an alert, never silent like a cancel
+- A setting that fails to save goes back to its previous value on screen and shows an error toast
 - If the Options page fails to render (e.g. a damaged stored item), it shows an error notice with Export and Delete All instead of a blank page. After Delete All succeeds, the page renders again
