@@ -390,6 +390,10 @@ describe('SnoozedList', () => {
       expect(screen.getByRole('button', { name: 'Delete https://example.com/none' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete https://example.com/blank' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete https://example.com/grouped' })).toBeInTheDocument();
+      // The row links fall back the same way, standalone and grouped
+      for (const id of ['none', 'blank', 'grouped']) {
+        expect(screen.getByRole('link', { name: `https://example.com/${id}` })).toBeInTheDocument();
+      }
     });
 
     it('restores a window group from the keyboard', async () => {
