@@ -1021,8 +1021,13 @@ describe('snoozeLogic Safety Checks (V2)', () => {
       await snooze({ id: 2, url: 'chrome://extensions', title: 'Extensions' }, popTime);
       expect(mockStorage.reviewPrompt).toBe(1);
 
+      // Only the tab save fails; a counter write would still land, so a wrong count shows up
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('QUOTA_BYTES'));
+      (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockImplementation((obj: Record<string, unknown>) => {
+        if ('snoooze_v2' in obj) return Promise.reject(new Error('QUOTA_BYTES'));
+        Object.assign(mockStorage, obj);
+        return Promise.resolve();
+      });
       await expect(snooze({ id: 3, url: 'http://test.com/3', title: 'Test 3' }, popTime)).rejects.toThrow();
       expect(mockStorage.reviewPrompt).toBe(1);
     });

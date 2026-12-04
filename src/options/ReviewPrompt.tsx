@@ -19,21 +19,34 @@ export default function ReviewPrompt({ onDismissed }: ReviewPromptProps) {
 
   useEffect(() => {
     if (!link) return;
+    // Follows the stored value, so a page left open shows the prompt at the 10th snooze and
+    // hides it when another Options tab dismisses it. A change seen before the first read
+    // returns is newer than that read, so the read must not overwrite it.
+    let changed = false;
+    const listener = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
+      if (area !== "local" || !(REVIEW_PROMPT_KEY in changes)) return;
+      changed = true;
+      setDue(isReviewPromptDue(changes[REVIEW_PROMPT_KEY].newValue));
+    };
+    chrome.storage.onChanged.addListener(listener);
     storage.getLocal(REVIEW_PROMPT_KEY).then((res) => {
-      setDue(isReviewPromptDue(res[REVIEW_PROMPT_KEY]));
+      if (!changed) setDue(isReviewPromptDue(res[REVIEW_PROMPT_KEY]));
     }).catch((error) => {
       console.error('Failed to load review prompt state:', error);
     });
+    return () => chrome.storage.onChanged.removeListener(listener);
   }, [link]);
 
   if (!link || !due) return null;
 
+  // Hidden only once 'done' is saved: if the write fails, the prompt stays and can be used again
   const dismiss = () => {
-    setDue(false);
-    dismissReviewPrompt().catch((error) => {
+    dismissReviewPrompt().then(() => {
+      setDue(false);
+      onDismissed();
+    }).catch((error) => {
       console.error('Failed to save review prompt dismissal:', error);
     });
-    onDismissed();
   };
 
   return (
@@ -46,6 +59,8 @@ export default function ReviewPrompt({ onDismissed }: ReviewPromptProps) {
           target="_blank"
           rel="noreferrer"
           onClick={dismiss}
+          // A middle-click also opens the link (in a background tab) and fires no click
+          onAuxClick={(e) => { if (e.button === 1) dismiss(); }}
           className="inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
         >
           Rate on the {link.storeName}

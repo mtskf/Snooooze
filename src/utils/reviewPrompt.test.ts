@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   REVIEW_PROMPT_KEY,
-  REVIEW_PROMPT_THRESHOLD,
   countSnoozeForReviewPrompt,
   dismissReviewPrompt,
   isReviewPromptDue,
@@ -25,26 +24,24 @@ beforeEach(() => {
 });
 
 describe('review prompt counter', () => {
-  it('is not due before the threshold', async () => {
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD - 1);
-    expect(isDue()).toBe(false);
-  });
-
-  it('is due at the threshold, even when the snoozes arrive at once', async () => {
+  // Literal counts: the spec says 10, so a changed constant must turn these red
+  it('is not due after 9 snoozes and due after the 10th, even when they arrive at once', async () => {
     // A window snooze sends one message per tab, so the counts run concurrently
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD);
+    await countSnoozes(9);
+    expect(isDue()).toBe(false);
+    await countSnoozes(1);
     expect(isDue()).toBe(true);
   });
 
   it('is never due again once dismissed', async () => {
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD);
+    await countSnoozes(10);
     await dismissReviewPrompt();
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD);
+    await countSnoozes(10);
     expect(isDue()).toBe(false);
   });
 
   it('stops writing once the prompt is due', async () => {
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD);
+    await countSnoozes(10);
     vi.mocked(chrome.storage.local.set).mockClear();
     await countSnoozes(3);
     expect(chrome.storage.local.set).not.toHaveBeenCalled();
@@ -55,7 +52,7 @@ describe('review prompt counter', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(countSnoozeForReviewPrompt()).resolves.toBeUndefined();
     // The chain survives the failure
-    await countSnoozes(REVIEW_PROMPT_THRESHOLD);
+    await countSnoozes(10);
     expect(isDue()).toBe(true);
   });
 });
