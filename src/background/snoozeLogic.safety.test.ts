@@ -1007,7 +1007,29 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
       await snooze(tab, popTime);
 
-      expect(callOrder).toEqual(['storage.set', 'tabs.remove']);
+      // The review prompt counter writes after the close; only the save must come first
+      expect(callOrder.slice(0, 2)).toEqual(['storage.set', 'tabs.remove']);
+    });
+
+    it('counts a saved snooze for the review prompt, and only a saved one', async () => {
+      const popTime = Date.now() + 3600000;
+      mockStorage = createV2Data();
+
+      await snooze({ id: 1, url: 'http://test.com', title: 'Test' }, popTime);
+      expect(mockStorage.reviewPrompt).toBe(1);
+
+      await snooze({ id: 2, url: 'chrome://extensions', title: 'Extensions' }, popTime);
+      expect(mockStorage.reviewPrompt).toBe(1);
+
+      // Only the tab save fails; a counter write would still land, so a wrong count shows up
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockImplementation((obj: Record<string, unknown>) => {
+        if ('snoooze_v2' in obj) return Promise.reject(new Error('QUOTA_BYTES'));
+        Object.assign(mockStorage, obj);
+        return Promise.resolve();
+      });
+      await expect(snooze({ id: 3, url: 'http://test.com/3', title: 'Test 3' }, popTime)).rejects.toThrow();
+      expect(mockStorage.reviewPrompt).toBe(1);
     });
 
     it('should ignore and NOT snooze restricted URLs', async () => {

@@ -40,6 +40,7 @@ import { StorageService } from "@/utils/StorageService";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { storage, commands } from "@/utils/ChromeApi";
 import FailedTabsDialog from "./FailedTabsDialog";
+import ReviewPrompt from "./ReviewPrompt";
 import { clearAllSnoozedTabs, exportSnoozedTabs } from "./dataActions";
 import {
   filterByQuery,
@@ -74,6 +75,7 @@ export default function Options() {
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const tabListRef = React.useRef<HTMLDivElement>(null);
 
   const fetchSnoozedTabs = useCallback(async () => {
     try {
@@ -332,8 +334,13 @@ export default function Options() {
         </Alert>
       )}
 
+      <ReviewPrompt
+        // The prompt sits just above the tabs, so keyboard focus carries on from the selected one
+        returnFocus={() => tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()}
+      />
+
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="mb-4 bg-secondary">
+        <TabsList ref={tabListRef} className="mb-4 bg-secondary">
           <TabsTrigger value="snoozed-tabs">
             <Inbox className="h-4 w-4 mr-2" />
             Snoozed

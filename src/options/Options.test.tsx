@@ -434,6 +434,22 @@ describe('Options', () => {
     other.remove();
   });
 
+  it('moves focus to the selected tab when the review prompt is dismissed', async () => {
+    const getLocal = testGlobals.chrome.storage.local.get.getMockImplementation();
+    testGlobals.chrome.storage.local.get.mockImplementation((keys: string | string[] | null) =>
+      keys === 'reviewPrompt' ? Promise.resolve({ reviewPrompt: 10 }) : getLocal(keys));
+    render(<Options />);
+
+    const dismiss = await screen.findByRole('button', { name: /dismiss rating request/i });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: /how's snooooze working/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('tab', { name: /snoozed/i })).toHaveFocus();
+  });
+
   it('shows size warning alert from storage changes', async () => {
     render(<Options />);
     expect(onChangedListener).toBeTypeOf('function');

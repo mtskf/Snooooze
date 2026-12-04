@@ -26,7 +26,7 @@
             <p>Snooooze is a browser extension that closes tabs and reopens them at a time you choose. This page explains what it keeps, where it keeps it, and why it asks for each permission.</p>
 
             <h2>What Snooooze stores</h2>
-            <p>When you snooze a tab, Snooooze saves its URL, its title, the address of its favicon, when you snoozed it and when it should come back. It also saves your settings: the times of day you picked, your timezone, your shortcuts and your theme.</p>
+            <p>When you snooze a tab, Snooooze saves its URL, its title, the address of its favicon, when you snoozed it and when it should come back. It also saves your settings: the times of day you picked, your timezone, your shortcuts and your theme. Finally, it counts how many tabs you have snoozed, up to 10, to decide when to ask once for a store rating, and then remembers that you answered or closed that request so it never asks again. The count never leaves your computer.</p>
 
             <h2>Where it is stored</h2>
             <p>All of this stays in your browser's storage for the extension on your computer (<code>chrome.storage.local</code>). A few short-lived values, such as the list of tabs that could not be reopened, go in <code>chrome.storage.session</code>, which the browser clears when it closes.</p>
@@ -58,7 +58,7 @@
             <p>Snooooze は、タブを閉じて、指定した時間にもう一度開くブラウザ拡張機能です。このページでは、何をどこに保存するか、各権限を何に使うかを説明します。</p>
 
             <h2>保存するもの</h2>
-            <p>タブをスヌーズすると、その URL・タイトル・favicon のアドレス、スヌーズした日時、再表示する日時を保存します。設定（時刻、タイムゾーン、ショートカット、テーマ）も保存します。</p>
+            <p>タブをスヌーズすると、その URL・タイトル・favicon のアドレス、スヌーズした日時、再表示する日時を保存します。設定（時刻、タイムゾーン、ショートカット、テーマ）も保存します。また、ストアでの評価を一度だけお願いするタイミングを決めるため、スヌーズしたタブの数を 10 件まで数え、そのお願いに応えたか閉じたことを記録して、二度と表示しないようにします。この数がパソコンの外に出ることはありません。</p>
 
             <h2>保存場所</h2>
             <p>どれもお使いのパソコン上の、ブラウザが拡張機能に用意する保存領域（<code>chrome.storage.local</code>）に入ります。再表示できなかったタブの一覧など一時的な値は <code>chrome.storage.session</code> に置き、ブラウザを閉じると消えます。</p>

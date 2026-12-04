@@ -60,6 +60,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 2. Validate URL (`isRestorableUrl`: http / https only)
 3. Generate UUID, save to storage
 4. **After save succeeds** → close tab
+5. Count it for the one-time review request (`countSnoozeForReviewPrompt`, `reviewPrompt` key, outside `snoooze_v2`; best effort, never fails the snooze)
 
 **Safety**: Tabs NEVER closed before storage write succeeds.
 
