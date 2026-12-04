@@ -55,15 +55,18 @@ const proc = spawn(chrome, [
   '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
 ], { stdio: 'ignore' });
 
+// A failed launch (e.g. a wrong CHROME path) emits 'error' and never 'exit'.
 let exited = false;
+let launchError;
 proc.on('exit', () => { exited = true; });
+proc.on('error', (e) => { exited = true; launchError = e; });
 let port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const http = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${port}${path}`, { method })).json();
 
 async function waitFor(fn, label) {
   for (let i = 0; i < 80; i++) {
-    if (exited) throw new Error(`Chrome exited while waiting for ${label}`);
+    if (exited) throw new Error(`Chrome exited while waiting for ${label}${launchError ? `: ${launchError.message}` : ''}`);
     try { const v = await fn(); if (v) return v; } catch { /* not ready yet */ }
     await sleep(250);
   }
