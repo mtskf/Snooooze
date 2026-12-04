@@ -267,6 +267,17 @@ export interface RestoreWindowGroupRequest {
   action: 'restoreWindowGroup';
   /** Window group UUID */
   groupId: string;
+  /** Earliest popTime among the group's stored members, as the page showed it */
+  popTime: number;
+}
+
+/**
+ * Request: Stop repeating (keep the next occurrence as a one-shot snooze)
+ */
+export interface StopRepeatingRequest {
+  action: 'stopRepeating';
+  /** Item ids: one tab, or every stored member of a group */
+  ids: string[];
 }
 
 /**
@@ -299,7 +310,8 @@ export type MessageRequest =
   | ClearAllSnoozedTabsRequest
   | ImportTabsRequest
   | ExportTabsRequest
-  | ReinsertSnoozedItemsRequest;
+  | ReinsertSnoozedItemsRequest
+  | StopRepeatingRequest;
 
 /**
  * Standard success response

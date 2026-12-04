@@ -660,7 +660,36 @@ describe('Options', () => {
     const restores = sendMessageSpy.mock.calls
       .map(([message]) => message as { action: string; groupId?: string })
       .filter((message) => message.action === 'restoreWindowGroup');
-    expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor' })]);
+    expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor', popTime })]);
+  });
+
+  it('restores a group at the earliest stored popTime, whatever the search shows', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        g1: { id: 'g1', url: 'https://a.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'grp' },
+        g2: { id: 'g2', url: 'https://b.example.com', title: 'Alpha', creationTime: 1, popTime: popTime + 3_600_000, groupId: 'grp' },
+      },
+      schedule: { [popTime]: ['g1'], [popTime + 3_600_000]: ['g2'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+    const restores = () => sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string })
+      .filter((message) => message.action === 'restoreWindowGroup');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Beta')).toBeInTheDocument());
+    fireEvent.click(screen.getAllByRole('button', { name: /^Restore Window Group/ })[0]);
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Alpha' } });
+    await waitFor(() => expect(screen.queryByText('Beta')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group/ }));
+
+    expect(restores()).toEqual([
+      expect.objectContaining({ groupId: 'grp', popTime }),
+      expect.objectContaining({ groupId: 'grp', popTime }),
+    ]);
   });
 
   it('numbers look-alike groups from the full list, so a search that hides their differences still tells them apart', async () => {

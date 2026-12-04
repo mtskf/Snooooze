@@ -143,8 +143,8 @@ describe('repair that does not fit in storage', () => {
     unsavedWholeBackupRecovery();
     (chrome.windows.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 2, tabs: [{}, {}] });
 
-    await expect(restoreWindowGroup('g1')).rejects.toThrow();
-    await expect(restoreWindowGroup('g1')).rejects.toThrow();
+    await expect(restoreWindowGroup('g1', NOW + 3600000)).rejects.toThrow();
+    await expect(restoreWindowGroup('g1', NOW + 3600000)).rejects.toThrow();
 
     // As on main, which reads unusable items as empty
     expect(chrome.windows.create).not.toHaveBeenCalled();

@@ -18,6 +18,7 @@ import {
   importTabs,
   getExportData,
   reinsertSnoozedItems,
+  stopRepeating,
 } from "./snoozeLogic";
 import { dispatchMessage } from "../messages";
 import { storage, tabs, notifications, alarms, runtime } from "../utils/ChromeApi";
@@ -97,6 +98,7 @@ async function handleMessage(
       importTabs,
       getExportData,
       reinsertSnoozedItems,
+      stopRepeating,
     };
 
     // Dispatch to appropriate handler using message contract

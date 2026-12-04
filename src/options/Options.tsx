@@ -215,9 +215,14 @@ export default function Options() {
     deleteGroup(groupId, Object.values(snoozedData.items).filter(item => item.groupId === groupId));
   };
 
+  // Bound to the occurrence shown: the earliest popTime of every stored member (unfiltered, so a
+  // search can't change it). The service worker opens nothing if an alarm restore moved it since.
   const restoreGroup = async (groupId: string) => {
     try {
-      await sendMessage(MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { groupId });
+      const popTime = Math.min(
+        ...Object.values(snoozedData.items).filter(item => item.groupId === groupId).map(item => item.popTime)
+      );
+      await sendMessage(MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { groupId, popTime });
       // Manual refresh to ensure UI sync
       fetchSnoozedTabs();
     } catch (error) {

@@ -1,18 +1,36 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { fromZonedTime } from 'date-fns-tz';
 import {
   snooze,
   importTabs,
   getExportData,
   reinsertSnoozedItems,
   getSnoozedTabsV2,
+  popCheck,
+  restoreWindowGroup,
+  stopRepeating,
+  removeSnoozedTabWrapper,
 } from './snoozeLogic';
 import type { Repeat, SnoozedItemV2, StorageV2 } from '../types';
 import { OTHER_TZ } from '../test/timezones';
+import { nextOccurrence } from '../utils/timeUtils';
+import { validateSnoozedTabsV2 } from '../utils/validation';
 
-// 2024-01-15 10:00 UTC, a Monday
-const NOW = Date.UTC(2024, 0, 15, 10, 0);
+vi.mock('../utils/timeUtils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/timeUtils')>();
+  return { ...actual, nextOccurrence: vi.fn(actual.nextOccurrence) };
+});
+
+// Wall time in the settings zone. No DST change near these January 2024 dates in any
+// OTHER_TZ candidate, so date-fns-tz gives the exact instant. 2024-01-15 is a Monday.
+const at = (wall: string) => fromZonedTime(wall, OTHER_TZ).getTime();
+const NOW = at('2024-01-15T10:00');
+const DAY = 86_400_000;
 const URL_A = 'https://example.com/a';
+const URL_B = 'https://example.com/b';
+const URL_C = 'https://example.com/c';
 const WEEKDAYS: Repeat = { days: [1, 2, 3, 4, 5], minute: 540 };
+const DAILY: Repeat = { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 };
 
 let mockStorage: Record<string, unknown>;
 
@@ -128,5 +146,177 @@ describe('storing the repeat rule', () => {
     expect(data.items.a).toEqual(item('a', NOW + 1000));
     expect(stored().items.a).not.toHaveProperty('repeat');
     expect(chrome.storage.session.set).toHaveBeenCalledWith({ pendingRecoveryNotification: 1 });
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>(r => { resolve = r; });
+  return { promise, resolve };
+}
+
+describe('restoring a repeating item', () => {
+  it('popCheck reopens a repeating item and keeps it at its next occurrence', async () => {
+    setItems(item('a', NOW - 1000, { repeat: DAILY }));
+
+    await popCheck();
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+    expect(stored().items.a.popTime).toBe(nextOccurrence(DAILY, NOW, OTHER_TZ));
+    expect(stored().items.a.popTime).toBe(at('2024-01-16T09:00'));
+    expect(stored().items.a.repeat).toEqual(DAILY);
+    expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+  });
+
+  it('restores an overdue repeating item once', async () => {
+    setItems(item('a', NOW - 3 * DAY, { repeat: DAILY }));
+
+    await popCheck();
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+    expect(stored().items.a.popTime).toBe(at('2024-01-16T09:00'));
+  });
+
+  it('a failed repeating restore keeps repeat and later success uses repeat.minute', async () => {
+    setItems(item('a', NOW - 1000, { repeat: WEEKDAYS }));
+    (chrome.tabs.create as Mock).mockRejectedValue(new Error('fail'));
+
+    const failing = popCheck();
+    await vi.runAllTimersAsync();
+    await failing;
+
+    const retryAt = stored().items.a.popTime;
+    expect(retryAt).toBeGreaterThan(NOW + 4 * 60_000);
+    expect(retryAt).toBeLessThan(NOW + 6 * 60_000);
+    expect(stored().items.a.repeat).toEqual(WEEKDAYS);
+
+    (chrome.tabs.create as Mock).mockResolvedValue({});
+    vi.setSystemTime(retryAt + 1000);
+    await popCheck();
+
+    // Tuesday at 9:00, not 9:05 or 10:05
+    expect(stored().items.a.popTime).toBe(at('2024-01-16T09:00'));
+  });
+
+  it('repeating window group reopens together and stays grouped', async () => {
+    setItems(
+      item('a', NOW - 1000, { groupId: 'g', repeat: DAILY }),
+      item('b', NOW - 1000, { url: URL_B, groupId: 'g', repeat: DAILY }),
+      item('c', NOW - 1000, { url: URL_C, groupId: 'g', repeat: DAILY }),
+    );
+    (chrome.windows.create as Mock).mockResolvedValue({ id: 5, tabs: [{}, {}, {}] });
+
+    await popCheck();
+
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    const next = at('2024-01-16T09:00');
+    expect(Object.values(stored().items).map(i => [i.popTime, i.groupId])).toEqual([[next, 'g'], [next, 'g'], [next, 'g']]);
+    // Members with the same rule stay in one bucket
+    expect(stored().schedule).toEqual({ [next]: ['a', 'b', 'c'] });
+  });
+
+  it('a failure computing the next occurrence removes that item and still cleans up the rest', async () => {
+    setItems(item('a', NOW - 1000, { repeat: DAILY }), item('b', NOW - 1000, { url: URL_B, repeat: DAILY }));
+    (nextOccurrence as Mock).mockImplementationOnce(() => { throw new Error('boom'); });
+
+    await popCheck();
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(2);
+    expect(Object.keys(stored().items)).toEqual(['b']);
+    expect(stored().items.b.popTime).toBe(at('2024-01-16T09:00'));
+    expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+  });
+
+  it('a repeat stopped while the restore runs is not rescheduled, and a deleted item is not recreated', async () => {
+    setItems(item('a', NOW - 1000, { repeat: DAILY }), item('b', NOW - 1000, { url: URL_B, repeat: DAILY }));
+    const opening = deferred<object>();
+    (chrome.tabs.create as Mock).mockImplementationOnce(() => opening.promise);
+
+    const pop = popCheck();
+    await vi.waitFor(() => expect(chrome.tabs.create).toHaveBeenCalledTimes(1));
+    await stopRepeating(['a']);
+    await removeSnoozedTabWrapper(item('b', NOW - 1000));
+    opening.resolve({});
+    await pop;
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(2);
+    expect(stored().items).toEqual({});
+    expect(stored().schedule).toEqual({});
+  });
+});
+
+describe('manual group restore', () => {
+  beforeEach(() => {
+    (chrome.windows.create as Mock).mockImplementation(async ({ url }: { url: string[] }) => ({ id: 5, tabs: url.map(() => ({})) }));
+  });
+
+  it('reschedules a repeating group instead of deleting it', async () => {
+    setItems(item('a', NOW - 1000, { groupId: 'g', repeat: DAILY }), item('b', NOW - 1000, { url: URL_B, groupId: 'g', repeat: DAILY }));
+
+    await restoreWindowGroup('g', NOW - 1000);
+
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    expect(stored().schedule).toEqual({ [at('2024-01-16T09:00')]: ['a', 'b'] });
+  });
+
+  it('early manual Restore keeps the series on or after the chosen date', async () => {
+    const chosen = at('2024-01-25T09:00');
+    setItems(item('a', chosen, { groupId: 'g', repeat: DAILY }));
+
+    await restoreWindowGroup('g', chosen);
+
+    expect(stored().items.a.popTime).toBe(at('2024-01-26T09:00'));
+  });
+
+  it('manual restore queued behind the alarm opens nothing', async () => {
+    const old = NOW - 1000;
+    setItems(item('a', old, { groupId: 'g', repeat: DAILY }), item('b', old, { url: URL_B, groupId: 'g', repeat: DAILY }));
+    const opening = deferred<object>();
+    (chrome.windows.create as Mock).mockImplementationOnce(() => opening.promise);
+
+    const pop = popCheck();
+    await vi.waitFor(() => expect(chrome.windows.create).toHaveBeenCalledTimes(1));
+    const manual = restoreWindowGroup('g', old);
+    opening.resolve({ id: 5, tabs: [{}, {}] });
+    await pop;
+    await manual;
+
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    const next = at('2024-01-16T09:00');
+    expect(stored().items.a.popTime).toBe(next);
+
+    // The page now shows the new occurrence, so a click on it opens the group again
+    await restoreWindowGroup('g', next);
+    expect(chrome.windows.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens every member of a group with two times', async () => {
+    const nine = at('2024-01-16T09:00');
+    setItems(item('a', nine, { groupId: 'g' }), item('b', nine + 3_600_000, { url: URL_B, groupId: 'g' }));
+
+    await restoreWindowGroup('g', nine);
+
+    expect(chrome.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: [URL_A, URL_B] }));
+    expect(stored().items).toEqual({});
+  });
+});
+
+describe('stopRepeating', () => {
+  it('removes repeat and keeps popTime, ignoring unknown ids', async () => {
+    setItems(item('a', NOW + 1000, { repeat: DAILY }), item('b', NOW + 2000, { repeat: WEEKDAYS }));
+
+    await stopRepeating(['a', 'missing']);
+
+    expect(stored().items.a).toEqual(item('a', NOW + 1000));
+    expect(stored().items.b.repeat).toEqual(WEEKDAYS);
+    expect(stored().items).not.toHaveProperty('missing');
+    expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+  });
+
+  it('rejects when the write fails', async () => {
+    setItems(item('a', NOW + 1000, { repeat: DAILY }));
+    (chrome.storage.local.set as Mock).mockRejectedValue(new Error('quota'));
+
+    await expect(stopRepeating(['a'])).rejects.toThrow('quota');
   });
 });

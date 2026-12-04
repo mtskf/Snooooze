@@ -12,6 +12,7 @@ import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_
 import { getSettingsWithDefaults, mergeSettings } from '../utils/settingsHelper';
 import { countSnoozeForReviewPrompt } from '../utils/reviewPrompt';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
+import { nextOccurrence, resolveTimezone } from '../utils/timeUtils';
 
 // Backup configuration
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -470,23 +471,74 @@ function withStorageLock<T>(fn: () => Promise<T>): Promise<T> {
   return task;
 }
 
-// Inner helper: modifies object reference
-function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
-  if (!Object.hasOwn(v2Data.items, tabId)) return;
-  const item = v2Data.items[tabId];
-
-  const popTime = item.popTime;
-
-  // Remove from Items
-  delete v2Data.items[tabId];
-
-  // Remove from Schedule
+// Removes tabId from the schedule bucket of its stored popTime
+function unschedule(v2Data: StorageV2, tabId: string): void {
+  const popTime = v2Data.items[tabId].popTime;
   if (v2Data.schedule[popTime]) {
     v2Data.schedule[popTime] = v2Data.schedule[popTime].filter(id => id !== tabId);
     if (v2Data.schedule[popTime].length === 0) {
       delete v2Data.schedule[popTime];
     }
   }
+}
+
+// Inner helper: modifies object reference
+function removeSnoozedTabV2(tabId: string, v2Data: StorageV2): void {
+  if (!Object.hasOwn(v2Data.items, tabId)) return;
+  unschedule(v2Data, tabId);
+  delete v2Data.items[tabId];
+}
+
+// Moves a stored item to popTime. The old bucket comes from the stored item, not from a
+// snapshot taken before the lock, which another writer may have changed since.
+function moveItem(v2Data: StorageV2, tabId: string, popTime: number): void {
+  unschedule(v2Data, tabId);
+  v2Data.items[tabId].popTime = popTime;
+  (v2Data.schedule[popTime] ??= []).push(tabId);
+}
+
+/**
+ * Cleanup after a successful restore: a repeating item moves to its next occurrence, any
+ * other is removed. Acts only on items still stored and reads their stored copy, so a repeat
+ * stopped or an item deleted while it was opening is not brought back. One `now` for the
+ * batch keeps a group with one rule in one bucket. Rejects when the write fails.
+ */
+async function completeRestore(ids: string[]): Promise<void> {
+  const timezone = resolveTimezone((await getSettingsWithDefaults()).timezone);
+  const now = Date.now();
+  await withStorageLock(async () => {
+    const v2Data = await getStorageV2();
+    for (const id of ids) {
+      if (!Object.hasOwn(v2Data.items, id)) continue;
+      const { repeat, popTime } = v2Data.items[id];
+      if (repeat) {
+        try {
+          // max: an early manual restore consumes the occurrence it was waiting for
+          moveItem(v2Data, id, nextOccurrence(repeat, Math.max(now, popTime), timezone));
+          continue;
+        } catch (e) {
+          // Removing is the safe fallback: left due, the opened tab would reopen every minute
+          console.error('Failed to compute the next occurrence, removing:', id, e);
+        }
+      }
+      removeSnoozedTabV2(id, v2Data);
+    }
+    await saveChanges(v2Data, ids);
+  });
+}
+
+/**
+ * Stop repeating: drops the rule and keeps the item's next popTime as a one-shot snooze.
+ * Ignores ids not stored. Rejects when the write fails.
+ */
+export function stopRepeating(ids: string[]): Promise<void> {
+  return withStorageLock(async () => {
+    const v2Data = await getStorageV2();
+    for (const id of ids) {
+      if (Object.hasOwn(v2Data.items, id)) delete v2Data.items[id].repeat;
+    }
+    await saveChanges(v2Data, ids);
+  });
 }
 
 /**
@@ -607,7 +659,8 @@ export async function snooze(tab: TabInput, popTime: number, groupId: string | n
 }
 
 // Restore lock: popCheck and the manual group restore open windows one at a time, so a group
-// that both pick up is opened once (the second re-reads storage and finds it already removed).
+// that both pick up is opened once (the second re-reads storage and finds it already removed,
+// or moved to its next occurrence).
 // popCheck skips instead of queueing while any restore is pending: the 1-min alarm runs it again.
 let restoreQueue: Promise<void> = Promise.resolve();
 let pendingRestores = 0;
@@ -768,12 +821,7 @@ async function restoreTabs(tabsToRestore: SnoozedItemV2[]): Promise<void> {
   } finally {
     // Cleanup runs first and unconditionally: if a tab was opened but stays in storage,
     // the next alarm reopens it, so later steps (reschedule, notification) must not block this.
-    const cleanupTask = storageLock.then(async () => {
-      await removeItemsAndSave(() => restoredTabs.map(tab => tab.id));
-    });
-
-    storageLock = cleanupTask.catch(() => { /* ignore */ });
-    await cleanupTask.catch(err => {
+    await completeRestore(restoredTabs.map(tab => tab.id)).catch(err => {
       console.error('Failed to cleanup storage after restore:', err);
     });
   }
@@ -824,23 +872,8 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
       // Own-property check, so an ID like "constructor" never resolves to Object.prototype.
       if (!Object.hasOwn(v2Data.items, tab.id)) continue;
 
-      const oldPopTime = tab.popTime;
-
-      // Remove from old schedule
-      if (v2Data.schedule[oldPopTime]) {
-        v2Data.schedule[oldPopTime] = v2Data.schedule[oldPopTime].filter(id => id !== tab.id);
-        if (v2Data.schedule[oldPopTime].length === 0) {
-          delete v2Data.schedule[oldPopTime];
-        }
-      }
-
-      v2Data.items[tab.id].popTime = newPopTime;
-
-      // Add to new schedule
-      if (!v2Data.schedule[newPopTime]) {
-        v2Data.schedule[newPopTime] = [];
-      }
-      v2Data.schedule[newPopTime].push(tab.id);
+      // Keeps repeat: the retry is this occurrence, and the next one comes from repeat.minute
+      moveItem(v2Data, tab.id, newPopTime);
       done.push(tab);
     }
 
@@ -903,8 +936,13 @@ function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[]
   return Object.values(v2Data.items).filter(item => item.groupId === groupId);
 }
 
-// Rejects when the group was not opened, so the page can tell the user
-export async function restoreWindowGroup(groupId: string): Promise<void> {
+/**
+ * Manual Restore of a window group, bound to the occurrence the page showed: popTime is the
+ * earliest popTime of the group's stored members. If none is stored or that changed (an alarm
+ * restore ran first and moved or removed them), nothing opens.
+ * Rejects when the group was not opened, so the page can tell the user.
+ */
+export async function restoreWindowGroup(groupId: string, popTime: number): Promise<void> {
   // Shares popCheck's lock: an alarm restoring the same group at the same time would open it twice
   return withRestoreLock(async () => {
     const v2Data = await withStorageLock(getStorageV2);
@@ -915,13 +953,13 @@ export async function restoreWindowGroup(groupId: string): Promise<void> {
 
     const groupTabs = getTabsByGroupIdV2(v2Data, groupId);
     // Already restored (e.g. by the alarm) or deleted: nothing left to open
-    if (groupTabs.length === 0) return;
+    if (groupTabs.length === 0 || Math.min(...groupTabs.map(t => t.popTime)) !== popTime) return;
 
     if (!(await openGroupWindow(groupTabs))) {
       // The group stays snoozed, so the user can try again
       throw new Error(`Failed to restore group ${groupId} after ${MAX_RETRIES} retries`);
     }
-    await removeWindowGroup(groupId);
+    await completeRestore(groupTabs.map(t => t.id));
   });
 }
 
