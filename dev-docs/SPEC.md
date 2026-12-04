@@ -78,7 +78,8 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - Any key with `Ctrl` / `Cmd` / `Alt` held → ignored (left to the browser/OS)
 - `Esc` closes the popup; with the DatePicker open it closes only the DatePicker (a dialog that keeps Tab inside it) and focus returns to Pick Date
 - Customizable in Options UI: letters and digits only, so every key works bare and with `Shift` (symbols are `Shift` + digit; `Space` activates the focused option)
-- Digit keys also match by key position, so `Shift` + digit works whatever symbol the layout types (a shortcut saved as the typed symbol still wins)
+- Digit keys also match by key position, so `Shift` + digit works whatever symbol the layout types (a shortcut saved as the typed symbol still wins). The Settings key is the exception: it matches only the typed key and never stops the fallback, so Pick Date or Inbox on that digit wins over Settings on its symbol
+- When stored shortcuts give two actions the same key (the editor refuses this, but storage and imports can hold it), Pick Date wins, then Inbox, then Settings, then the snooze options in list order
 
 ## Restore
 

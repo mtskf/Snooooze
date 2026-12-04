@@ -167,6 +167,17 @@ describe('Popup', () => {
       expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     });
 
+    it('keeps every string key of a snooze option, an empty one included', async () => {
+      mockStoredSettings({ shortcuts: { tomorrow: ['', 'Q'] } });
+      render(<Popup />);
+      await screen.findByText('Q');
+
+      const tomorrow = screen.getByText('Q').closest('button')!;
+      expect(tomorrow.querySelectorAll('kbd')).toHaveLength(2);
+      fireEvent.keyDown(window, { key: 'q' });
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
+    });
+
     it('ignores a stored key that is not a string', async () => {
       mockStoredSettings({ shortcuts: { tomorrow: [7, 'Q'] } });
       render(<Popup />);

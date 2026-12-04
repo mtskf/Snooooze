@@ -128,10 +128,10 @@ export default function Popup() {
 
   const colors = getColorScheme(appearance);
   // A stored key that isn't a string could never be pressed. Pick Date, Inbox and Settings
-  // have only ever bound their first key.
-  const isKey = (key: unknown): key is string => typeof key === "string" && key !== "";
-  const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isKey);
-  const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isKey));
+  // have only ever bound their first key, and an empty one leaves them unbound.
+  const isString = (key: unknown): key is string => typeof key === "string";
+  const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isString).filter((key) => key !== "");
+  const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isString));
   const rows = SNOOZE_OPTIONS
     // This evening is gone once the working day has ended
     .filter((option) => !(option.id === "this-evening" && isPastEndDay))

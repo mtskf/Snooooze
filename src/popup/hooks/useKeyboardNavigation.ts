@@ -115,7 +115,8 @@ export function useKeyboardNavigation({
 
     // Digit-row keys fall back to their position: Shift+digit types a layout-dependent
     // symbol. The typed key wins, so a symbol shortcut saved before the editor allowed
-    // only letters and digits still fires.
+    // only letters and digits still fires, except on a typedKeyOnly binding (Settings),
+    // which matches only the typed key and never stops the fallback.
     const typed = key;
     const holds = (binding: Binding, k: string) => binding.shortcuts.some((s) => s.toUpperCase() === k);
     if (/^Digit[0-9]$/.test(e.code) && !bindings.some((b) => !b.typedKeyOnly && holds(b, key))) {
