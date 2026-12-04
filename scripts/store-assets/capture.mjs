@@ -31,11 +31,6 @@ if (hour < 8 || hour >= 16) {
   process.exit(1);
 }
 const outDir = resolve(here, '../../docs/store');
-// One temp root per run for the raw captures and the Chrome profile, removed at the end.
-const tempRoot = mkdtempSync(join(tmpdir(), 'snz-capture-'));
-const rawDir = join(tempRoot, 'raw');
-const profile = join(tempRoot, 'profile');
-mkdirSync(rawDir);
 
 const SLIDES = [
   ['hero', 'screenshot-1-snooze.png', 1280, 800],
@@ -46,20 +41,8 @@ const SLIDES = [
   ['promo', 'promo-tile-440x280.png', 440, 280],
 ];
 
-const proc = spawn(chrome, [
-  // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in this
-  // run's profile, so the script never drives another browser on a fixed port.
-  '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-  `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
-  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
-  '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
-], { stdio: 'ignore' });
-
-// A failed launch (e.g. a wrong CHROME path) emits 'error' and never 'exit'.
 let exited = false;
 let launchError;
-proc.on('exit', () => { exited = true; });
-proc.on('error', (e) => { exited = true; launchError = e; });
 let port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const http = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${port}${path}`, { method })).json();
@@ -165,7 +148,26 @@ function demoStorage() {
   return storage;
 }
 
+// One temp root per run for the raw captures and the Chrome profile. Everything
+// after it runs inside try, so the root is removed however the run ends.
+const tempRoot = mkdtempSync(join(tmpdir(), 'snz-capture-'));
+const rawDir = join(tempRoot, 'raw');
+const profile = join(tempRoot, 'profile');
+let proc;
 try {
+  mkdirSync(rawDir);
+  proc = spawn(chrome, [
+    // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in this
+    // run's profile, so the script never drives another browser on a fixed port.
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
+    '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
+    '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
+  ], { stdio: 'ignore' });
+  // A failed launch (e.g. a wrong CHROME path) emits 'error' and never 'exit'.
+  proc.on('exit', () => { exited = true; });
+  proc.on('error', (e) => { exited = true; launchError = e; });
+
   port = await waitFor(() => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0], 'DevToolsActivePort');
   const extId = await waitFor(async () => {
     const sw = (await http('/json/list')).find((t) => t.type === 'service_worker' && t.url.endsWith('/assets/background.js'));
@@ -218,7 +220,7 @@ try {
     console.log(`docs/store/${file}`);
   }
 } finally {
-  if (!exited) {
+  if (proc && !exited) {
     const closed = new Promise((r) => proc.once('exit', r));
     proc.kill();
     await closed;
