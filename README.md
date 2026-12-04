@@ -17,7 +17,7 @@ Snooooze is a Chrome extension. Snooze a tab and it closes, then reopens at the 
 
 - Each snooze time has its own key, so snoozing a tab is one key press. You can change the keys in Options.
 - Hold Shift with any key to snooze every tab in the window. They come back together in a new window.
-- If a tab comes due while Chrome is closed or your computer is asleep, it opens as soon as Chrome is running again.
+- If a tab comes due while Chrome is closed or your computer is asleep, it opens once Chrome is running and you're back online.
 - Tomorrow means 8:00 AM and this evening means 5:00 PM, unless you set other times in Options.
 - Options lists every snoozed tab. You can search the list, open a tab early or delete it, and Undo brings back one you deleted by mistake.
 - Export saves your snoozed tabs to a JSON file, and Import loads them back, on this computer or another one.
@@ -80,7 +80,7 @@ How the extension works inside, and why it's built that way, is written up in [`
 4. Run `pnpm build`.
 5. Zip the contents of `dist`: `cd dist && zip -r ../release/snooooze-vX.Y.Z.zip .`
 6. Upload the zip from `release/` in the Chrome Web Store developer dashboard.
-7. Upload the same zip to Microsoft Edge Add-ons in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview): select the extension, upload the zip on its Packages page, then click Publish. Certification can take up to seven business days. Snooooze has not been run in Edge yet, so load the build there and try it before the first submission.
+7. Upload the same zip to Microsoft Edge Add-ons in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview): select the extension, upload the zip on its Packages page, then click Publish. Certification can take up to seven business days. The first submission also needs the Availability, Properties, Privacy and Store listings sections filled in before Publish is enabled; follow Microsoft's [publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension).
 
 Both stores take their title and summary from `public/_locales/` (ADR-032) and share one listing text per language (ADR-033):
 
@@ -88,6 +88,7 @@ Both stores take their title and summary from `public/_locales/` (ADR-032) and s
 | :-- | :-- |
 | Description | `docs/STORE_DESCRIPTION.txt`, `docs/STORE_DESCRIPTION.ja.txt` |
 | Search terms (Edge only) | `docs/STORE_SEARCH_TERMS.txt`, `docs/STORE_SEARCH_TERMS.ja.txt`, one term per line |
+| Logo (Edge, per language) | `public/assets/icons/icon128.png` (Edge's minimum size) |
 | Promo tile and screenshots | `docs/store/` |
 | Privacy policy | https://mtskf.github.io/Snooooze/privacy.html |
 
