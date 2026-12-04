@@ -290,6 +290,18 @@ describe('manual group restore', () => {
     expect(chrome.windows.create).toHaveBeenCalledTimes(2);
   });
 
+  it('restoring a mixed group opens one window, removes the one-shot and reschedules the repeating member', async () => {
+    setItems(item('a', NOW - 1000, { groupId: 'g', repeat: DAILY }), item('b', NOW - 1000, { url: URL_B, groupId: 'g' }));
+
+    await restoreWindowGroup('g', NOW - 1000);
+
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    expect(chrome.windows.create).toHaveBeenCalledWith(expect.objectContaining({ url: [URL_A, URL_B] }));
+    expect(Object.keys(stored().items)).toEqual(['a']);
+    expect(stored().schedule).toEqual({ [at('2024-01-16T09:00')]: ['a'] });
+    expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+  });
+
   it('opens every member of a group with two times', async () => {
     const nine = at('2024-01-16T09:00');
     setItems(item('a', nine, { groupId: 'g' }), item('b', nine + 3_600_000, { url: URL_B, groupId: 'g' }));
@@ -310,6 +322,23 @@ describe('stopRepeating', () => {
     expect(stored().items.a).toEqual(item('a', NOW + 1000));
     expect(stored().items.b.repeat).toEqual(WEEKDAYS);
     expect(stored().items).not.toHaveProperty('missing');
+    expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
+  });
+
+  it('stops several repeating items at once and leaves an unselected one repeating', async () => {
+    setItems(
+      item('a', NOW + 1000, { repeat: DAILY }),
+      item('b', NOW + 2000, { url: URL_B, repeat: WEEKDAYS }),
+      item('c', NOW + 3000, { url: URL_C, repeat: DAILY }),
+    );
+
+    await stopRepeating(['a', 'b']);
+
+    const { items, schedule } = stored();
+    expect(items.a).toEqual(item('a', NOW + 1000));
+    expect(items.b).toEqual(item('b', NOW + 2000, { url: URL_B }));
+    expect(items.c.repeat).toEqual(DAILY);
+    expect(schedule).toEqual({ [NOW + 1000]: ['a'], [NOW + 2000]: ['b'], [NOW + 3000]: ['c'] });
     expect(validateSnoozedTabsV2(stored()).valid).toBe(true);
   });
 
