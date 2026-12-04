@@ -13,7 +13,7 @@
 // No dependencies: it talks to Chrome over the DevTools protocol with Node's
 // built-in fetch and WebSocket (Node 22+).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,8 +31,11 @@ if (hour < 8 || hour >= 16) {
   process.exit(1);
 }
 const outDir = resolve(here, '../../docs/store');
-const rawDir = mkdtempSync(join(tmpdir(), 'snz-raw-'));
-const profile = mkdtempSync(join(tmpdir(), 'snz-profile-'));
+// One temp root per run for the raw captures and the Chrome profile, removed at the end.
+const tempRoot = mkdtempSync(join(tmpdir(), 'snz-capture-'));
+const rawDir = join(tempRoot, 'raw');
+const profile = join(tempRoot, 'profile');
+mkdirSync(rawDir);
 
 const SLIDES = [
   ['hero', 'screenshot-1-snooze.png', 1280, 800],
@@ -212,5 +215,10 @@ try {
     console.log(`docs/store/${file}`);
   }
 } finally {
-  proc.kill();
+  if (!exited) {
+    const closed = new Promise((r) => proc.once('exit', r));
+    proc.kill();
+    await closed;
+  }
+  rmSync(tempRoot, { recursive: true, force: true });
 }

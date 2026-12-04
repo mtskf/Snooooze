@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import manifest from '../public/manifest.json';
 
 // The Chrome Web Store uses the manifest name as the listing title and the
-// description as the summary, per locale (ADR-032). Chrome rejects a package
-// whose limits are broken or whose __MSG_ key is missing in a locale.
+// description as the summary, per locale (ADR-032). The limits are the store's;
+// requiring the same keys in every locale stops a listing field from silently
+// falling back to English when a translation is missing.
 type Messages = Record<string, { message: string }>;
 const files = import.meta.glob<Messages>('../public/_locales/*/messages.json', { eager: true, import: 'default' });
 const byLocale = Object.fromEntries(
