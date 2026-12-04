@@ -18,7 +18,9 @@ Check each claim against the listing before posting. Do not add claims that are 
 - A count of snoozes is stored locally, used once to ask for a store rating (README). It never leaves the computer.
 - Permissions: `alarms`, `storage`, `notifications`, `tabs` (`public/manifest.json`).
 - Only http and https pages can be snoozed. Snoozing a window snoozes its http/https tabs; tabs like `chrome://settings` stay open.
-- Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. "This weekend" starts on Saturday by default (a saved setting with no Options control). Before the morning time, "Tomorrow" means later the same day.
+- Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. Before that time the T preset is labelled "This morning" and means the same day; after it, "Tomorrow". "This evening" is shown only until the evening time. "This weekend" starts on Saturday by default (a saved setting with no Options control).
+- The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs.
+- The posts below keep key details out on purpose, so they can't go stale or overpromise. Answer specifics in comments from this list.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
 ## Links
@@ -63,9 +65,9 @@ Tagline (60 characters max, this is 38):
 
 > Snooze a tab. It reopens when you say.
 
-Description (this is 263 characters; check the limit in the launch editor, which a reviewer reported as 500):
+Description (this is 238 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
-> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until morning and Shift+T snoozes the web pages in the window. Free and open source. No account, and your tabs stay on your computer.
+> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. Pick a time with one key press, or snooze a window's tabs together. Free and open source. No account, and your tabs stay on your computer.
 
 Gallery: `screenshot-1-snooze.png`, `screenshot-2-window.png`, `screenshot-3-list.png`, `screenshot-4-settings.png`, `screenshot-5-themes.png`. Thumbnail: the icon (`public/assets/icons/icon128.png`).
 
@@ -77,7 +79,7 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux), then one key (the defaults, which you can change): T for "Tomorrow" (the next morning time), S for "This weekend", N for "Next Monday". The tab closes, and it comes back at that time. Hold Shift and the web pages (http/https tabs) in the window are snoozed, then they come back together in a new window.
+> Press Cmd + . (Ctrl + . on Windows and Linux) and pick a time with one key. The tab closes and comes back at that time. Hold Shift and the window's web pages go together, then come back together in a new window.
 >
 > A few things I cared about:
 >
@@ -100,7 +102,7 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key. The default keys, which you can change in Options: L "Later today", E "This evening" (shown until the evening time), T "Tomorrow" (the next morning time), S "This weekend", N "Next Monday", W "In a week", M "In a month", P to pick a date. Shift + key snoozes the http/https tabs in the window, and they come back together in a new window. Browser pages like Settings stay open.
+> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week, a month, or a date). Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
@@ -135,7 +137,7 @@ First comment, posted straight after submitting. Write it yourself; the points b
 > - MV3 service workers stop when idle, so nothing can rely on in-memory timers. Each snoozed item's stored `popTime` is the source of truth, and the due ones are checked by a `chrome.alarms` alarm every minute and again when the browser starts. That's also how tabs that came due while the laptop was asleep come back.
 > - Every read and write of the snoozed-tab records goes through one promise-chain lock, so a snooze from the popup and a restore from the alarm can't overwrite each other.
 > - A tab is closed only after its snooze has been written.
-> - The snoozed-tab records are validated on every read. If they're broken, the extension keeps the usable records and replaces damaged ones where a matching backup copy exists. A whole backup is used only when the current item map is unusable and a recoverable backup exists; otherwise the store is reset to empty.
+> - The snoozed-tab records are validated on every read. A usable store is repaired in place: valid records are kept and damaged ones are taken from matching backup copies where they exist. Only when the store itself is unusable does it fall back to a whole backup, and only if there's no recoverable backup does it start empty.
 >
 > Store: https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk
 >
