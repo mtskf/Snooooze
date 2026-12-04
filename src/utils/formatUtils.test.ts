@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fromZonedTime } from "date-fns-tz";
-import { formatDay, formatTime, getHostname } from "./formatUtils";
+import { formatDay, formatRepeat, formatTime, getHostname } from "./formatUtils";
 import { OTHER_TZ } from "../test/timezones";
 
 // Cases built from system-local dates read them in the system timezone.
@@ -272,5 +272,18 @@ describe("formatUtils", () => {
         expect(getHostname(longInvalidUrl)).toBe("Unknown");
       });
     });
+  });
+});
+
+describe("formatRepeat", () => {
+  it.each([
+    [[0, 1, 2, 3, 4, 5, 6], "Every day"],
+    [[1, 2, 3, 4, 5], "Every weekday"],
+    [[1], "Every Monday"],
+    [[0], "Every Sunday"],
+    [[1, 3], "Every Mon, Wed"],
+    [[0, 6], "Every Sun, Sat"],
+  ])("formats %j as %s", (days, text) => {
+    expect(formatRepeat({ days, minute: 540 })).toBe(text);
   });
 });

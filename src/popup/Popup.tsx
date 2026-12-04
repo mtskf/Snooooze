@@ -5,8 +5,8 @@ import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { getTime, minutesOfDay, resolveTimezone, settingMinutes } from "@/utils/timeUtils";
-import { toZonedTime, fromZonedTime } from "date-fns-tz";
+import { getTime, minutesOfDay, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant } from "@/utils/timeUtils";
+import { toZonedTime } from "date-fns-tz";
 import {
   Clock,
   Moon,
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Settings } from "@/types";
+import type { Repeat, Settings } from "@/types";
 
 import {
   DEFAULT_SHORTCUTS,
@@ -49,6 +49,18 @@ const SNOOZE_TIMEOUT_MS = 10_000;
 
 // Shared by the failures a retry in this popup can fix.
 const TRY_AGAIN = "Please try again.";
+
+type RepeatChoice = "none" | "daily" | "weekdays" | "weekly";
+const REPEAT_CHOICES: { value: RepeatChoice; label: string }[] = [
+  { value: "none", label: "Don't repeat" },
+  { value: "daily", label: "Every day" },
+  { value: "weekdays", label: "Every weekday" },
+  { value: "weekly", label: "Every week" },
+];
+
+// A calendar day's wall date ("yyyy-MM-dd"), read from the local fields it is encoded in.
+const ymd = (day: Date) =>
+  `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 
 interface SnoozeItemData {
   id: string;
@@ -120,6 +132,7 @@ export default function Popup() {
     },
   ]);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>("none");
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
   // The scope the user chose; holding Shift borrows "window" without changing it.
   const [selectedScope, setSelectedScope] = useState<Scope>("selected");
@@ -209,6 +222,11 @@ export default function Popup() {
     loadSettings();
   }, []);
 
+  // Each opening of the calendar starts at "Don't repeat"
+  useEffect(() => {
+    if (isCalendarOpen) setRepeatChoice("none");
+  }, [isCalendarOpen]);
+
 
   // Compute display items with visibility and dynamic labels.
   // Wall-clock fields of zonedNow are the current time in the user's timezone.
@@ -250,18 +268,18 @@ export default function Popup() {
   };
 
   // A picked date snoozes until start-day on that date. Calendar days are
-  // local-midnight Dates standing for wall dates in the user's timezone.
+  // local-midnight Dates standing for wall dates in the user's timezone; the
+  // instant comes from that zone alone, so a DST change resolves the same on
+  // any host (ADR-034).
   const startDayOn = (day: Date) =>
-    fromZonedTime(
-      new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, startDay),
-      timezone,
-    );
+    wallTimeToInstant(day.getFullYear(), day.getMonth() + 1, day.getDate(), startDay, timezone);
 
   // One rule for both the calendar and the handler: a day whose start-day has
   // already passed would restore on the next alarm, so it can't be picked.
   // The handler re-checks the clock, so a popup left open across start-day
-  // still can't snooze into the past.
-  const isPastPick = (day: Date) => startDayOn(day).getTime() <= Date.now();
+  // still can't snooze into the past. With a repeat it stays keyed to the
+  // picked day, even when the first occurrence falls later.
+  const isPastPick = (day: Date) => startDayOn(day) <= Date.now();
 
   // Today's wall date in the user's timezone, in the calendar's local-midnight form.
   const today = new Date(zonedNow.getFullYear(), zonedNow.getMonth(), zonedNow.getDate());
@@ -275,8 +293,19 @@ export default function Popup() {
   const handleDateSelect = (selectedDate: Date | undefined) => {
     if (!selectedDate || isPastPick(selectedDate)) return;
 
+    const days =
+      repeatChoice === "daily" ? [0, 1, 2, 3, 4, 5, 6]
+      : repeatChoice === "weekdays" ? [1, 2, 3, 4, 5]
+      : [selectedDate.getDay()];
+    const repeat: Repeat | undefined = repeatChoice === "none" ? undefined : { days, minute: startDay };
+    // A repeat starts at its first occurrence on or after the picked day ("Every
+    // weekday" with a Saturday picked starts on Monday)
+    const popTime = repeat
+      ? nextOccurrence(repeat, Date.now(), timezone, ymd(selectedDate))
+      : startDayOn(selectedDate);
+
     setDate(selectedDate);
-    snoozeTabsWithScope(startDayOn(selectedDate), calendarScope);
+    snoozeTabsWithScope(new Date(popTime), calendarScope, repeat);
     setIsCalendarOpen(false);
   };
 
@@ -297,7 +326,7 @@ export default function Popup() {
     snoozeTabsWithScope(time, scope);
   };
 
-  const snoozeTabsWithScope = async (time: Date | null | undefined, targetScope: Scope) => {
+  const snoozeTabsWithScope = async (time: Date | null | undefined, targetScope: Scope, repeat?: Repeat) => {
     if (!time) return; // Safety check
     if (snoozeInFlightRef.current) return;
     snoozeInFlightRef.current = true;
@@ -328,7 +357,7 @@ export default function Popup() {
 
       // Use allSettled to handle partial failures gracefully
       const results = await Promise.allSettled(
-        snoozable.map((tab) => performSnooze(tab, time, groupId))
+        snoozable.map((tab) => performSnooze(tab, time, groupId, repeat))
       );
       const failures = results.filter((r) => r.status === "rejected");
 
@@ -361,7 +390,7 @@ export default function Popup() {
     setIsSnoozing(false);
   };
 
-  const performSnooze = async (tab: chrome.tabs.Tab, time: Date, groupId: string | null = null) => {
+  const performSnooze = async (tab: chrome.tabs.Tab, time: Date, groupId: string | null = null, repeat?: Repeat) => {
     const tabToSend: TabToSend = {
       id: tab.id,
       url: tab.url,
@@ -387,6 +416,7 @@ export default function Popup() {
           tab: tabToSend,
           popTime: time.getTime(),
           groupId,
+          ...(repeat && { repeat }),
         }),
         timeout,
       ]);
@@ -542,6 +572,23 @@ export default function Popup() {
           className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:!animate-none"
         >
           <DialogTitle className="sr-only">Pick a date</DialogTitle>
+          {/* Native select: a Radix Select would open a second layer inside the dialog and
+              fight its Escape and focus handling */}
+          <div className="flex items-center gap-2 px-3 pt-3">
+            <label htmlFor="repeat-choice" className="text-sm text-muted-foreground">
+              Repeat
+            </label>
+            <select
+              id="repeat-choice"
+              value={repeatChoice}
+              onChange={(e) => setRepeatChoice(e.target.value as RepeatChoice)}
+              className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {REPEAT_CHOICES.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
           <Calendar
             mode="single"
             selected={date}

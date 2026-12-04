@@ -10,6 +10,7 @@
 | Restore | Reopen snoozed tab at scheduled time |
 | Scope | "Selected Tabs" (highlighted) or "Current Window" |
 | Window Group | Tabs snoozed together with shared `groupId` |
+| Repeat | A rule on a snoozed tab (weekdays + time of day) that reschedules it after each restore instead of removing it |
 
 ## Snooze
 
@@ -45,6 +46,21 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 
 **Early Morning Exception**: If the current time is before `start-day` (default 8AM), "Tomorrow" uses today's date → displays "This morning". Times compare by hour and minute: with `start-day` 8:30 AM, 8:15 is still early morning and snoozes to today's 8:30.
 
+**DST in Pick Date and Repeat**: a wall time on a DST change day resolves the same on every host, whatever the system timezone: in a repeated hour (fold) the earlier reading wins, and a skipped time (gap) is shifted forward by the gap (New York 2026-03-08 2:30 AM → 3:30 AM EDT).
+
+## Repeat
+
+- Pick Date has a Repeat choice above the calendar: Don't repeat (default, reset each time the calendar opens), Every day, Every weekday (Mon–Fri), Every week (on the picked day's weekday). The time of day is `start-day` when the snooze is made; later changes to `start-day` do not move it
+- First time: the first occurrence on or after the picked day that is still ahead, so "Every weekday" with a Saturday picked starts on Monday. The calendar still disables days by the picked day itself (today is disabled once its `start-day` has passed, even when the first occurrence would fall later): intended, conservative
+- Each occurrence is that wall-clock time in the settings timezone, read when it is computed, so a DST change keeps the time of day (fold/gap rule above)
+- After a successful restore (alarm or manual) the same item moves to the first occurrence strictly after the later of now and its own `popTime`. No catch-up: a browser closed for days opens the tab once. An early manual Restore consumes the occurrence it was waiting for, so the series never starts before the chosen date
+- If storage is so full that the next occurrences can't be saved even as a patch, the opened repeating tabs are removed (the series ends) rather than reopening every minute (see Recovery)
+- A failed automatic restore is retried +5 min like any other and keeps the rule; the next occurrence after a success uses the rule's time, not the retried one. A failed manual Restore changes nothing: `popTime` and the rule stay as they were, and Options shows the error toast
+- Options shows a repeat icon and the rule ("Every weekday", "Every Monday") next to the time, on the tab row or on the group header. Opening a repeating tab from its link leaves it snoozed (a one-shot is still removed)
+- Stop repeating (on a repeating tab, or on a group header for every stored member of the group, whatever the search shows) removes the rule and keeps the next occurrence as a one-shot snooze. Delete removes the series
+- The rule is per item. A group whose members differ (only reachable by import) shows "Some tabs repeat"; restoring it reschedules the repeating members and removes the others
+- Import and export carry the rule. Files and data without it are one-shot, as before. An invalid rule in storage triggers the usual repair (with the recovery notice) and the tab is kept as a one-shot; an invalid rule in an imported file is dropped the same way
+
 ## Scope & Shortcuts
 
 **Scope:**
@@ -72,7 +88,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - Restore grouped tabs → new window | ungrouped → last-focused window (fallback: new window)
 - Retry 3x with 200ms intervals
 - Failed tabs → Save to session storage, reschedule +5min, show notification
-- Manual group restore ("Restore" on a window group) waits for a running automatic restore instead of opening the group twice; on failure the partial window is closed, the group stays snoozed and Options shows an error toast
+- Manual group restore ("Restore" on a window group) opens every stored member of the group and is bound to the occurrence shown: the page sends the earliest `popTime` among them, and if an automatic restore ran first and moved or removed the group, nothing opens. So an alarm and a click for the same occurrence open one window. On failure the partial window is closed, the group stays snoozed and Options shows an error toast
 
 ## UI Themes
 
@@ -103,8 +119,9 @@ Defined in `constants.ts`:
 - If `items` is unusable → whole-backup fallback (valid → sanitized with most items → empty reset)
 - `ensureValidStorage` sanitizes invalid entries
 - `snooze` rejects an invalid `popTime` before saving or closing the tab
-- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write (snooze, deletion, Undo, import, restore cleanup) if the repair write failed
-- If the repaired store doesn't fit in storage, every write applies just its own change to the stored items as they are: deletions and restore cleanup remove items, and snoozes, failed-restore reschedules, Undo and import add or update them. The stored schedule is left alone, so the next read repairs it again and each item is restored at its `popTime`. Such a write neither announces the recovery nor queues a backup, so a tab snoozed meanwhile has no backup copy until the repair is saved. It is rejected only if even that change doesn't fit, or if the stored items are unusable (whole-backup recovery); a rejected snooze leaves its tab open
+- Recovered data is always written as V2 (its maps are valid V2). The repaired store is backed up like any other write, and the recovery is announced once it is first saved, by the repair write or by a later write (snooze, deletion, Undo, import, restore cleanup, stop repeating) if the repair write failed
+- If the repaired store doesn't fit in storage, every write applies just its own change to the stored items as they are: deletions and restore cleanup remove items, and snoozes, failed-restore reschedules, restore cleanup's repeat reschedules, stop repeating, Undo and import add or update them. The stored schedule is left alone, so the next read repairs it again and each item is restored at its `popTime`. Such a write neither announces the recovery nor queues a backup, so a tab snoozed meanwhile has no backup copy until the repair is saved. It is rejected only if even that change doesn't fit, or if the stored items are unusable (whole-backup recovery); a rejected snooze leaves its tab open
+- Restore cleanup patches the same way even when the stored value is valid: moving repeating tabs to their next occurrences can add schedule buckets, and a valid store at the quota could then not save the move, so the tabs would reopen on every alarm. That patch also drops the stored schedule, so moved items that grew (e.g. from `popTime` 0) still fit; the next read rebuilds it from the items (each at its new `popTime`), and the recovery notice shows once that repair is saved. When storage is so full that even the patched next times don't fit, the opened repeating tabs are removed (the series ends), so they never reopen every minute. This happens only for a quota failure; any other write failure leaves them due, and the next alarm retries them
 - While a whole-backup recovery is unsaved, nothing is restored from it (alarm or manual; a manual group restore reports the failure) and deletions fail. Options lists the recovered tabs with a banner saying they aren't saved and how to keep them (Export, Delete All, then import the file); Export includes them
 - Startup never stops on a storage write failure (e.g. the repair or the default settings over the quota): it retries an unsaved repair once, then still runs the overdue check 1 second later and the recovery notice check
 - Notify user with recovered item count on boot or by a popCheck alarm. The alarm checks after its own restores finish, so a slow restore can push the notice to the next alarm (5-min cooldown for recovery notifications)

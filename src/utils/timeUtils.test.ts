@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { getTime, resolveTimezone, settingMinutes } from './timeUtils';
+import { fromZonedTime } from 'date-fns-tz';
+import { getTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
+import { OTHER_TZ } from '../test/timezones';
 
 // Helper to get mocked chrome.storage.local.get
 const getStorageMock = () => chrome.storage.local.get as Mock;
@@ -236,6 +238,85 @@ describe('timeUtils', () => {
         expect(settingMinutes(bad, 'start-day')).toBe(8 * 60);
         expect(settingMinutes(bad, 'end-day')).toBe(17 * 60);
       }
+    });
+  });
+});
+
+// No DST change near these January 2024 dates in any OTHER_TZ candidate, so date-fns-tz
+// gives the exact expected instant. 2024-01-15 is a Monday.
+const at = (wall: string) => fromZonedTime(wall, OTHER_TZ).getTime();
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const WEEKDAYS = [1, 2, 3, 4, 5];
+
+describe('nextOccurrence', () => {
+  it('returns the same day when the time is still ahead', () => {
+    expect(nextOccurrence({ days: ALL_DAYS, minute: 540 }, at('2024-01-15T08:00'), OTHER_TZ))
+      .toBe(at('2024-01-15T09:00'));
+  });
+
+  it('skips to the next listed weekday', () => {
+    expect(nextOccurrence({ days: WEEKDAYS, minute: 540 }, at('2024-01-19T10:00'), OTHER_TZ))
+      .toBe(at('2024-01-22T09:00'));
+  });
+
+  it('is strictly after afterMs', () => {
+    expect(nextOccurrence({ days: [1], minute: 540 }, at('2024-01-15T09:00'), OTHER_TZ))
+      .toBe(at('2024-01-22T09:00'));
+  });
+
+  it('keeps the wall-clock time across a DST change', () => {
+    // 2026-03-07 10:00 EST -> 2026-03-08 09:00 EDT: the offset changes, the wall time does not
+    expect(nextOccurrence({ days: ALL_DAYS, minute: 540 }, Date.UTC(2026, 2, 7, 15, 0), 'America/New_York'))
+      .toBe(Date.UTC(2026, 2, 8, 13, 0));
+  });
+
+  it('honours fromDate', () => {
+    // Saturday 2026-03-14 picked, weekdays only: the first occurrence is Monday the 16th
+    expect(nextOccurrence({ days: WEEKDAYS, minute: 540 }, Date.UTC(2026, 2, 1), 'UTC', '2026-03-14'))
+      .toBe(Date.UTC(2026, 2, 16, 9, 0));
+  });
+});
+
+describe('wallTimeToInstant', () => {
+  const cases: [string, [number, number, number, number, string], number][] = [
+    ['a New York gap, shifted forward', [2026, 3, 8, 150, 'America/New_York'], Date.UTC(2026, 2, 8, 7, 30)],
+    ['a New York fold, earlier reading', [2026, 11, 1, 90, 'America/New_York'], Date.UTC(2026, 10, 1, 5, 30)],
+    ['a plain New York summer time', [2026, 7, 1, 540, 'America/New_York'], Date.UTC(2026, 6, 1, 13, 0)],
+    ['UTC', [2026, 3, 8, 150, 'UTC'], Date.UTC(2026, 2, 8, 2, 30)],
+    ['a Melbourne fold', [2026, 4, 5, 150, 'Australia/Melbourne'], Date.UTC(2026, 3, 4, 15, 30)],
+    ['a Chatham fold', [2026, 4, 5, 180, 'Pacific/Chatham'], Date.UTC(2026, 3, 4, 13, 15)],
+    ['a Chatham gap', [2026, 9, 27, 180, 'Pacific/Chatham'], Date.UTC(2026, 8, 26, 14, 15)],
+    ['an Auckland gap', [2026, 9, 27, 150, 'Pacific/Auckland'], Date.UTC(2026, 8, 26, 14, 30)],
+  ];
+
+  it.each(cases)('converts %s', (_label, args, expected) => {
+    expect(wallTimeToInstant(...args)).toBe(expected);
+  });
+
+  describe('uses no host-zone Date API', () => {
+    const LOCAL_GETTERS = ['getHours', 'getDate', 'getDay', 'getFullYear', 'getMonth', 'getMinutes', 'getTimezoneOffset'] as const;
+
+    beforeEach(() => {
+      for (const name of LOCAL_GETTERS) {
+        vi.spyOn(Date.prototype, name).mockImplementation(() => {
+          throw new Error(`host-zone ${name} called`);
+        });
+      }
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it.each(cases)('still converts %s', (_label, args, expected) => {
+      expect(wallTimeToInstant(...args)).toBe(expected);
+    });
+
+    it('still finds the next occurrence', () => {
+      expect(nextOccurrence({ days: ALL_DAYS, minute: 540 }, Date.UTC(2026, 2, 7, 15, 0), 'America/New_York'))
+        .toBe(Date.UTC(2026, 2, 8, 13, 0));
+      expect(nextOccurrence({ days: WEEKDAYS, minute: 540 }, Date.UTC(2026, 2, 1), 'UTC', '2026-03-14'))
+        .toBe(Date.UTC(2026, 2, 16, 9, 0));
     });
   });
 });

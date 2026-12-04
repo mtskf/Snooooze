@@ -423,7 +423,7 @@ describe('SnoozedList', () => {
         <SnoozedList
           timezone="UTC"
           dayGroups={[{ key: 'd', date: day, displayItems: [group('g1'), group('g2')] }]}
-          groups={new Map([['g1', { size: 2, number: 1 }], ['g2', { size: 2, number: 2 }]])}
+          groups={new Map([['g1', { ids: ['a', 'b'], number: 1, repeat: null }], ['g2', { ids: ['c', 'd'], number: 2, repeat: null }]])}
           onRestoreGroup={onRestoreGroup}
           onClearGroup={onClearGroup}
         />
@@ -460,6 +460,73 @@ describe('SnoozedList', () => {
       render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onClearTab={vi.fn()} />);
       // Hidden until hover, so keyboard users would tab onto an invisible button
       expect(screen.getByRole('button', { name: 'Delete Grouped Tab A' })).toHaveClass('focus-visible:opacity-100');
+    });
+  });
+
+  describe('repeating snoozes', () => {
+    const weekdays = { days: [1, 2, 3, 4, 5], minute: 540 };
+    const repeatingTab = { ...mockDayGroups[0].displayItems[0].data, repeat: weekdays };
+    const tabDays = [{ ...mockDayGroups[0], displayItems: [{ type: 'tab' as const, data: repeatingTab }] }];
+    const groupDays = (label: string | null) => ({
+      dayGroups: [{
+        ...mockDayGroups[0],
+        displayItems: [{
+          type: 'group' as const, groupId: 'g1', popTime: mockPopTime,
+          groupItems: [{ ...repeatingTab, id: 'a', groupId: 'g1' }],
+        }],
+      }],
+      groups: new Map([['g1', { ids: ['a', 'b'], number: 1, repeat: label }]]),
+    });
+
+    it('shows the rule on a repeating tab and stops it by id', () => {
+      const onStopRepeating = vi.fn();
+      render(<SnoozedList timezone="UTC" dayGroups={tabDays} onStopRepeating={onStopRepeating} />);
+
+      expect(screen.getByText('Every weekday')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Stop repeating Example Tab' }));
+      expect(onStopRepeating).toHaveBeenCalledWith(['tab-1']);
+    });
+
+    it('shows no rule or Stop repeating on a one-shot tab', () => {
+      render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onStopRepeating={vi.fn()} />);
+      expect(screen.queryByText(/^Every /)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Stop repeating/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the group label on its header and stops every stored member, not the rows inside', () => {
+      const onStopRepeating = vi.fn();
+      render(<SnoozedList timezone="UTC" {...groupDays('Some tabs repeat')} onStopRepeating={onStopRepeating} />);
+
+      expect(screen.getByText('Some tabs repeat')).toBeInTheDocument();
+      const stops = screen.getAllByRole('button', { name: /^Stop repeating/ });
+      expect(stops).toHaveLength(1);
+      expect(stops[0]).toHaveAccessibleName(/^Stop repeating Window Group 1, 2 tabs, /);
+      fireEvent.click(stops[0]);
+      expect(onStopRepeating).toHaveBeenCalledWith(['a', 'b']);
+    });
+
+    it('shows no Stop repeating on a group without a label', () => {
+      render(<SnoozedList timezone="UTC" {...groupDays(null)} onStopRepeating={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: /^Stop repeating/ })).not.toBeInTheDocument();
+    });
+
+    it('opening a repeating tab keeps it snoozed; opening a one-shot still removes it', () => {
+      const onClearTab = vi.fn();
+      const { unmount } = render(<SnoozedList timezone="UTC" dayGroups={tabDays} onClearTab={onClearTab} />);
+      fireEvent.click(screen.getByRole('link', { name: 'Example Tab' }));
+      expect(onClearTab).not.toHaveBeenCalled();
+      unmount();
+
+      render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onClearTab={onClearTab} />);
+      fireEvent.click(screen.getByRole('link', { name: 'Example Tab' }));
+      expect(onClearTab).toHaveBeenCalledTimes(1);
+    });
+
+    it('opening a repeating tab inside a group keeps it snoozed', () => {
+      const onClearTab = vi.fn();
+      render(<SnoozedList timezone="UTC" {...groupDays('Every weekday')} onClearTab={onClearTab} />);
+      fireEvent.click(screen.getByRole('link', { name: 'Example Tab' }));
+      expect(onClearTab).not.toHaveBeenCalled();
     });
   });
 });

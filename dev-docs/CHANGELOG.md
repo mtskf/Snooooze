@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+- **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens at each occurrence, the list shows the rule, and Stop repeating keeps only the next one.
+
+### Fixed
+- **Pick Date around DST changes**: A picked day's start-day time is the same on every computer, even when the system timezone differs from the one in Settings.
+
 ## v0.3.5 - 2026-12-02
 
 ### Fixed

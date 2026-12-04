@@ -31,8 +31,11 @@ interface SnoozedItemV2 {
   creationTime: number;
   groupId?: string | null;                 // Window group UUID
   index?: number;
+  repeat?: { days: number[]; minute: number }; // Weekly rule (ADR-034): weekdays 0-6 ascending, minutes since midnight
 }
 ```
+
+`repeat` is optional and additive (no version bump). `validateSnoozedTabsV2` checks it per item (`isValidRepeat`), but `validateTabEntry` does not, so a bad rule fails the store and the repair keeps the tab: `normalizeItem` copies `repeat` only when valid.
 
 ### Settings
 
@@ -73,7 +76,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
    - Grouped tabs → open new window with all URLs together
    - Ungrouped tabs → add to last-focused window (create new if unavailable)
 5. **Retry**: 3x per tab/group (200ms intervals)
-6. **Success** → remove from storage (runs in `finally`, before failure handling — a restored tab left in storage would be reopened by the next alarm)
+6. **Success** → `completeRestore(ids)` (runs in `finally`, before failure handling — a restored tab left in storage would be reopened by the next alarm). Under `storageLock` it reads each item still stored: with `repeat` it moves to `nextOccurrence(repeat, max(now, popTime), tz)` (one `now` per batch, settings timezone; a throw falls back to removal), otherwise it is removed. Manual group restore uses it too
 7. **Failure** (after 3 retries):
    - Save to session storage (`failedRestoreTabs`)
    - Reschedule +5min (update popTime in storage)
@@ -87,6 +90,11 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 3. `reinsertSnoozedItems` puts them back unchanged (id, popTime, groupId, index) under `storageLock`, skipping ids already stored; an overdue popTime is restored by the next alarm
 
 **Why not defer the delete to the toast closing**: a message sent while the page is torn down is dropped when the service worker is asleep, so nothing may depend on the page staying alive (ADR-030).
+
+### Stop Repeating (Options)
+
+1. "Stop repeating" sends `STOP_REPEATING` with a tab's id, or every stored id of the group (from unfiltered data)
+2. `stopRepeating(ids)` deletes `repeat` from each stored item under `storageLock` and saves; `popTime` stays, so the item becomes a one-shot at its next occurrence. Rejects on write failure (the page shows an error toast)
 
 ### Backup & Recovery
 
@@ -107,7 +115,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 
 **Trigger**: every read of `snoooze_v2` goes through `getStorageV2` under `storageLock` (writers, `getSnoozedTabsV2`, `popCheck`'s read, `initStorage`). `getStorageV2` owns all normalisation. If the stored value fails validation it is repaired, and no V2 data next to legacy `snoozedTabs` is migrated there, merged with the backup's tabs. This happens before anything builds on it, so no writer can drop backup tabs and no concurrent snooze is overwritten
 
-- **Repair over the quota**: writers save through `saveChanges(v2Data, changedIds)`. If the full save fails while the stored value is invalid with a usable `items` map, only the changed items are upserted into (or deleted from) the stored `items`; the stored `schedule` is untouched, so the value stays invalid and the next read rebuilds the schedule from `items`
+- **Repair over the quota**: writers save through `saveChanges(v2Data, changedIds)`. If the full save fails while the stored value is invalid with a usable `items` map, only the changed items are upserted into (or deleted from) the stored `items`; the stored `schedule` is untouched, so the value stays invalid and the next read rebuilds the schedule from `items`. Restore cleanup (`completeRestore`) passes `patchValid`, so it patches a valid stored value too, and writes `schedule: {}` (rebuilt from `items` on the next read) to reclaim its bytes: rescheduling repeating items can grow the store past the quota (new buckets, and longer items when `popTime` was 0), and an uncommitted cleanup would reopen the tabs on every alarm. When storage is so full that even the patched next times don't fit, `completeRestore` removes every restored item instead (the series ends; only for a quota error, any other failure rethrows and the items stay due), which only shrinks the store, so the opened tabs never reopen every minute
 - **Unsaved whole-backup repair**: if the stored `items` is unusable, a failed repair write is kept in `unrestorableRepairs`. `popCheck` and `restoreWindowGroup` open nothing from it (the manual restore rejects), deletions reject, and `getSnoozedTabsV2` returns it with `unsaved: true` so Options shows a banner. `getExportData` returns the data without the flag. Writers mutate the object `getStorageV2` returned (import too), so the first write that saves a repair finds it in `unsavedRepairs` and queues the recovery notice
 - Queue `pendingRecoveryNotification` with tab count; shown on boot or by the next `popCheck` alarm
 - Recovery notification: 5-min cooldown
@@ -121,7 +129,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 
 - Reject future schema versions (> current version)
 - Regenerate UUIDs on collision
-- Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds each kept item from its known fields (`normalizeItem`: unknown fields and wrongly typed optional fields are dropped, title is capped), rebuilds the schedule
+- Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds each kept item from its known fields (`normalizeItem`: unknown fields and wrongly typed optional fields are dropped, title is capped, an invalid `repeat` is dropped and the tab kept as a one-shot), rebuilds the schedule
 - Merge with existing data (no overwrite)
 - Capped at `MAX_IMPORT_ITEMS` (1,000) after sanitizing. The options page first sends `importTabs` with `dryRun: true`, which runs the same checks and returns `addedCount` / `dueCount` without saving, and shows those counts in the confirm before the real import
 
@@ -129,7 +137,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 
 ### Storage Mutex (Promise Chain)
 
-Used for: snooze, restore, import, manual remove, undo reinsert
+Used for: snooze, restore (read and cleanup), import, manual remove, undo reinsert, stop repeating
 
 ```typescript
 let storageLock = Promise.resolve();
@@ -151,7 +159,7 @@ await task;
 
 ### Restore Lock
 
-- `withRestoreLock` (promise chain) runs popCheck and the manual group restore (`restoreWindowGroup`) one at a time, so a group both pick up opens once: the second re-reads storage and finds it removed
+- `withRestoreLock` (promise chain) runs popCheck and the manual group restore (`restoreWindowGroup(groupId, popTime)`) one at a time, so a group both pick up opens once: the second re-reads storage and finds it removed or moved to another popTime. The manual restore opens only when the stored members' earliest `popTime` equals the one the page sent
 - popCheck skips while any restore is pending (the 1-min alarm runs it again); a manual restore waits its turn
 - Both open groups via `openGroupWindow` (3x retry); a window missing tabs is closed, and a manual failure leaves the group snoozed
 

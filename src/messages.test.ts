@@ -90,6 +90,31 @@ describe('messages', () => {
       expect(result.valid).toBe(true);
     });
 
+    it('rejects snooze with an invalid repeat and accepts a valid one', () => {
+      const base = { action: MESSAGE_ACTIONS.SNOOZE, tab: { url: 'https://example.com' }, popTime: 123456789 };
+      const bad = validateMessageRequest({ ...base, repeat: { days: [], minute: 0 } });
+      expect(bad.valid).toBe(false);
+      expect(bad.errors.some(e => e.includes('repeat'))).toBe(true);
+      expect(validateMessageRequest({ ...base, repeat: { days: [1], minute: 540 } }).valid).toBe(true);
+    });
+
+    it.each([undefined, NaN, -1, 1.5])('rejects restoreWindowGroup without a valid popTime (%p)', (popTime) => {
+      const result = validateMessageRequest({ action: MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, groupId: 'g', popTime });
+      expect(result.valid).toBe(false);
+      expect(result.errors.some(e => e.includes('popTime'))).toBe(true);
+    });
+
+    it.each([
+      ['missing', {}],
+      ['empty', { ids: [] }],
+      ['not strings', { ids: [1] }],
+      ['not an array', { ids: 'a' }],
+    ])('rejects stopRepeating with ids %s', (_label, payload) => {
+      const result = validateMessageRequest({ action: MESSAGE_ACTIONS.STOP_REPEATING, ...payload });
+      expect(result.valid).toBe(false);
+      expect(result.errors.some(e => e.includes('ids'))).toBe(true);
+    });
+
     it('validates removeWindowGroup requires groupId', () => {
       const result = validateMessageRequest({ action: MESSAGE_ACTIONS.REMOVE_WINDOW_GROUP });
       expect(result.valid).toBe(false);
@@ -202,9 +227,33 @@ describe('messages', () => {
       expect(mockService.snooze).toHaveBeenCalledWith(
         { url: 'https://example.com' },
         123456789,
-        'group-1'
+        'group-1',
+        undefined
       );
       expect(result).toEqual({ success: true });
+    });
+
+    it('snooze handler forwards repeat', async () => {
+      const mockService = { snooze: vi.fn().mockResolvedValue(undefined) };
+      const repeat = { days: [1, 2, 3, 4, 5], minute: 540 };
+      await dispatchMessage(
+        { action: MESSAGE_ACTIONS.SNOOZE, tab: { url: 'https://example.com' }, popTime: 123456789, repeat } as never,
+        mockService as never
+      );
+      expect(mockService.snooze).toHaveBeenCalledWith({ url: 'https://example.com' }, 123456789, undefined, repeat);
+    });
+
+    it('restoreWindowGroup and stopRepeating reach their services', async () => {
+      const mockService = {
+        restoreWindowGroup: vi.fn().mockResolvedValue(undefined),
+        stopRepeating: vi.fn().mockResolvedValue(undefined),
+      };
+      await expect(dispatchMessage({ action: MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, groupId: 'g', popTime: 5 } as never, mockService as never))
+        .resolves.toEqual({ success: true });
+      expect(mockService.restoreWindowGroup).toHaveBeenCalledWith('g', 5);
+      await expect(dispatchMessage({ action: MESSAGE_ACTIONS.STOP_REPEATING, ids: ['a', 'b'] } as never, mockService as never))
+        .resolves.toEqual({ success: true });
+      expect(mockService.stopRepeating).toHaveBeenCalledWith(['a', 'b']);
     });
 
     it('snooze handler throws error when tab has no URL', async () => {
