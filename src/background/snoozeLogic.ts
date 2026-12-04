@@ -564,8 +564,9 @@ async function removeItemsAndSave(pickIds: (v2Data: StorageV2) => string[]): Pro
  *
  * patchValid (restore cleanup only): patch a valid stored value too. Moving repeating items to
  * new buckets can grow a valid store past the quota, and a cleanup that never commits reopens
- * the tabs on every alarm. The patch leaves the stored schedule stale, so the next read repairs
- * it like any other invalid value (with the recovery notice once that repair is saved).
+ * the tabs on every alarm. Moved items can grow too (popTime 0 to a 13-digit time), so the patch
+ * also drops the stored schedule, an index the repair rebuilds from item popTimes: the next read
+ * repairs it like any other invalid value (with the recovery notice once that repair is saved).
  */
 async function saveChanges(v2Data: StorageV2, changedIds: string[], { patchValid = false } = {}): Promise<void> {
   try {
@@ -581,6 +582,7 @@ async function saveChanges(v2Data: StorageV2, changedIds: string[], { patchValid
         delete raw.items[id];
       }
     }
+    if (patchValid) raw.schedule = {};
     await storage.setLocal({ snoooze_v2: raw });
   }
 }
