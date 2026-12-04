@@ -95,10 +95,11 @@ export default function ShortcutEditor({
       >
         <div className="flex items-center gap-3 text-muted-foreground">
           <Icon className={`h-4 w-4 ${iconColor}`} />
-          <span>{action.label}</span>
+          <label htmlFor={`shortcut-${action.id}`}>{action.label}</label>
         </div>
         <div className="flex gap-2 justify-end">
           <Input
+            id={`shortcut-${action.id}`}
             value={keys[0] || ""}
             onChange={(e) => handleChange(action.id, e.target.value)}
             onKeyDown={handleKeyDown}

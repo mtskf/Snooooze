@@ -263,6 +263,26 @@ export default function Options() {
     return selectSnoozedItemsByDay(filteredData, timezone);
   }, [filteredData, timezone]);
 
+  // Restore and Delete act on the whole stored group, so each group gets its full size and
+  // a number from the unfiltered list: a search can't change either, and the number tells
+  // apart groups that look alike (two windows sent to Tomorrow with the same tab). A Map,
+  // since a group ID is any string (an object would read "constructor" off its prototype).
+  const groups = useMemo(() => {
+    const info = new Map<string, { size: number; number: number }>();
+    for (const day of selectSnoozedItemsByDay(snoozedData, timezone)) {
+      for (const item of day.displayItems) {
+        if (item.type === "group" && !info.has(item.groupId)) {
+          info.set(item.groupId, { size: 0, number: info.size + 1 });
+        }
+      }
+    }
+    for (const item of Object.values(snoozedData.items)) {
+      const group = item.groupId ? info.get(item.groupId) : undefined;
+      if (group) group.size++;
+    }
+    return info;
+  }, [snoozedData, timezone]);
+
   const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
   const isSearching = searchQuery.trim() !== "";
@@ -336,6 +356,7 @@ export default function Options() {
                   <Input
                     ref={searchInputRef}
                     placeholder="Search tabs..."
+                    aria-label="Search snoozed tabs"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
@@ -350,6 +371,8 @@ export default function Options() {
                   />
                   {searchQuery && (
                     <button
+                      type="button"
+                      aria-label="Clear search"
                       onClick={() => setSearchQuery("")}
                       className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
                     >
@@ -418,6 +441,7 @@ export default function Options() {
             <CardContent>
               <SnoozedList
                 dayGroups={dayGroups}
+                groups={groups}
                 onClearTab={clearTab}
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}

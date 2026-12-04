@@ -36,8 +36,8 @@ Documents significant architectural decisions made during development.
 
 ## ADR-007: Calendar Modal Overlay
 - **Context**: The standard `Popover` for calendar selection felt too subtle and sometimes closed unexpectedly.
-- **Decision**: Replaced the `Popover` with a full-screen semi-transparent (`bg-black/30`) modal overlay.
-- **Consequences**: Provides stronger focus on the "Pick Date" action. The calendar is centered, and clicking the overlay reliably dismisses it.
+- **Decision**: Replaced the `Popover` with a full-screen semi-transparent modal overlay.
+- **Consequences**: Provides stronger focus on the "Pick Date" action. The calendar is centered, and clicking the overlay reliably dismisses it. The overlay is now the Radix `Dialog` (role, focus trap, focus return to Pick Date) with a Cancel button for anyone who can't use Escape or the backdrop.
 
 ## ADR-008: Custom Calendar Dropdown
 - **Context**: `react-day-picker` v8's default dropdowns are native unstyled elements, while Shadcn UI typically uses its own `Select` component (which is complex to integrate cleanly into v8 due to focus management).
@@ -93,7 +93,7 @@ Documents significant architectural decisions made during development.
 ## ADR-016: Calendar Keyboard Conflict Resolution
 - **Context**: When the DatePicker calendar was open, global keyboard shortcuts (Arrow keys, Enter, letter shortcuts) still fired, causing accidental snoozes or focus jumps.
 - **Decision**: Pass `isCalendarOpen` state from `Popup.jsx` to `useKeyboardNavigation` hook. If true, the handler returns early, disabling all global shortcuts.
-- **Consequences**: Calendar navigation is unobstructed. Users can use arrows and Enter within the calendar without side effects. Escape still closes the calendar (handled by the modal overlay).
+- **Consequences**: Calendar navigation is unobstructed. Users can use arrows and Enter within the calendar without side effects. Escape closes only the calendar: the Radix Dialog handles it and stops it before the window-level handler that closes the popup.
 
 ## ADR-017: Defensive Storage Access
 - **Context**: Code review identified that `getSnoozedTabs()` could return `undefined` if storage was cleared or corrupted, and subsequent code would crash trying to access properties.

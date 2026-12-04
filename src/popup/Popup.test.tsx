@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Popup from './Popup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -875,6 +875,84 @@ describe('Popup', () => {
           );
         });
       });
+    });
+  });
+
+  describe('accessibility', () => {
+    it('closes the calendar on a backdrop click without snoozing', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.click(screen.getByRole('button', { name: /Pick Date/ }));
+      await screen.findByRole('dialog', { name: 'Pick a date' });
+      const backdrop = document.querySelector<HTMLElement>('.fixed.inset-0[data-state="open"]')!;
+      await user.click(backdrop);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('button', { name: /Pick Date/ })).toHaveFocus());
+    });
+
+    it('closes the calendar with its Cancel button without snoozing', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.click(screen.getByRole('button', { name: /Pick Date/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('button', { name: /Pick Date/ })).toHaveFocus());
+    });
+
+    it('names the icon-only header buttons', async () => {
+      render(<Popup />);
+      await screen.findByText('Later today');
+      fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    });
+
+    it('opens the calendar as a dialog that keeps focus and closes on Escape without closing the popup', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      const pickDate = screen.getByRole('button', { name: /Pick Date/ });
+      await user.click(pickDate);
+      const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+      expect(dialog).toContainElement(screen.getByText('Mock Calendar'));
+      // No corner X: it would sit on the calendar's next-month button.
+      expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+
+      // Focus trap: Tab wraps at both ends instead of reaching the options behind it.
+      const first = within(dialog).getByText('Mock Calendar');
+      const last = within(dialog).getByRole('button', { name: 'Cancel' });
+      last.focus();
+      await user.tab();
+      expect(first).toHaveFocus();
+      await user.tab({ shift: true });
+      expect(last).toHaveFocus();
+
+      // Escape must not reach window, where the popup closes itself on Escape. In a real
+      // browser React re-renders between listeners, so the hook's isCalendarOpen guard
+      // can already read false by then; jsdom can't show that race, so check the event.
+      const windowKeys = vi.fn();
+      window.addEventListener('keydown', windowKeys);
+      await user.keyboard('{Escape}');
+      window.removeEventListener('keydown', windowKeys);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(windowKeys).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      // Focus goes back to where it was, so keyboard users don't land on <body>.
+      await waitFor(() => expect(pickDate).toHaveFocus());
     });
   });
 });

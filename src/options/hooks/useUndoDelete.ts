@@ -5,8 +5,9 @@ import type { SnoozedItemV2 } from '@/types';
 const UNDO_TOAST_MS = 5000;
 const TITLE_MAX_LENGTH = 30;
 
-function truncateTitle(title: string | undefined): string {
-  const text = title || 'Tab';
+// Stored titles aren't retyped (see SnoozedList's tabName), so anything but a string is 'Tab'.
+function truncateTitle(title: unknown): string {
+  const text = typeof title === 'string' && title ? title : 'Tab';
   return text.length > TITLE_MAX_LENGTH ? `${text.slice(0, TITLE_MAX_LENGTH)}...` : text;
 }
 
