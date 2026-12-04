@@ -814,6 +814,69 @@ describe('Options', () => {
     consoleError.mockRestore();
   });
 
+  describe('welcome after install', () => {
+    const setSearch = (search: string) => {
+      Object.defineProperty(window, 'location', {
+        value: { search, pathname: '/src/options/index.html', hash: '' },
+        writable: true,
+      });
+    };
+
+    beforeEach(() => {
+      testGlobals.history.replaceState = vi.fn();
+    });
+
+    afterEach(() => setSearch(''));
+
+    it('shows the welcome with the shortcut when opened with ?welcome', async () => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
+    });
+
+    it('points to the puzzle-piece menu when no shortcut is set', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(within(welcome).getByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
+      expect(welcome.querySelector('kbd')).toBeNull();
+    });
+
+    it('does not show the welcome without ?welcome', async () => {
+      render(<Options />);
+      await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+
+      expect(screen.queryByRole('region', { name: 'Welcome to Snooooze' })).not.toBeInTheDocument();
+    });
+
+    it('opens the Settings tab from the welcome', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Settings' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true'));
+    });
+
+    it('hides the welcome on Got it and drops ?welcome so a reload does not bring it back', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+
+      expect(screen.queryByRole('region', { name: 'Welcome to Snooooze' })).not.toBeInTheDocument();
+      expect(testGlobals.history.replaceState).toHaveBeenCalledWith({}, '', '/src/options/index.html');
+      // Focus carries on from the selected tab instead of falling back to the page
+      expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveFocus();
+    });
+  });
+
   describe('FailedTabsDialog integration', () => {
     const mockFailedTabs = [
       { id: 'tab-1', url: 'https://example.com/page1', title: 'Failed Page 1' },

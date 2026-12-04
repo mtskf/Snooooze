@@ -135,7 +135,10 @@ describe('serviceWorker notification click handler', () => {
 });
 
 describe('serviceWorker onInstalled event', () => {
-  let installedHandler: (() => Promise<void>) | null;
+  type InstalledHandler = (details: chrome.runtime.InstalledDetails) => Promise<void>;
+  let installedHandler: InstalledHandler | null;
+  // The boot checks below run the same for every reason; update is the common one
+  const UPDATE = { reason: "update" } as chrome.runtime.InstalledDetails;
   let alarmsCreateMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -150,7 +153,7 @@ describe('serviceWorker onInstalled event', () => {
     globalThis.chrome = {
       runtime: {
         onInstalled: {
-          addListener: vi.fn((handler: () => Promise<void>) => {
+          addListener: vi.fn((handler: InstalledHandler) => {
             installedHandler = handler;
           }),
         },
@@ -202,7 +205,7 @@ describe('serviceWorker onInstalled event', () => {
     expect(installedHandler).not.toBeNull();
 
     // Trigger onInstalled event
-    await installedHandler!();
+    await installedHandler!(UPDATE);
 
     expect(initStorage).toHaveBeenCalledOnce();
   });
@@ -213,7 +216,7 @@ describe('serviceWorker onInstalled event', () => {
     expect(installedHandler).not.toBeNull();
 
     // Trigger onInstalled event
-    await installedHandler!();
+    await installedHandler!(UPDATE);
 
     expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
   });
@@ -224,7 +227,7 @@ describe('serviceWorker onInstalled event', () => {
 
     await importServiceWorker();
 
-    await installedHandler!();
+    await installedHandler!(UPDATE);
     // Lookup by name, then create, all before storage init
     const getMock = vi.mocked(globalThis.chrome.alarms.get);
     const createMock = vi.mocked(alarmsCreateMock);
@@ -244,7 +247,7 @@ describe('serviceWorker onInstalled event', () => {
     vi.mocked(globalThis.chrome.storage.session.get).mockResolvedValue({ pendingRecoveryNotification: 3 } as never);
 
     await importServiceWorker();
-    await installedHandler!();
+    await installedHandler!(UPDATE);
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(popCheck).toHaveBeenCalledOnce();
@@ -257,7 +260,7 @@ describe('serviceWorker onInstalled event', () => {
     });
 
     await importServiceWorker();
-    await installedHandler!();
+    await installedHandler!(UPDATE);
 
     expect(alarmsCreateMock).not.toHaveBeenCalled();
   });
@@ -270,7 +273,7 @@ describe('serviceWorker onInstalled event', () => {
     expect(installedHandler).not.toBeNull();
 
     // Trigger onInstalled event
-    const installPromise = installedHandler!();
+    const installPromise = installedHandler!(UPDATE);
 
     // Fast-forward 1 second
     vi.advanceTimersByTime(1000);
@@ -279,6 +282,41 @@ describe('serviceWorker onInstalled event', () => {
     await vi.runAllTimersAsync();
 
     expect(popCheck).toHaveBeenCalledOnce();
+  });
+
+  it('opens the welcome on Options once on a first install, and still boots', async () => {
+    const { initStorage } = await import('./snoozeLogic');
+    await importServiceWorker();
+
+    await installedHandler!({ reason: 'install' } as chrome.runtime.InstalledDetails);
+
+    expect(globalThis.chrome.tabs.create).toHaveBeenCalledOnce();
+    expect(globalThis.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://fake-id/src/options/index.html?welcome',
+    });
+    expect(initStorage).toHaveBeenCalledOnce();
+  });
+
+  it.each(['update', 'chrome_update', 'shared_module_update'])(
+    'does not open the welcome on %s',
+    async (reason) => {
+      await importServiceWorker();
+
+      await installedHandler!({ reason } as chrome.runtime.InstalledDetails);
+
+      expect(globalThis.chrome.tabs.create).not.toHaveBeenCalled();
+    }
+  );
+
+  it('still boots when the welcome tab cannot open', async () => {
+    const { initStorage } = await import('./snoozeLogic');
+    vi.mocked(globalThis.chrome.tabs.create).mockRejectedValueOnce(new Error('no window'));
+    await importServiceWorker();
+
+    await installedHandler!({ reason: 'install' } as chrome.runtime.InstalledDetails);
+
+    expect(initStorage).toHaveBeenCalledOnce();
+    expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
   });
 
   // Helper function to reduce test duplication
@@ -298,7 +336,7 @@ describe('serviceWorker onInstalled event', () => {
 
     await importServiceWorker();
     expect(installedHandler).not.toBeNull();
-    await installedHandler!();
+    await installedHandler!(UPDATE);
 
     return { sessionGetMock, sessionSetMock, sessionRemoveMock, notificationsCreateMock };
   }
