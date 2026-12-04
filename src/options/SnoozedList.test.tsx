@@ -404,21 +404,22 @@ describe('SnoozedList', () => {
       expect(onRestoreGroup).toHaveBeenCalledWith('g1');
     });
 
-    it('names each group\'s buttons apart, even at the same time, and acts on that group only', async () => {
+    it('names each group\'s buttons by its number, so look-alike groups differ, and acts on that group only', async () => {
       const user = userEvent.setup();
       const onRestoreGroup = vi.fn();
       const onClearGroup = vi.fn();
-      // Two windows snoozed for the same instant (e.g. both to Tomorrow)
+      // Two windows sent to the same instant, each showing the same tab (e.g. a search left only it)
       const day = new Date(Date.UTC(2024, 0, 10, 12));
       const popTime = Date.UTC(2024, 0, 10, 9, 30);
-      const group = (groupId: string, title: string) => ({
+      const group = (groupId: string) => ({
         type: 'group' as const, groupId, popTime,
-        groupItems: [{ ...groupTab(`${groupId}-tab`, title), groupId, popTime }],
+        groupItems: [{ ...groupTab(`${groupId}-inbox`, 'Inbox'), groupId, popTime }],
       });
       render(
         <SnoozedList
           timezone="UTC"
-          dayGroups={[{ key: 'd', date: day, displayItems: [group('g1', 'Alpha'), group('g2', 'Beta')] }]}
+          dayGroups={[{ key: 'd', date: day, displayItems: [group('g1'), group('g2')] }]}
+          groups={new Map([['g1', { size: 2, number: 1 }], ['g2', { size: 2, number: 2 }]])}
           onRestoreGroup={onRestoreGroup}
           onClearGroup={onClearGroup}
         />
@@ -426,12 +427,13 @@ describe('SnoozedList', () => {
       // Expected text from the same formatters, so the test holds in any host locale and zone
       const when = `${formatDay(day, 'UTC')}, ${formatTime(popTime, 'UTC')}`;
 
-      screen.getByRole('button', { name: `Restore Window Group, 1 tabs, Beta, ${when}` }).focus();
+      expect(screen.getByText('Window Group 2')).toBeInTheDocument();
+      screen.getByRole('button', { name: `Restore Window Group 2, 2 tabs, ${when}` }).focus();
       await user.keyboard('{Enter}');
       expect(onRestoreGroup).toHaveBeenCalledWith('g2');
 
-      expect(screen.getByRole('button', { name: `Delete Window Group, 1 tabs, Alpha, ${when}` })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: `Delete Window Group, 1 tabs, Beta, ${when}` }));
+      expect(screen.getByRole('button', { name: `Delete Window Group 1, 2 tabs, ${when}` })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: `Delete Window Group 2, 2 tabs, ${when}` }));
       expect(onClearGroup).toHaveBeenCalledTimes(1);
       expect(onClearGroup).toHaveBeenCalledWith('g2', expect.any(Array));
       expect(onRestoreGroup).toHaveBeenCalledTimes(1); // Delete doesn't also restore

@@ -607,7 +607,7 @@ describe('Options', () => {
     });
 
     render(<Options />);
-    fireEvent.click(await screen.findByText('Window Group'));
+    fireEvent.click(await screen.findByText('Window Group 1'));
 
     expect(await screen.findByText("Couldn't restore window group")).toBeInTheDocument();
     act(() => { toast.dismiss(); });
@@ -636,12 +636,49 @@ describe('Options', () => {
     // Restore opens both tabs of the group, so the header says so. The group ID is any
     // string, including one that names an Object.prototype property.
     expect(screen.getByText('1 of 2 tabs')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Delete Window Group, 2 tabs, Alpha, / })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, Alpha, / }));
+    expect(screen.getByRole('button', { name: /^Delete Window Group \d, 2 tabs, / })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group \d, 2 tabs, / }));
     const restores = sendMessageSpy.mock.calls
       .map(([message]) => message as { action: string; groupId?: string })
       .filter((message) => message.action === 'restoreWindowGroup');
     expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor' })]);
+  });
+
+  it('numbers look-alike groups from the full list, so a search that hides their differences still tells them apart', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    const tab = (id: string, title: string, groupId: string) =>
+      ({ id, url: `https://${id}.example.com`, title, creationTime: 1, popTime, groupId });
+    // Two windows sent to Tomorrow, each with the same Inbox tab and one tab of its own
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        a1: tab('a1', 'Inbox', 'first'), a2: tab('a2', 'Docs', 'first'),
+        b1: tab('b1', 'Inbox', 'second'), b2: tab('b2', 'Maps', 'second'),
+      },
+      schedule: { [popTime]: ['a1', 'a2', 'b1', 'b2'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Maps')).toBeInTheDocument());
+    const before = screen.getAllByRole('button', { name: /^Delete Window Group \d/ }).map((b) => b.getAttribute('aria-label'));
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Inbox' } });
+    await waitFor(() => expect(screen.queryByText('Maps')).not.toBeInTheDocument());
+
+    const deletes = screen.getAllByRole('button', { name: /^Delete Window Group \d/ });
+    const names = deletes.map((b) => b.getAttribute('aria-label'));
+    expect(new Set(names).size).toBe(2);
+    expect(names).toEqual(before); // the search doesn't renumber
+
+    fireEvent.click(deletes[1]);
+    const removes = sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string; groupId?: string })
+      .filter((message) => message.action === 'removeWindowGroup');
+    // Exactly one window goes; which ID is number 2 is pinned in SnoozedList.test
+    expect(removes).toHaveLength(1);
+    expect(['first', 'second']).toContain(removes[0].groupId);
+    act(() => { toast.dismiss(); }); // its Undo toast would leak into the next test
   });
 
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {

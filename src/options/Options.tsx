@@ -263,16 +263,25 @@ export default function Options() {
     return selectSnoozedItemsByDay(filteredData, timezone);
   }, [filteredData, timezone]);
 
-  // Restore and Delete act on the whole stored group, so the list shows its full size
-  // even when a search hides some of its tabs. A Map, since a group ID is any string
-  // (an object would read "constructor" off its prototype).
-  const groupSizes = useMemo(() => {
-    const sizes = new Map<string, number>();
-    for (const item of Object.values(snoozedData.items)) {
-      if (item.groupId) sizes.set(item.groupId, (sizes.get(item.groupId) ?? 0) + 1);
+  // Restore and Delete act on the whole stored group, so each group gets its full size and
+  // a number from the unfiltered list: a search can't change either, and the number tells
+  // apart groups that look alike (two windows sent to Tomorrow with the same tab). A Map,
+  // since a group ID is any string (an object would read "constructor" off its prototype).
+  const groups = useMemo(() => {
+    const info = new Map<string, { size: number; number: number }>();
+    for (const day of selectSnoozedItemsByDay(snoozedData, timezone)) {
+      for (const item of day.displayItems) {
+        if (item.type === "group" && !info.has(item.groupId)) {
+          info.set(item.groupId, { size: 0, number: info.size + 1 });
+        }
+      }
     }
-    return sizes;
-  }, [snoozedData]);
+    for (const item of Object.values(snoozedData.items)) {
+      const group = item.groupId ? info.get(item.groupId) : undefined;
+      if (group) group.size++;
+    }
+    return info;
+  }, [snoozedData, timezone]);
 
   const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
@@ -432,7 +441,7 @@ export default function Options() {
             <CardContent>
               <SnoozedList
                 dayGroups={dayGroups}
-                groupSizes={groupSizes}
+                groups={groups}
                 onClearTab={clearTab}
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}

@@ -11,8 +11,8 @@ import type { DayGroup } from "@/utils/selectors";
 
 interface SnoozedListProps {
   dayGroups?: DayGroup[];
-  /** Full size of each window group; dayGroups may hold only a search's matches. */
-  groupSizes?: ReadonlyMap<string, number>;
+  /** Each window group's full size and display number; dayGroups may hold only a search's matches. */
+  groups?: ReadonlyMap<string, { size: number; number: number }>;
   onClearTab?: (tab: SnoozedItemV2) => void;
   onClearGroup?: (groupId: string, groupItems: SnoozedItemV2[]) => void;
   onRestoreGroup?: (groupId: string) => void;
@@ -31,7 +31,7 @@ const tabName = (tab: SnoozedItemV2) =>
 const SnoozedList = React.memo(
   ({
     dayGroups = [],
-    groupSizes,
+    groups,
     onClearTab,
     onClearGroup,
     onRestoreGroup,
@@ -67,13 +67,14 @@ const SnoozedList = React.memo(
                 if (item.type === "group") {
                   const { groupId, groupItems } = item;
                   // Under a search groupItems holds only the matches, but Restore and Delete act
-                  // on the whole group, so the count is the group's full size.
-                  const size = groupSizes?.get(groupId) ?? groupItems.length;
+                  // on the whole group, so the count is the group's full size. The number (shown,
+                  // and in both button names) tells apart groups that otherwise look the same.
+                  const info = groups?.get(groupId);
+                  const size = info?.size ?? groupItems.length;
                   const countText =
                     groupItems.length < size ? `${groupItems.length} of ${size} tabs` : `${size} tabs`;
-                  // The first tab tells apart groups snoozed for the same time (e.g. two windows
-                  // sent to Tomorrow); day and time tell apart the rest.
-                  const groupName = `Window Group, ${size} tabs, ${tabName(groupItems[0])}, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`;
+                  const title = info ? `Window Group ${info.number}` : "Window Group";
+                  const groupName = `${title}, ${size} tabs, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`;
                   return (
                     <Card
                       key={`${groupId}-${index}`}
@@ -103,7 +104,7 @@ const SnoozedList = React.memo(
                           </div>
                           <div className="flex flex-col">
                             <span className="text-sm font-medium hover:underline">
-                              Window Group
+                              {title}
                             </span>
                             <span className="text-xs text-muted-foreground flex gap-2">
                               <span>{countText}</span>
