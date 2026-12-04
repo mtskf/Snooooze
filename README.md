@@ -82,7 +82,7 @@ How the extension works inside, and why it's built that way, is written up in [`
 6. Upload the zip from `release/` in the Chrome Web Store developer dashboard.
 7. Upload the same zip to Microsoft Edge Add-ons in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview). Certification can take up to seven business days.
    - Update: select the extension, upload the zip on its Packages page, then click Publish.
-   - First submission: choose Create new extension, upload the zip, fill in Availability, Properties, Privacy and Store listings, then click Publish. That opens the certification page: add any testing notes and click Publish again to submit. Microsoft's [publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) has each step.
+   - First submission: before submitting, load the build in Edge and check the popup, a snooze that comes back on time, and notifications, and note the results in the Edge follow-up in `dev-docs/TODO.md`; only the load and the shortcut page have been checked so far (ADR-033). The privacy policy is shared and browser-neutral by choice, while Microsoft's policy 1.5.2 says the policy should mainly refer to Edge; if certification objects, add an Edge-facing introduction then. Then choose Create new extension, upload the zip, fill in Availability, Properties, Privacy and Store listings, then click Publish. That opens the certification page: add any testing notes and click Publish again to submit. Microsoft's [publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) has each step.
 
 Both stores take their title and summary from `public/_locales/` (ADR-032) and share one listing text per language (ADR-033):
 
