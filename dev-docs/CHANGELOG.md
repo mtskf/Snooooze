@@ -2,13 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v0.3.6 - 2026-12-04
 
 ### Added
-- **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens at each occurrence, the list shows the rule, and Stop repeating keeps only the next one.
+- **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens on that schedule (once, not once per missed day, after the browser was closed), the list shows the rule, and Stop repeating keeps only the next one (#218).
+- **Welcome card**: A first install opens Options with a short guide to snoozing and the global shortcut (#215).
+- **Rating request**: After 10 snoozed tabs, Options asks once for a Chrome Web Store rating. The count and the dismissal are kept on this device and nothing is sent (#214).
+- **Counts and empty search in Options**: The list shows counts and tells an empty search apart from an empty list (#208).
+- **Accessibility**: Icon buttons, group restore and the date picker have accessible names and keyboard access (#211).
+
+### Changed
+- **Store name and Japanese listing**: The extension is listed as "Snooooze – Snooze Tabs & Reopen Later", with a Japanese title and summary (#200, #212).
+- **Permissions and minimum Chrome**: The unused `activeTab` permission is gone, and Chrome 102 or later is required (#190, #196).
+- **Website**: The landing page is rebuilt with its own Japanese page, and the site has a privacy policy (#182, #183).
+- **Favicons**: Favicons that Options loads from the web use HTTPS only, with no referrer, and the privacy policy says so (#189).
 
 ### Fixed
-- **Pick Date around DST changes**: A picked day's start-day time is the same on every computer, even when the system timezone differs from the one in Settings.
+- **Times in the settings timezone**: Snoozed days, times, popup labels and Pick Date follow the timezone in Settings, including around DST changes (#178, #218).
+- **Later today and start/end-day times**: Later today adds one real hour, and start-day/end-day compare minutes, so 8:30 settings no longer skip today's option (#210).
+- **Popup shortcuts**: Only keys that work in the popup can be set, the popup acts on the option that has focus, and releasing Shift returns to the chosen scope (#204, #205, #206).
+- **Settings saves**: Settings updates are merged and checked in the background, and Options shows failed saves and failed Delete All (#202, #207).
+- **Global shortcut in Options**: The shown shortcut refreshes when you return to the Options page (#217).
+- **Delete, restore and recovery errors**: Failed deletes, failed group restores and recovered tabs that couldn't be saved are reported in Options instead of looking successful (#179, #195).
+- **Options page crash**: A render error now shows a fallback that keeps Export and Delete All (#185).
+- **Group restore**: Restoring a group by hand can't race the scheduled restore, and a window that only partly opened is closed (#177).
+- **Import**: Imports are always checked, keep only known fields, show their counts in the confirm and are capped at 1,000 tabs (#176, #184, #188).
+- **Unsafe saved URLs**: Only http and https tabs can be snoozed or restored, and older saved items outside that list are dropped (#176, #187).
+- **Storage recovery**: Recovery merges legacy and backup tabs, a repaired store over the quota still finishes startup, and Delete All removes every copy (#180, #181, #191).
+- **Bad times and settings**: Snoozes with an invalid time are rejected, malformed day-time settings fall back to the defaults (#175), and backups rotate oldest-first (#209).
+- **Delete button colour**: The hover colour now applies in the vivid and heatmap themes (#203).
 
 ## v0.3.5 - 2026-12-02
 
