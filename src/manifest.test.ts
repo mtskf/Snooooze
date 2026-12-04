@@ -15,7 +15,9 @@ describe('manifest name and description', () => {
   it('come from the default locale messages', () => {
     expect(manifest.name).toBe('__MSG_extName__');
     expect(manifest.description).toBe('__MSG_extDescription__');
-    expect(locales).toContain(manifest.default_locale);
+    // English is the fallback; Japanese has its own store listing (ADR-032).
+    expect(manifest.default_locale).toBe('en');
+    expect(locales).toEqual(expect.arrayContaining(['en', 'ja']));
   });
 
   it.each(locales)('fit the store limits in %s', (locale: string) => {

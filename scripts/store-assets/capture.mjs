@@ -7,10 +7,13 @@
 // (branded Chrome ignores --load-extension), imports demo tabs through the
 // extension's own import message, captures the popup and options pages, then
 // screenshots each slide of slides.html, which lays those captures out.
+// Run it between 08:00 and 16:00 local time: before 8 AM the popup's T row
+// reads "This morning", from 5 PM "This evening" is hidden, and the demo tabs
+// due today must still be in the future. The hero caption assumes daytime.
 // No dependencies: it talks to Chrome over the DevTools protocol with Node's
 // built-in fetch and WebSocket (Node 22+).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +25,14 @@ if (!process.argv[2] || !chrome) {
   console.error('usage: CHROME=<Chrome for Testing binary> node capture.mjs <buildDir>');
   process.exit(1);
 }
+const hour = new Date().getHours();
+if (hour < 8 || hour >= 16) {
+  console.error('run between 08:00 and 16:00 local time: the popup and the demo tabs depend on the clock');
+  process.exit(1);
+}
 const outDir = resolve(here, '../../docs/store');
 const rawDir = mkdtempSync(join(tmpdir(), 'snz-raw-'));
-const PORT = 9337;
+const profile = mkdtempSync(join(tmpdir(), 'snz-profile-'));
 
 const SLIDES = [
   ['hero', 'screenshot-1-snooze.png', 1280, 800],
@@ -36,18 +44,23 @@ const SLIDES = [
 ];
 
 const proc = spawn(chrome, [
-  '--headless=new', `--remote-debugging-port=${PORT}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), 'snz-profile-'))}`,
+  // Port 0: Chrome picks a free port and writes it to DevToolsActivePort in this
+  // run's profile, so the script never drives another browser on a fixed port.
+  '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
   '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
   '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
 ], { stdio: 'ignore' });
 
+let exited = false;
+proc.on('exit', () => { exited = true; });
+let port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const http = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${PORT}${path}`, { method })).json();
+const http = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${port}${path}`, { method })).json();
 
 async function waitFor(fn, label) {
   for (let i = 0; i < 80; i++) {
+    if (exited) throw new Error(`Chrome exited while waiting for ${label}`);
     try { const v = await fn(); if (v) return v; } catch { /* not ready yet */ }
     await sleep(250);
   }
@@ -131,16 +144,26 @@ function demoStorage() {
 }
 
 try {
+  port = await waitFor(() => readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0], 'DevToolsActivePort');
   const extId = await waitFor(async () => {
     const sw = (await http('/json/list')).find((t) => t.type === 'service_worker' && t.url.endsWith('/assets/background.js'));
     return sw && new URL(sw.url).host;
   }, 'the extension service worker');
   const base = `chrome-extension://${extId}/src`;
-  const message = (page, msg) => evaluate(page, `chrome.runtime.sendMessage(${JSON.stringify(msg)})`);
+  // The worker answers a failed request with { error } rather than rejecting.
+  const message = async (page, msg) => {
+    const res = await evaluate(page, `chrome.runtime.sendMessage(${JSON.stringify(msg)})`);
+    if (!res || res.error) throw new Error(`${msg.action} failed: ${JSON.stringify(res)}`);
+    return res;
+  };
 
   const options = await openPage(`${base}/options/index.html`, 1280, 800, 2);
-  const imported = await message(options, { action: 'importTabs', data: demoStorage() });
-  if (!imported?.success) throw new Error(`import failed: ${JSON.stringify(imported)}`);
+  const demo = demoStorage();
+  const imported = await message(options, { action: 'importTabs', data: demo });
+  const expected = Object.keys(demo.items).length;
+  if (!imported.success || imported.addedCount !== expected) {
+    throw new Error(`import added ${imported.addedCount} of ${expected} demo tabs: ${JSON.stringify(imported)}`);
+  }
 
   for (const appearance of ['default', 'vivid', 'heatmap']) {
     await message(options, { action: 'setSettings', data: { appearance } });
