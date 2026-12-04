@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Keyboard, Settings } from "lucide-react";
 import { tabs } from "@/utils/ChromeApi";
+import { extensionShortcutsUrl } from "@/utils/browser";
 
 interface GlobalShortcutSettingsProps {
   extensionShortcut: string | null;
@@ -8,7 +9,7 @@ interface GlobalShortcutSettingsProps {
 
 export default function GlobalShortcutSettings({ extensionShortcut }: GlobalShortcutSettingsProps) {
   const handleOpenShortcuts = () => {
-    tabs.create({ url: "chrome://extensions/shortcuts" }).catch((error) => {
+    tabs.create({ url: extensionShortcutsUrl() }).catch((error) => {
       console.error('Failed to open shortcuts page:', error);
     });
   };
