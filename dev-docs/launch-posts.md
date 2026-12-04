@@ -14,11 +14,11 @@ Check each claim against the listing before posting. Do not add claims that are 
 
 - Free and open source, MIT licence.
 - Snoozed tabs and settings live in the browser's storage on your computer. No account, no server, no tracking.
-- The one thing loaded from the web is each site's favicon in the snoozed list, over HTTPS with no referrer. Say this if anyone asks "does anything leave my machine?".
+- The one thing loaded from the web is the favicon of each saved tab, shown on the extension's own pages (the snoozed list, and the list of tabs that failed to reopen), over HTTPS with no referrer. Say this if anyone asks "does anything leave my machine?".
 - A count of snoozes is stored locally, used once to ask for a store rating (README). It never leaves the computer.
 - Permissions: `alarms`, `storage`, `notifications`, `tabs` (`public/manifest.json`).
-- Only http and https pages can be snoozed.
-- "Tomorrow" is 8:00 AM and the weekend starts on Saturday by default; both can be changed in Options.
+- Only http and https pages can be snoozed. Snoozing a window snoozes its http/https tabs; tabs like `chrome://settings` stay open.
+- Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. "This weekend" means Saturday. Before the morning time, "Tomorrow" means later the same day.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
 ## Links
@@ -62,9 +62,9 @@ Tagline (60 characters max, this is 38):
 
 > Snooze a tab. It reopens when you say.
 
-Description (260 characters max, this is under the limit; recount after any edit):
+Description (this is 260 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
-> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until tomorrow and Shift+T snoozes the whole window. Free and open source. No account, and your tabs stay on your computer.
+> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until tomorrow and Shift+T snoozes every tab in the window. Free and open source. No account, and your tabs stay on your computer.
 
 Gallery: `screenshot-1-snooze.png`, `screenshot-2-window.png`, `screenshot-3-list.png`, `screenshot-4-settings.png`, `screenshot-5-themes.png`. Thumbnail: the icon (`public/assets/icons/icon128.png`).
 
@@ -76,7 +76,7 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux), then one key: T for tomorrow, S for the weekend, N for next Monday. The tab closes, and it comes back at that time. Hold Shift and the whole window goes, then comes back together in a new window.
+> Press Cmd + . (Ctrl + . on Windows and Linux), then one key: T for tomorrow, S for the weekend, N for next Monday. The tab closes, and it comes back at that time. Hold Shift and every tab in the window is snoozed, then they come back together in a new window.
 >
 > A few things I cared about:
 >
@@ -93,18 +93,18 @@ Post as a text post from the maker's account with the Self Promotion flair (repo
 
 Title:
 
-> I made Snooooze so I could close a whole window and reopen its tabs together tomorrow
+> I made Snooooze so I could snooze a window full of tabs and get them back together tomorrow
 
 Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key: L later today, E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month, P to pick a date. Shift + key snoozes the whole window, and it comes back as one window.
+> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key: L later today, E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month, P to pick a date. Shift + key snoozes every tab in the window, and they come back together in a new window.
 >
 > Some details:
 >
 > - Manifest V3: a service worker and `chrome.alarms`. If a tab comes due while Chrome is closed or the computer is asleep, it opens once Chrome is running and you're online.
-> - No account, no server, no tracking. Your snoozed tabs stay on this computer. The snoozed list loads site icons over HTTPS without sending a referrer.
+> - No account, no server, no tracking. Your snoozed tabs stay on this computer. The extension's pages load site icons over HTTPS without sending a referrer.
 > - Permissions: `tabs`, `storage`, `alarms`, `notifications`.
 > - Options lists every snoozed tab, with search, open early, delete and undo. Export/import as JSON.
 >
@@ -125,9 +125,9 @@ URL: https://github.com/mtskf/Snooooze (the README has "Add to Chrome" at the to
 
 First comment, posted straight after submitting. Write it yourself; the points below are what it should cover:
 
-> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks the time, Shift snoozes the whole window.
+> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks the time, Shift snoozes every tab in the window.
 >
-> I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The only network requests are favicons in the snoozed list.
+> I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The only network requests are the saved tabs' favicons, shown on the extension's pages.
 >
 > A few things were more interesting than I expected:
 >
