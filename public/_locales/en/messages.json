@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Snooooze – Snooze Tabs & Reopen Later",
+    "description": "Extension name. Also the Chrome Web Store title, so it carries the search terms. Max 75 characters."
+  },
+  "extDescription": {
+    "message": "Snooze tabs until this evening, tomorrow morning or a date you choose. Free and open source. Your tabs stay on your computer.",
+    "description": "Extension description. Also the Chrome Web Store summary. Max 132 characters."
+  }
+}

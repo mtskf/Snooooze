@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Snooooze – タブをスヌーズして、あとで開く",
+    "description": "Extension name. Also the Chrome Web Store title for Japanese. Max 75 characters."
+  },
+  "extDescription": {
+    "message": "タブを今閉じて、選んだ時間にまた開きます。無料で使えて、アカウントは要りません。タブはお使いのパソコンに保存されます。",
+    "description": "Extension description. Also the Chrome Web Store summary for Japanese. Max 132 characters."
+  }
+}
