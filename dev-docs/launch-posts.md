@@ -2,7 +2,7 @@
 
 Drafts for announcing Snooooze on Product Hunt, Reddit (r/chrome_extensions) and Show HN. Nothing here has been posted. A person posts each one from their own account, after a GO.
 
-Why this file exists: the posts must say the same thing as the store listing (`docs/STORE_DESCRIPTION.txt`) and show the same screenshots (`docs/store/`). If the listing or the screenshots change, update these drafts in the same PR.
+Why this file exists: the posts must say the same thing as the store listing (`docs/STORE_DESCRIPTION.txt`) and show the same screenshots (`docs/store/`). Where the code is more exact than the listing, the facts list below follows the code. If the listing or the screenshots change, update these drafts in the same PR.
 
 The angle in every post: built for Manifest V3, no account, and your tabs stay on your computer.
 
@@ -36,7 +36,7 @@ All from `docs/store/`, the same files as the store listing.
 | File | Shows |
 | :-- | :-- |
 | `screenshot-1-snooze.png` | The popup: one key per snooze time |
-| `screenshot-2-window.png` | Snoozing a whole window |
+| `screenshot-2-window.png` | Snoozing a window's tabs together |
 | `screenshot-3-list.png` | The snoozed list, grouped by the day each tab comes back |
 | `screenshot-4-settings.png` | Settings: times and keys |
 | `screenshot-5-themes.png` | The three colour themes |
@@ -45,6 +45,7 @@ All from `docs/store/`, the same files as the store listing.
 ## Before posting
 
 - [ ] The store listing is live with the current version and screenshots.
+- [ ] The store listing and `docs/privacy.html` mention only the snoozed list as loading favicons; the failed-restore list does too. Align them before posting so the posts and the listing say the same.
 - [ ] Re-read the subreddit's rules on the day of posting. They change. When this was written (2026-12-04) they were checked only by Codex, not first-hand.
 - [ ] Show HN rules (read 2026-12-04, https://news.ycombinator.com/showhn.html): the title starts with "Show HN", it must be something you made and are around to discuss, and people can try it without signing up. Don't ask anyone to upvote or comment.
 - [ ] Be free to answer comments for the first few hours after each post.
@@ -62,9 +63,9 @@ Tagline (60 characters max, this is 38):
 
 > Snooze a tab. It reopens when you say.
 
-Description (this is 260 characters; check the limit in the launch editor, which a reviewer reported as 500):
+Description (this is 272 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
-> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until tomorrow and Shift+T snoozes every tab in the window. Free and open source. No account, and your tabs stay on your computer.
+> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until the next morning and Shift+T snoozes the web pages in the window. Free and open source. No account, and your tabs stay on your computer.
 
 Gallery: `screenshot-1-snooze.png`, `screenshot-2-window.png`, `screenshot-3-list.png`, `screenshot-4-settings.png`, `screenshot-5-themes.png`. Thumbnail: the icon (`public/assets/icons/icon128.png`).
 
@@ -76,7 +77,7 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux), then one key: T for tomorrow, S for the weekend, N for next Monday. The tab closes, and it comes back at that time. Hold Shift and every tab in the window is snoozed, then they come back together in a new window.
+> Press Cmd + . (Ctrl + . on Windows and Linux), then one key: T for the next morning, S for the weekend (Saturday), N for next Monday. The tab closes, and it comes back at that time. Hold Shift and the web pages (http/https tabs) in the window are snoozed, then they come back together in a new window.
 >
 > A few things I cared about:
 >
@@ -99,7 +100,7 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key: L later today, E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month, P to pick a date. Shift + key snoozes every tab in the window, and they come back together in a new window.
+> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key: L later today, E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month, P to pick a date. Shift + key snoozes the http/https tabs in the window, and they come back together in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
@@ -125,16 +126,16 @@ URL: https://github.com/mtskf/Snooooze (the README has "Add to Chrome" at the to
 
 First comment, posted straight after submitting. Write it yourself; the points below are what it should cover:
 
-> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks the time, Shift snoozes every tab in the window.
+> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks the time, Shift snoozes the window's http/https tabs and brings them back together in a new window.
 >
-> I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The only network requests are the saved tabs' favicons, shown on the extension's pages.
+> I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The extension's own pages make one kind of network request: the saved tabs' favicons, in the snoozed list and the failed-restore list, over HTTPS with no referrer. (A restored tab loads its site, of course.)
 >
 > A few things were more interesting than I expected:
 >
 > - MV3 service workers stop when idle, so nothing can rely on in-memory timers. Each snoozed item's stored `popTime` is the source of truth, and the due ones are checked by a `chrome.alarms` alarm every minute and again when the browser starts. That's also how tabs that came due while the laptop was asleep come back.
 > - Every read and write of the snoozed-tab records goes through one promise-chain lock, so a snooze from the popup and a restore from the alarm can't overwrite each other.
 > - A tab is closed only after its snooze has been written.
-> - The snoozed-tab records are validated on every read. If they're broken, the extension salvages what it can and falls back to a backup.
+> - The snoozed-tab records are validated on every read. If they're broken, the extension repairs what it can from the current data, and uses a backup only when the current data is unusable and a good backup exists.
 >
 > Store: https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk
 >
