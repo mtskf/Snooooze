@@ -885,6 +885,20 @@ describe('Popup', () => {
         expect(sent.popTime).toBe(wallTimeToInstant(2024, 1, 17, 480, OTHER_TZ));
       });
 
+      it('starts at "Don\'t repeat" each time the calendar opens', async () => {
+        await openWednesday();
+        fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'daily' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument());
+
+        fireEvent.click(screen.getByText('Pick Date'));
+        await screen.findByText('Mock Calendar');
+        expect(screen.getByLabelText('Repeat')).toHaveValue('none');
+        expect(screen.getByRole('option', { name: "Don't repeat" })).toHaveProperty('selected', true);
+        const sent = await pickWithRepeat(null, new Date(2024, 0, 11));
+        expect(sent).not.toHaveProperty('repeat');
+      });
+
       it('"Every day" repeats on all seven days', async () => {
         await openWednesday();
         const sent = await pickWithRepeat('daily', new Date(2024, 0, 11));
