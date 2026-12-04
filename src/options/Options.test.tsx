@@ -440,7 +440,9 @@ describe('Options', () => {
       keys === 'reviewPrompt' ? Promise.resolve({ reviewPrompt: 10 }) : getLocal(keys));
     render(<Options />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /dismiss rating request/i }));
+    const dismiss = await screen.findByRole('button', { name: /dismiss rating request/i });
+    dismiss.focus();
+    fireEvent.click(dismiss);
 
     await waitFor(() => {
       expect(screen.queryByRole('group', { name: /how's snooooze working/i })).not.toBeInTheDocument();

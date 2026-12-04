@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
+import { toast } from "sonner";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { storage } from "@/utils/ChromeApi";
@@ -7,51 +8,74 @@ import { storeReviewLink } from "@/utils/browser";
 import { REVIEW_PROMPT_KEY, dismissReviewPrompt, isReviewPromptDue } from "@/utils/reviewPrompt";
 
 interface ReviewPromptProps {
-  // Called when the prompt goes away, so the page can put focus back somewhere useful
-  onDismissed: () => void;
+  // Called when the prompt hides while it holds focus, so the page can put focus somewhere useful
+  returnFocus: () => void;
 }
 
 /** Asks once for a store rating after enough snoozes; following the link or closing it ends it. */
-export default function ReviewPrompt({ onDismissed }: ReviewPromptProps) {
+export default function ReviewPrompt({ returnFocus }: ReviewPromptProps) {
   const [link] = useState(storeReviewLink);
   const [due, setDue] = useState(false);
   const titleId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  // The latest callback, read when a storage change arrives without resubscribing the listener
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
+
+  // Mirrors due synchronously: this page's own write arrives twice (its promise and the listener)
+  const dueRef = useRef(false);
+
+  // The one way the prompt follows the stored value: from this page or another Options tab
+  const show = (value: unknown) => {
+    const nextDue = isReviewPromptDue(value);
+    const hidingWithFocus = dueRef.current && !nextDue && containerRef.current?.contains(document.activeElement);
+    dueRef.current = nextDue;
+    setDue(nextDue);
+    if (hidingWithFocus) returnFocusRef.current();
+  };
 
   useEffect(() => {
     if (!link) return;
     // Follows the stored value, so a page left open shows the prompt at the 10th snooze and
-    // hides it when another Options tab dismisses it. A change seen before the first read
-    // returns is newer than that read, so the read must not overwrite it.
-    let changed = false;
+    // hides it when another Options tab dismisses it. The first read is dropped once a newer
+    // change has arrived or this setup is gone (StrictMode runs effects twice).
+    let readIsStale = false;
     const listener = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
       if (area !== "local" || !(REVIEW_PROMPT_KEY in changes)) return;
-      changed = true;
-      setDue(isReviewPromptDue(changes[REVIEW_PROMPT_KEY].newValue));
+      readIsStale = true;
+      show(changes[REVIEW_PROMPT_KEY].newValue);
     };
     chrome.storage.onChanged.addListener(listener);
     storage.getLocal(REVIEW_PROMPT_KEY).then((res) => {
-      if (!changed) setDue(isReviewPromptDue(res[REVIEW_PROMPT_KEY]));
+      if (!readIsStale) show(res[REVIEW_PROMPT_KEY]);
     }).catch((error) => {
       console.error('Failed to load review prompt state:', error);
     });
-    return () => chrome.storage.onChanged.removeListener(listener);
+    return () => {
+      readIsStale = true;
+      chrome.storage.onChanged.removeListener(listener);
+    };
+    // show reads only a state setter and refs, so the copy from the first render stays valid
   }, [link]);
 
   if (!link || !due) return null;
 
   // Hidden only once 'done' is saved: if the write fails, the prompt stays and can be used again
   const dismiss = () => {
-    dismissReviewPrompt().then(() => {
-      setDue(false);
-      onDismissed();
-    }).catch((error) => {
+    dismissReviewPrompt().then(() => show('done')).catch((error) => {
       console.error('Failed to save review prompt dismissal:', error);
+      toast.error("Couldn't save. Please try again.");
     });
   };
 
   return (
     // role="group" replaces Alert's role="alert": a polite request should not interrupt a screen reader
-    <Alert role="group" aria-labelledby={titleId} className="mb-4 flex items-center justify-between gap-4 py-3">
+    <Alert
+      ref={containerRef}
+      role="group"
+      aria-labelledby={titleId}
+      className="mb-4 flex items-center justify-between gap-4 py-3"
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <AlertTitle id={titleId} className="mb-0">How's Snooooze working for you?</AlertTitle>
         <a

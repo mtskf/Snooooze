@@ -336,7 +336,7 @@ export default function Options() {
 
       <ReviewPrompt
         // The prompt sits just above the tabs, so keyboard focus carries on from the selected one
-        onDismissed={() => tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()}
+        returnFocus={() => tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()}
       />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">

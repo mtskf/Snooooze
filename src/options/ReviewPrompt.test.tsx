@@ -1,5 +1,7 @@
 import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import ReviewPrompt from './ReviewPrompt';
 
 const CHROME_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -43,11 +45,11 @@ afterEach(() => {
 });
 
 // Lets the storage read settle, so a prompt that is not shown is really absent
-const renderPrompt = async (onDismissed = vi.fn()) => {
+const renderPrompt = async (returnFocus = vi.fn()) => {
   await act(async () => {
-    render(<ReviewPrompt onDismissed={onDismissed} />);
+    render(<ReviewPrompt returnFocus={returnFocus} />);
   });
-  return onDismissed;
+  return returnFocus;
 };
 
 const rateLink = () => screen.queryByRole('link', { name: /rate on the chrome web store/i });
@@ -96,17 +98,53 @@ describe('ReviewPrompt', () => {
     expect(rateLink()).not.toBeInTheDocument();
   });
 
+  it('drops a stale first read when StrictMode replays the effect', async () => {
+    stored.reviewPrompt = 10;
+    const reads: Array<() => void> = [];
+    vi.mocked(chrome.storage.local.get).mockImplementation(
+      (key) => new Promise((resolve) => { reads.push(() => resolve({ [key as string]: 10 })); }),
+    );
+    await act(async () => {
+      render(<StrictMode><ReviewPrompt returnFocus={vi.fn()} /></StrictMode>);
+    });
+    expect(reads).toHaveLength(2);
+    // The live listener sees 'done'; the first setup's read, made before it, comes back last
+    await act(() => writeStorage({ reviewPrompt: 'done' }));
+    await act(async () => { reads[1](); reads[0](); });
+    expect(rateLink()).not.toBeInTheDocument();
+  });
+
   it.each([
     ['following the link', () => fireEvent.click(rateLink()!)],
     ['middle-clicking the link', () => fireEvent(rateLink()!, new MouseEvent('auxclick', { bubbles: true, button: 1 }))],
     ['closing it', () => fireEvent.click(dismissButton())],
-  ])('is gone for good after %s', async (_, act_) => {
+  ])('is gone for good after %s', async (_, use) => {
     stored.reviewPrompt = 10;
-    const onDismissed = await renderPrompt();
-    await act(async () => act_());
+    await renderPrompt();
+    await act(async () => use());
     expect(rateLink()).not.toBeInTheDocument();
-    expect(onDismissed).toHaveBeenCalled();
     expect(stored.reviewPrompt).toBe('done');
+  });
+
+  // Covers this page's own dismissal and one made in another Options tab
+  it.each([
+    ['closed here', () => fireEvent.click(dismissButton())],
+    ['dismissed in another tab', () => writeStorage({ reviewPrompt: 'done' })],
+  ])('hands focus back when it is %s while holding focus', async (_, hide) => {
+    stored.reviewPrompt = 10;
+    const returnFocus = await renderPrompt();
+    dismissButton().focus();
+    await act(async () => { await hide(); });
+    expect(rateLink()).not.toBeInTheDocument();
+    expect(returnFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves focus alone when it was elsewhere', async () => {
+    stored.reviewPrompt = 10;
+    const returnFocus = await renderPrompt();
+    await act(() => writeStorage({ reviewPrompt: 'done' }));
+    expect(rateLink()).not.toBeInTheDocument();
+    expect(returnFocus).not.toHaveBeenCalled();
   });
 
   it('stays after a right-click, which only opens the context menu', async () => {
@@ -117,18 +155,22 @@ describe('ReviewPrompt', () => {
     expect(stored.reviewPrompt).toBe(10);
   });
 
-  it('stays, so it can be dismissed again, when saving the dismissal fails', async () => {
+  it('says so and stays, so it can be dismissed again, when saving the dismissal fails', async () => {
     stored.reviewPrompt = 10;
-    const onDismissed = await renderPrompt();
+    const returnFocus = await renderPrompt();
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    const toastError = vi.spyOn(toast, 'error');
     vi.mocked(chrome.storage.local.set).mockRejectedValueOnce(new Error('QUOTA_BYTES'));
+    dismissButton().focus();
     await act(async () => { fireEvent.click(dismissButton()); });
     expect(rateLink()).toBeInTheDocument();
-    expect(onDismissed).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith("Couldn't save. Please try again.");
+    expect(returnFocus).not.toHaveBeenCalled();
 
     await act(async () => { fireEvent.click(dismissButton()); });
     expect(rateLink()).not.toBeInTheDocument();
     expect(stored.reviewPrompt).toBe('done');
+    expect(returnFocus).toHaveBeenCalledTimes(1);
   });
 
   it('is not shown once done', async () => {
