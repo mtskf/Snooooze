@@ -238,6 +238,8 @@ export interface SnoozeRequest {
   popTime: number;
   /** Optional window group UUID */
   groupId?: string;
+  /** Optional repeat rule */
+  repeat?: Repeat;
 }
 
 /**

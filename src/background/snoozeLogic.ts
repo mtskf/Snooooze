@@ -4,10 +4,10 @@
  * Core business logic for snoozing and restoring tabs.
  */
 
-import type { SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
+import type { Repeat, SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
-import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch, isDisplayableFavicon } from '../utils/validation';
+import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, isValidRepeat, buildSchedule, isPlainObject, validateSettingsPatch, isDisplayableFavicon } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults, mergeSettings } from '../utils/settingsHelper';
 import { countSnoozeForReviewPrompt } from '../utils/reviewPrompt';
@@ -537,7 +537,7 @@ interface TabInput {
   id?: number | string;
 }
 
-async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | null = null): Promise<void> {
+async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | null, repeat?: Repeat): Promise<void> {
   const task = storageLock.then(async () => {
     const v2Data = await getStorageV2();
 
@@ -553,6 +553,8 @@ async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | nul
       groupId: groupId,
       index: tab.index,
     };
+    // A copy: the stored rule must not share arrays with the caller's
+    if (repeat) entry.repeat = { days: [...repeat.days], minute: repeat.minute };
 
     v2Data.items[id] = entry;
 
@@ -570,10 +572,13 @@ async function addSnoozedTab(tab: TabInput, popTime: Date, groupId: string | nul
 }
 
 
-export async function snooze(tab: TabInput, popTime: number, groupId: string | null = null): Promise<void> {
+export async function snooze(tab: TabInput, popTime: number, groupId: string | null = null, repeat?: Repeat): Promise<void> {
   // Reject before saving: the tab is closed below, and recovery would drop an entry with this time
   if (!isValidPopTime(popTime)) {
     throw new Error(`Invalid popTime: ${popTime}`);
+  }
+  if (repeat !== undefined && !isValidRepeat(repeat)) {
+    throw new Error('Invalid repeat');
   }
   const popTimeObj = new Date(popTime);
 
@@ -583,7 +588,7 @@ export async function snooze(tab: TabInput, popTime: number, groupId: string | n
   }
 
   try {
-    await addSnoozedTab(tab, popTimeObj, groupId);
+    await addSnoozedTab(tab, popTimeObj, groupId, repeat);
   } catch (e) {
     console.error("Failed to save snoozed tab:", e);
     throw e;

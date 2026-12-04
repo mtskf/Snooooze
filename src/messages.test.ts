@@ -90,6 +90,14 @@ describe('messages', () => {
       expect(result.valid).toBe(true);
     });
 
+    it('rejects snooze with an invalid repeat and accepts a valid one', () => {
+      const base = { action: MESSAGE_ACTIONS.SNOOZE, tab: { url: 'https://example.com' }, popTime: 123456789 };
+      const bad = validateMessageRequest({ ...base, repeat: { days: [], minute: 0 } });
+      expect(bad.valid).toBe(false);
+      expect(bad.errors.some(e => e.includes('repeat'))).toBe(true);
+      expect(validateMessageRequest({ ...base, repeat: { days: [1], minute: 540 } }).valid).toBe(true);
+    });
+
     it('validates removeWindowGroup requires groupId', () => {
       const result = validateMessageRequest({ action: MESSAGE_ACTIONS.REMOVE_WINDOW_GROUP });
       expect(result.valid).toBe(false);
@@ -202,9 +210,20 @@ describe('messages', () => {
       expect(mockService.snooze).toHaveBeenCalledWith(
         { url: 'https://example.com' },
         123456789,
-        'group-1'
+        'group-1',
+        undefined
       );
       expect(result).toEqual({ success: true });
+    });
+
+    it('snooze handler forwards repeat', async () => {
+      const mockService = { snooze: vi.fn().mockResolvedValue(undefined) };
+      const repeat = { days: [1, 2, 3, 4, 5], minute: 540 };
+      await dispatchMessage(
+        { action: MESSAGE_ACTIONS.SNOOZE, tab: { url: 'https://example.com' }, popTime: 123456789, repeat } as never,
+        mockService as never
+      );
+      expect(mockService.snooze).toHaveBeenCalledWith({ url: 'https://example.com' }, 123456789, undefined, repeat);
     });
 
     it('snooze handler throws error when tab has no URL', async () => {

@@ -15,8 +15,9 @@ import type {
   ImportTabsResponse,
   MessageRequest,
   MessageResponse,
+  Repeat,
 } from './types';
-import { isValidPopTime } from './utils/validation';
+import { isValidPopTime, isValidRepeat } from './utils/validation';
 
 // Re-export types for consumers
 export type { StorageV2, Settings, SnoozedItemV2 };
@@ -81,6 +82,9 @@ export function validateMessageRequest(request: unknown): ValidationResult {
       }
       if (!isValidPopTime(req.popTime)) {
         errors.push('snooze requires popTime (non-negative integer ms)');
+      }
+      if (req.repeat !== undefined && !isValidRepeat(req.repeat)) {
+        errors.push('snooze repeat must be a valid repeat rule');
       }
       break;
 
@@ -157,7 +161,7 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
-  snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null) => Promise<void>;
+  snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
   restoreWindowGroup: (groupId: string) => Promise<void>;
@@ -188,13 +192,13 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   },
 
   [MESSAGE_ACTIONS.SNOOZE]: async (request, { snooze }) => {
-    const req = request as unknown as { tab: SnoozedItemV2 | chrome.tabs.Tab; popTime: number; groupId?: string };
+    const req = request as unknown as { tab: SnoozedItemV2 | chrome.tabs.Tab; popTime: number; groupId?: string; repeat?: Repeat };
     // Ensure tab has a URL (chrome.tabs.Tab.url can be undefined)
     if (!req.tab.url) {
       throw new Error('Cannot snooze a tab without a URL');
     }
     const tabWithUrl = { ...req.tab, url: req.tab.url };
-    await snooze(tabWithUrl, req.popTime, req.groupId);
+    await snooze(tabWithUrl, req.popTime, req.groupId, req.repeat);
     return { success: true };
   },
 
