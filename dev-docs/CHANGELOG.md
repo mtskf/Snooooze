@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Store name and Japanese listing**: The extension is listed as "Snooooze – Snooze Tabs & Reopen Later", with a Japanese title and summary (#200, #212).
 - **Permissions and minimum Chrome**: The unused `activeTab` permission is gone, and Chrome 102 or later is required (#190, #196).
+- **Website**: The landing page is rebuilt with its own Japanese page, and the site has a privacy policy (#182, #183).
 - **Favicons**: Favicons that Options loads from the web use HTTPS only, with no referrer, and the privacy policy says so (#189).
 
 ### Fixed
