@@ -7,14 +7,14 @@ All notable changes to this project will be documented in this file.
 ### Added
 - **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens on that schedule (once, not once per missed day, after the browser was closed), the list shows the rule, and Stop repeating keeps only the next one (#218).
 - **Welcome card**: A first install opens Options with a short guide to snoozing and the global shortcut (#215).
-- **Rating request**: After 10 snoozed tabs, Options asks once for a Chrome Web Store rating. The count stays on this device and nothing is sent (#214).
+- **Rating request**: After 10 snoozed tabs, Options asks once for a Chrome Web Store rating. The count and the dismissal are kept on this device and nothing is sent (#214).
 - **Counts and empty search in Options**: The list shows counts and tells an empty search apart from an empty list (#208).
 - **Accessibility**: Icon buttons, group restore and the date picker have accessible names and keyboard access (#211).
 
 ### Changed
 - **Store name and Japanese listing**: The extension is listed as "Snooooze – Snooze Tabs & Reopen Later", with a Japanese title and summary (#200, #212).
 - **Permissions and minimum Chrome**: The unused `activeTab` permission is gone, and Chrome 102 or later is required (#190, #196).
-- **Favicons**: Options loads favicons over HTTPS only, with no referrer, and the privacy policy says so (#189).
+- **Favicons**: Favicons that Options loads from the web use HTTPS only, with no referrer, and the privacy policy says so (#189).
 
 ### Fixed
 - **Times in the settings timezone**: Snoozed days, times, popup labels and Pick Date follow the timezone in Settings, including around DST changes (#178, #218).
