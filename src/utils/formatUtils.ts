@@ -4,6 +4,7 @@
 
 import { addDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import type { Repeat } from "../types";
 
 /** Same calendar date, read from wall-clock fields (as produced by toZonedTime). */
 function isSameWallDate(a: Date, b: Date): boolean {
@@ -115,4 +116,17 @@ export function getHostname(url: string | undefined): string {
   } catch {
     return "Unknown";
   }
+}
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * A repeat rule in words: "Every day", "Every weekday", "Every Monday", or short
+ * weekday names for any other set ("Every Mon, Wed"). The time is shown separately.
+ */
+export function formatRepeat({ days }: Repeat): string {
+  if (days.length === 7) return "Every day";
+  if (days.join() === "1,2,3,4,5") return "Every weekday";
+  if (days.length === 1) return `Every ${WEEKDAY_NAMES[days[0]]}`;
+  return `Every ${days.map((d) => WEEKDAY_NAMES[d].slice(0, 3)).join(", ")}`;
 }

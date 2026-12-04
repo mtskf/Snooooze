@@ -633,6 +633,69 @@ describe('Options', () => {
     consoleError.mockRestore();
   });
 
+  describe('repeating snoozes', () => {
+    const popTime = 1704100000000;
+    const weekdays = { days: [1, 2, 3, 4, 5], minute: 540 };
+    const mixedGroup = (): SnoozedTabsResponse => ({
+      version: 2,
+      items: {
+        g1: { id: 'g1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp', repeat: weekdays },
+        g2: { id: 'g2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'grp' },
+      },
+      schedule: { [popTime]: ['g1', 'g2'] },
+    });
+
+    it('labels a group from all stored members and stops the whole group, whatever the search shows', async () => {
+      window.location.hash = '';
+      currentSnoozedData = mixedGroup();
+      const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+      render(<Options />);
+      await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+      // Only the one-shot member matches, yet the label covers the group
+      fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Beta' } });
+      await waitFor(() => expect(screen.queryByText('Alpha')).not.toBeInTheDocument());
+      expect(screen.getByText('Some tabs repeat')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Stop repeating Window Group 1, 2 tabs, / }));
+      const stops = sendMessageSpy.mock.calls
+        .map(([message]) => message as { action: string })
+        .filter((message) => message.action === 'stopRepeating');
+      expect(stops).toEqual([{ action: 'stopRepeating', ids: ['g1', 'g2'] }]);
+    });
+
+    it('labels a group whose members share a rule with that rule', async () => {
+      window.location.hash = '';
+      const data = mixedGroup();
+      data.items.g2.repeat = weekdays;
+      currentSnoozedData = data;
+
+      render(<Options />);
+      expect(await screen.findByText('Every weekday')).toBeInTheDocument();
+    });
+
+    it('tells the user when stopping the repeat fails', async () => {
+      window.location.hash = '';
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      currentSnoozedData = mixedGroup();
+      const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+      testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+        if (message.action === 'stopRepeating') {
+          callback?.({ error: 'quota' });
+          return;
+        }
+        baseImpl(message, callback);
+      });
+
+      render(<Options />);
+      fireEvent.click(await screen.findByRole('button', { name: /^Stop repeating Window Group/ }));
+
+      expect(await screen.findByText("Couldn't stop repeating")).toBeInTheDocument();
+      act(() => { toast.dismiss(); });
+      consoleError.mockRestore();
+    });
+  });
+
   it('shows and names a group by its full size when search hides some of its tabs, and restores that group', async () => {
     window.location.hash = '';
     const popTime = 1704100000000;
