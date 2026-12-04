@@ -31,4 +31,14 @@ describe('GlobalShortcutSettings', () => {
 
     expect(tabs.create).toHaveBeenCalledWith({ url: 'chrome://extensions/shortcuts' });
   });
+
+  it('opens the Edge extension shortcuts page in Edge', () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 Chrome/131.0.0.0 Edg/131.0.0.0');
+    render(<GlobalShortcutSettings extensionShortcut="Alt+S" />);
+
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(tabs.create).toHaveBeenCalledWith({ url: 'edge://extensions/shortcuts' });
+    userAgent.mockRestore();
+  });
 });

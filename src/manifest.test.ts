@@ -26,5 +26,7 @@ describe('manifest name and description', () => {
     expect(Object.keys(messages).sort()).toEqual(Object.keys(byLocale[manifest.default_locale]).sort());
     expect([...messages.extName.message].length).toBeLessThanOrEqual(75);
     expect([...messages.extDescription.message].length).toBeLessThanOrEqual(132);
+    // Edge Add-ons shows the same strings and rejects a listing that names Chrome (ADR-033).
+    expect(`${messages.extName.message} ${messages.extDescription.message}`).not.toMatch(/chrome/i);
   });
 });

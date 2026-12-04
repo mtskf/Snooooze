@@ -12,17 +12,17 @@ WHAT IT DOES
 
 • Each snooze time has its own key: L later today (in an hour), E this evening, T tomorrow, S this weekend, N next Monday, W in a week, M in a month and P to pick a date. You can change the keys in Options.
 • Hold Shift with any key to snooze every tab in the window. They come back together in a new window.
-• If a tab comes due while Chrome is closed or your computer is asleep, it opens as soon as Chrome is running again.
+• If a tab comes due while your browser is closed or your computer is asleep, it opens once your browser is running and you're back online.
 • Tomorrow means 8:00 AM and this evening means 5:00 PM, unless you set other times in Options.
 • Options lists every snoozed tab. You can search the list, open a tab early or delete it, and Undo brings back one you deleted by mistake.
 • Export saves your snoozed tabs to a JSON file, and Import loads them back, on this computer or another one.
 • There are three colour themes: Default, Vivid and Warm Heatmap.
 
-Only ordinary web pages (http and https) can be snoozed. Chrome's own pages, such as Settings, stay open.
+Only ordinary web pages (http and https) can be snoozed. The browser's own pages, such as Settings, stay open.
 
 PRIVACY
 
-Snoozed tabs and settings are kept in Chrome's storage on your own computer. There's no account, no server and no tracking. The one thing loaded from the web is each site's favicon in your snoozed list, over HTTPS and with no referrer.
+Snoozed tabs and settings are kept in your browser's storage on your own computer. There's no account, no server and no tracking. The one thing loaded from the web is each site's favicon in your snoozed list, over HTTPS and with no referrer.
 
 Privacy policy: https://mtskf.github.io/Snooooze/privacy.html
 
