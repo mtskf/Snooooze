@@ -133,18 +133,18 @@ function demoStorage() {
   const at = (days, hour) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d.getTime(); };
   const gh = 'https://github.githubassets.com/favicons/favicon-dark.svg';
   const wiki = 'https://en.wikipedia.org/favicon.ico';
-  const cr = 'https://developer.chrome.com/favicon.ico';
+  const mdn = 'https://developer.mozilla.org/favicon.ico';
   const group = 'b1f6c0de-0000-4000-8000-000000000001';
   const tabs = [
     ['https://github.com/mtskf/Snooooze/pulls', 'Pull requests · mtskf/Snooooze', gh, now + 3600e3],
     ['https://github.com/mtskf/Snooooze/issues', 'Issues · mtskf/Snooooze', gh, at(0, 17)],
-    ['https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted', 'Array.prototype.toSorted() - JavaScript | MDN', 'https://developer.mozilla.org/favicon.ico', at(1, 8)],
+    ['https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted', 'Array.prototype.toSorted() - JavaScript | MDN', mdn, at(1, 8)],
     ['https://en.wikipedia.org/wiki/Circadian_rhythm', 'Circadian rhythm - Wikipedia', wiki, at(1, 8)],
     ['https://en.wikipedia.org/wiki/Pomodoro_Technique', 'Pomodoro Technique - Wikipedia', wiki, at(2, 8)],
-    ['https://developer.chrome.com/docs/extensions', 'Chrome Extensions | Chrome for Developers', cr, at(4, 8)],
+    ['https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout', 'CSS grid layout - CSS | MDN', mdn, at(4, 8)],
     ['https://news.ycombinator.com/', 'Hacker News', 'https://news.ycombinator.com/favicon.ico', at(7, 8), group],
     ['https://en.wikipedia.org/wiki/Melbourne', 'Melbourne - Wikipedia', wiki, at(7, 8), group],
-    ['https://developer.chrome.com/docs/lighthouse', 'Lighthouse | Chrome for Developers', cr, at(7, 8), group],
+    ['https://en.wikipedia.org/wiki/Time_management', 'Time management - Wikipedia', wiki, at(7, 8), group],
     ['https://en.wikipedia.org/wiki/Getting_Things_Done', 'Getting Things Done - Wikipedia', wiki, at(30, 8)],
   ];
   const storage = { version: 2, items: {}, schedule: {} };
