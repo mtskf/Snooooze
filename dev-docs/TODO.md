@@ -24,10 +24,8 @@
 
 > 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
 
-- [ ] ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
+- [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
-- [ ] 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す
-  - Done when: 原因が特定され、割り当て済みのショートカットが Options に表示される（または仕様上の理由が記録されている）
 - [ ] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage）
   - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
 - [ ] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象）
@@ -37,6 +35,8 @@
 
 ### 💡 Low
 
+- [ ] 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す
+  - Done when: 原因が特定され、割り当て済みのショートカットが Options に表示される（または仕様上の理由が記録されている）
 - [ ] 💡 ✨ [L] **繰り返しの snooze** - 「毎週月曜 9:00」「平日の朝」のように、同じタブを決まった周期で開き直す。定番の要望で競合との差になる（推測。告知の反応やアンインストール理由で需要を確かめられれば理想）。対応: 復元したら次の `popTime` で同じ item を予約し直す形が素直だが、item のデータモデル（`snoooze_v2`）・`schedule` の再構築・バックアップ／import の互換・復元失敗時の扱いに触れるので、`ARCHITECTURE.md` / `SPEC.md` を読み、ADR を書いてから実装する。UI はポップアップの Pick Date に周期の選択を足すのが候補。options の一覧で繰り返しと分かる表示と、繰り返しの解除が要る
   - Done when: 周期どおりに開き直し、解除でき、既存データと import / export が壊れないことを unit test で pin し、SPEC と ADR が実装と一致している
 
