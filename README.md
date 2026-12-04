@@ -43,7 +43,7 @@ Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. C
 
 Hold `Shift` with any of these to snooze the whole window.
 
-The letters can be changed in Options. The popup shortcut is set by Chrome, at `chrome://extensions/shortcuts`.
+The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge).
 
 ## Development
 
@@ -80,6 +80,16 @@ How the extension works inside, and why it's built that way, is written up in [`
 4. Run `pnpm build`.
 5. Zip the contents of `dist`: `cd dist && zip -r ../release/snooooze-vX.Y.Z.zip .`
 6. Upload the zip from `release/` in the Chrome Web Store developer dashboard.
+7. Upload the same zip to Microsoft Edge Add-ons in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview): select the extension, upload the zip on its Packages page, then click Publish. Certification can take up to seven business days. Snooooze has not been run in Edge yet, so load the build there and try it before the first submission.
+
+Both stores take their title and summary from `public/_locales/` (ADR-032) and share one listing text per language (ADR-033):
+
+| Listing field | Source |
+| :-- | :-- |
+| Description | `docs/STORE_DESCRIPTION.txt`, `docs/STORE_DESCRIPTION.ja.txt` |
+| Search terms (Edge only) | `docs/STORE_SEARCH_TERMS.txt`, `docs/STORE_SEARCH_TERMS.ja.txt`, one term per line |
+| Promo tile and screenshots | `docs/store/` |
+| Privacy policy | https://mtskf.github.io/Snooooze/privacy.html |
 
 ## Support
 
