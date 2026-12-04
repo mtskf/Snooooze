@@ -24,7 +24,7 @@ interface SnoozedListProps {
 }
 
 // title is optional, and getStorageV2 doesn't retype it, so anything but a non-blank
-// string falls back to the URL (never "Delete undefined", never a crash on trim).
+// string falls back to the URL, for the row's link text and its Delete name alike.
 const tabName = (tab: SnoozedItemV2) =>
   (typeof tab.title === "string" && tab.title.trim()) || tab.url;
 
@@ -149,7 +149,7 @@ const SnoozedList = React.memo(
                                 onClick={() => onClearTab?.(tab)}
                                 className="text-sm truncate hover:underline block max-w-[350px] text-muted-foreground hover:text-foreground transition-colors"
                               >
-                                {tab.title}
+                                {tabName(tab)}
                               </a>
                             </div>
                             <Button
@@ -190,7 +190,7 @@ const SnoozedList = React.memo(
                             onClick={() => onClearTab?.(tab)}
                             className="text-sm font-medium truncate hover:underline block max-w-[400px]"
                           >
-                            {tab.title}
+                            {tabName(tab)}
                           </a>
                           <span className="text-xs text-muted-foreground flex gap-2">
                             <span>{getHostname(tab.url)}</span>

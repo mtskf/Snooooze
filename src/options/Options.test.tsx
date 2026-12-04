@@ -936,14 +936,38 @@ describe('Options', () => {
       expect(screen.queryByText('Failed to Restore Tabs')).not.toBeInTheDocument();
     });
   });
+  it('lists and searches tabs whose stored title is not a string, by their URL', async () => {
+    window.location.hash = '';
+    const base = snoozedDataV2.items['tab-1'];
+    currentSnoozedData = {
+      ...snoozedDataV2,
+      items: {
+        num: { ...base, id: 'num', url: 'https://numeric.example.com', title: 42 as unknown as string },
+        obj: { ...base, id: 'obj', url: 'https://object.example.com', title: {} as unknown as string },
+      },
+      schedule: { [base.popTime]: ['num', 'obj'] },
+    };
+
+    render(<Options />);
+    for (const url of ['https://numeric.example.com', 'https://object.example.com']) {
+      expect(await screen.findByRole('button', { name: `Delete ${url}` })).toBeInTheDocument();
+    }
+    for (const url of ['https://numeric.example.com', 'https://object.example.com']) {
+      fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: url } });
+      expect(await screen.findByRole('button', { name: `Delete ${url}` })).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /^Delete https:/ })).toHaveLength(1);
+    }
+  });
+
   it('keeps Export and Delete All reachable when an item throws while rendering, and recovers after Delete All', async () => {
     // React logs the caught render error
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     testGlobals.confirm = vi.fn().mockReturnValue(true);
-    // A stored title that is an object makes React throw when it renders the list
+    // An untitled item whose url is an object reaches React as a child and makes it throw
+    const { title: _omitted, ...untitled } = snoozedDataV2.items['tab-1'];
     currentSnoozedData = {
       ...snoozedDataV2,
-      items: { 'tab-1': { ...snoozedDataV2.items['tab-1'], title: {} as unknown as string } },
+      items: { 'tab-1': { ...untitled, url: {} as unknown as string } },
     };
 
     render(

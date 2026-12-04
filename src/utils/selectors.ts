@@ -50,7 +50,8 @@ export function filterByQuery(v2Data: StorageV2, query: string): StorageV2 {
 
   // Filter items by title or URL (AND condition: all keywords must match)
   for (const [id, item] of Object.entries(v2Data.items || {})) {
-    const title = (item.title || "").toLowerCase();
+    // Stored items aren't retyped, so a non-string title must not throw here
+    const title = typeof item.title === "string" ? item.title.toLowerCase() : "";
     const url = (item.url || "").toLowerCase();
 
     // All keywords must match in either title or URL
