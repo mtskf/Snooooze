@@ -128,8 +128,8 @@ export default function Popup() {
 
   const colors = getColorScheme(appearance);
   // A stored key that isn't a string could never be pressed, so no row shows it. Pick Date,
-  // Inbox and Settings have only ever read their first key; when it is empty, Pick Date is
-  // unbound and Inbox and Settings take their default keys.
+  // Inbox and Settings have only ever read their first key; when it is empty or not a string,
+  // Pick Date is unbound and Inbox and Settings take their default keys.
   const isString = (key: unknown): key is string => typeof key === "string";
   const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isString).filter((key) => key !== "");
   const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isString));

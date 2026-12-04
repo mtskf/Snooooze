@@ -192,6 +192,25 @@ describe('Popup', () => {
       await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
     });
 
+    // Before, a key press read the non-string first key and threw, so neither key worked
+    it('gives Inbox and Settings their default keys when the first stored key is not a string', async () => {
+      mockStoredSettings({ shortcuts: { 'snoozed-items': [7, 'Q'], settings: [7, 'Z'] } });
+      render(<Popup />);
+      await screen.findByText('L'); // settings have loaded
+
+      fireEvent.keyDown(window, { key: 'q' });
+      fireEvent.keyDown(window, { key: 'z' });
+      expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(window, { key: 'i' });
+      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: ',' });
+      expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/src/options/index.html#settings',
+      });
+    });
+
     it('keeps the popup usable when a stored shortcut is not a list', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       mockStoredSettings({ shortcuts: { tomorrow: 7 } });
