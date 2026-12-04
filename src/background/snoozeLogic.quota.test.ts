@@ -101,6 +101,37 @@ describe('repair that does not fit in storage', () => {
     expect(Object.hasOwn((store.snoooze_v2 as { items: object }).items, uuid(0))).toBe(false);
   });
 
+  it('a repeat cleanup that grows a valid store past the quota still moves the tabs, so each opens once', async () => {
+    // A daily and a weekly (Friday) tab share one due bucket. After the restore they move to
+    // two buckets (today 9:00 and Friday 9:00 UTC), which no longer fits.
+    const items: Record<string, SnoozedItemV2> = {};
+    // Off the hour, so no filler shares a bucket with the next occurrences
+    for (let i = 1; i <= N; i++) items[uuid(i)] = item(i, NOW + i * 3600000 + 1000);
+    const due = NOW - 1000;
+    items[uuid(100)] = { ...item(100, due), repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    items[uuid(101)] = { ...item(101, due), repeat: { days: [5], minute: 540 } };
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = { settings: { timezone: 'UTC' }, snoooze_v2: { version: 2, items, schedule } };
+    limit = bytes(store) + 5;
+
+    for (let n = 0; n < 2; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(2);
+    const stored = (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(stored[uuid(100)].popTime).toBe(Date.UTC(2021, 6, 1, 9, 0));
+    expect(stored[uuid(101)].popTime).toBe(Date.UTC(2021, 6, 2, 9, 0));
+    // Reads rebuild the schedule from the items, so the page and the alarm see the new times
+    const data = await getSnoozedTabsV2();
+    expect(data.schedule[Date.UTC(2021, 6, 1, 9, 0)]).toEqual([uuid(100)]);
+    expect(data.schedule[Date.UTC(2021, 6, 2, 9, 0)]).toEqual([uuid(101)]);
+    expect(storedItemCount()).toBe(N + 2);
+  });
+
   it('an unsaved whole-backup recovery does not reopen tabs on every alarm', async () => {
     // Stored items are unusable, so restore cleanup cannot shrink the stored value
     const items: Record<string, SnoozedItemV2> = {};

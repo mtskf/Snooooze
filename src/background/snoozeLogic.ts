@@ -523,7 +523,7 @@ async function completeRestore(ids: string[]): Promise<void> {
       }
       removeSnoozedTabV2(id, v2Data);
     }
-    await saveChanges(v2Data, ids);
+    await saveChanges(v2Data, ids, { patchValid: true });
   });
 }
 
@@ -561,13 +561,18 @@ async function removeItemsAndSave(pickIds: (v2Data: StorageV2) => string[]): Pro
  * read repairs it again, rebuilding the schedule from the items: a new or moved item is restored at
  * its popTime. Nothing is announced or backed up, since the repair itself is still not saved.
  * Rejects if the stored items are unusable (whole-backup repair) or even the patch does not fit.
+ *
+ * patchValid (restore cleanup only): patch a valid stored value too. Moving repeating items to
+ * new buckets can grow a valid store past the quota, and a cleanup that never commits reopens
+ * the tabs on every alarm. The patch leaves the stored schedule stale, so the next read repairs
+ * it like any other invalid value (with the recovery notice once that repair is saved).
  */
-async function saveChanges(v2Data: StorageV2, changedIds: string[]): Promise<void> {
+async function saveChanges(v2Data: StorageV2, changedIds: string[], { patchValid = false } = {}): Promise<void> {
   try {
     await saveStorageV2(v2Data);
   } catch (e) {
     const raw = (await storage.getLocal('snoooze_v2')).snoooze_v2;
-    if (!isPlainObject(raw) || !isPlainObject(raw.items) || validateSnoozedTabsV2(raw).valid) throw e;
+    if (!isPlainObject(raw) || !isPlainObject(raw.items) || (!patchValid && validateSnoozedTabsV2(raw).valid)) throw e;
     for (const id of changedIds) {
       if (Object.hasOwn(v2Data.items, id)) {
         // An own property even for an ID like "__proto__", which plain assignment would turn into a prototype
