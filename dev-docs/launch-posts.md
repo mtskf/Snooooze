@@ -21,7 +21,7 @@ Check each claim against the listing before posting. Do not add claims that are 
 - Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. Before that time the T preset is labelled "This morning" and means the same day; after it, "Tomorrow". "This evening" is shown only until the evening time. "This weekend" starts on Saturday by default (a saved setting with no Options control).
 - The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A preset key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs. P opens a calendar, and the snooze happens once a date is picked.
 - The posts below keep key details out on purpose, so they can't go stale or overpromise. Answer specifics in comments from this list.
-- Due tabs are reopened by a check on a one-minute `chrome.alarms` alarm (and one shortly after the browser starts), so "at the time you pick" means on the next check after that time, usually within a minute. Chrome can delay alarms, and checks skip while offline, so overdue tabs reopen on a later check once the browser is running and online.
+- The time you pick is when a tab becomes due. Due tabs are reopened by a check on a `chrome.alarms` alarm with a one-minute interval (plus one shortly after the browser starts). Chrome can delay alarms, and a check skips while offline or while another restore is running, so a due tab reopens on a later check while the browser is running and online. The posts say "after" the time, not "at" it.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
 ## Links
@@ -48,6 +48,7 @@ All from `docs/store/`, the same files as the store listing.
 ## Before posting
 
 - [ ] The store listing is live with the current version and screenshots.
+- [ ] The store listing says tabs open "at the time you pick"; the posts say "after" it (see the timing fact). Decide whether to align the listing too (a separate store-listing change).
 - [ ] The store listing and `docs/privacy.html` mention only the snoozed list as loading favicons; the failed-restore list does too. Align them before posting so the posts and the listing say the same.
 - [ ] Re-read the subreddit's rules on the day of posting. They change. When this was written (2026-12-04) they were checked only by Codex, not first-hand.
 - [ ] Show HN rules (read 2026-12-04, https://news.ycombinator.com/showhn.html): the title starts with "Show HN", it must be something you made and are around to discuss, and people can try it without signing up. Don't ask anyone to upvote or comment.
@@ -66,9 +67,9 @@ Tagline (60 characters max, this is 38):
 
 > Snooze a tab. It reopens when you say.
 
-Description (this is 238 characters; check the limit in the launch editor, which a reviewer reported as 500):
+Description (this is 223 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
-> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. Pick a time with one key press, or snooze a window's tabs together. Free and open source. No account, and your tabs stay on your computer.
+> Snooooze closes a tab and brings it back later: this evening, tomorrow, next Monday. Pick a time with one key press, or snooze a window's tabs together. Free and open source. No account, and your tabs stay on your computer.
 
 Gallery: `screenshot-1-snooze.png`, `screenshot-2-window.png`, `screenshot-3-list.png`, `screenshot-4-settings.png`, `screenshot-5-themes.png`. Thumbnail: the icon (`public/assets/icons/icon128.png`).
 
@@ -80,13 +81,13 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux) and pick a time with one key. The tab closes and comes back at that time. Hold Shift and the window's web pages go together, then come back together in a new window.
+> Press Cmd + . (Ctrl + . on Windows and Linux) and pick a time with one key. The tab closes, and Snooooze reopens it after that time. Hold Shift and the window's web pages go together, then come back together in a new window.
 >
 > A few things I cared about:
 >
 > - No account and no server. Your tabs are kept in the browser's storage on your own computer.
 > - Built for Manifest V3, Chrome's current extension platform.
-> - If you miss the snooze time, the tab reopens once Chrome is running and you're online.
+> - If the time passes while Chrome is closed or you're offline, the tab reopens on a later check, once Chrome is running and you're online.
 > - Export and import as JSON, so moving to a new computer is easy.
 >
 > It's free and MIT-licensed. I'd love to hear what's missing. I'm also thinking about repeating snoozes ("every Monday at 9"), so tell me if you'd use that.
@@ -103,11 +104,11 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week or a month), or open a calendar to pick a date. Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
+> You snooze a tab and it closes, then Snooooze reopens it after the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week or a month), or open a calendar to pick a date. Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
-> - Manifest V3: a service worker and `chrome.alarms`. If a tab comes due while Chrome is closed or the computer is asleep, it opens once Chrome is running and you're online.
+> - Manifest V3: a service worker and `chrome.alarms`. If a tab comes due while Chrome is closed or the computer is asleep, it reopens on a later check, once Chrome is running and you're online.
 > - No account, no server, no tracking. Your snoozed tabs stay on this computer. The extension's pages load site icons over HTTPS without sending a referrer.
 > - Permissions: `tabs`, `storage`, `alarms`, `notifications`.
 > - Options lists every snoozed tab, with search, open early, delete and undo. Export/import as JSON.
@@ -129,7 +130,7 @@ URL: https://github.com/mtskf/Snooooze (the README has "Add to Chrome" at the to
 
 First comment, posted straight after submitting. Write it yourself; the points below are what it should cover:
 
-> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks a preset time or opens a calendar, Shift snoozes the window's http/https tabs and brings them back together in a new window.
+> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it after a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks a preset time or opens a calendar, Shift snoozes the window's http/https tabs and brings them back together in a new window.
 >
 > I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The extension's own pages make one kind of network request: the saved tabs' favicons, in the snoozed list and the failed-restore list, over HTTPS with no referrer. (A restored tab loads its site, of course.)
 >
