@@ -28,9 +28,6 @@
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
 ### 💡 Low
 
-- [ ] 🚧 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す (branch: fix/options-shortcut-label-after-install)
-  - Done when: 原因が特定され、割り当て済みのショートカットが Options に表示される（または仕様上の理由が記録されている）
-  - 調査結果（PR #217）: ⌘. は割り当て済みではなかった。新規プロファイル 2 つで `commands.getAll` の shortcut は空、プロファイルにも binding が無く、`edge://extensions/shortcuts` の灰色の ⌘. はプレースホルダー（編集すると空）。Options の「Not set」は正しい。詳細は ADR-033。実際にキーを割り当てた時の確認は README の Edge 初回提出チェックに残す
 - [ ] 💡 ✨ [L] **繰り返しの snooze** - 「毎週月曜 9:00」「平日の朝」のように、同じタブを決まった周期で開き直す。定番の要望で競合との差になる（推測。告知の反応やアンインストール理由で需要を確かめられれば理想）。対応: 復元したら次の `popTime` で同じ item を予約し直す形が素直だが、item のデータモデル（`snoooze_v2`）・`schedule` の再構築・バックアップ／import の互換・復元失敗時の扱いに触れるので、`ARCHITECTURE.md` / `SPEC.md` を読み、ADR を書いてから実装する。UI はポップアップの Pick Date に周期の選択を足すのが候補。options の一覧で繰り返しと分かる表示と、繰り返しの解除が要る
   - Done when: 周期どおりに開き直し、解除でき、既存データと import / export が壊れないことを unit test で pin し、SPEC と ADR が実装と一致している
 
