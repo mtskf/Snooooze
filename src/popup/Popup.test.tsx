@@ -932,11 +932,14 @@ describe('Popup', () => {
       // No corner X: it would sit on the calendar's next-month button.
       expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
 
-      // Focus trap: Tab cycles inside the dialog instead of reaching the options behind it.
+      // Focus trap: Tab wraps at both ends instead of reaching the options behind it.
+      const first = within(dialog).getByText('Mock Calendar');
+      const last = within(dialog).getByRole('button', { name: 'Cancel' });
+      last.focus();
       await user.tab();
-      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      expect(first).toHaveFocus();
       await user.tab({ shift: true });
-      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      expect(last).toHaveFocus();
 
       // Escape must not reach window, where the popup closes itself on Escape. In a real
       // browser React re-renders between listeners, so the hook's isCalendarOpen guard
