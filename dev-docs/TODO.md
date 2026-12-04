@@ -24,7 +24,7 @@
 
 > 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
 
-- [ ] ⚠️ ✨ [S] **Microsoft Edge Add-ons 版を出す準備** - 同じビルドを Edge Add-ons にも出して露出を増やす。使っている API（storage / alarms / tabs / windows / notifications / commands / runtime）は Edge も対応しているはず（未検証）。対応: (a) Chrome Web Store 固定の URL や `chrome://` 前提の案内（ショートカット設定ページへの誘導など）を洗い出し、Edge で動くか確かめ、必要なら実行中のブラウザで出し分ける（Edge の UA は `Edg/`）、(b) README のリリース手順に Edge 用の手順（同じ zip を Partner Center に上げる）を足す、(c) Edge 用の掲載文はストア掲載の最適化の素材を流用する（Edge の文字数制限に合わせる）。Edge は手元に無いので、Edge 固有で確かめられなかった点は PR に書く。Partner Center の登録と提出はこの entry に含めない（人の GO で行う）
+- [ ] 🚧 ⚠️ ✨ [S] **Microsoft Edge Add-ons 版を出す準備** - 同じビルドを Edge Add-ons にも出して露出を増やす。使っている API（storage / alarms / tabs / windows / notifications / commands / runtime）は Edge も対応しているはず（未検証）。対応: (a) Chrome Web Store 固定の URL や `chrome://` 前提の案内（ショートカット設定ページへの誘導など）を洗い出し、Edge で動くか確かめ、必要なら実行中のブラウザで出し分ける（Edge の UA は `Edg/`）、(b) README のリリース手順に Edge 用の手順（同じ zip を Partner Center に上げる）を足す、(c) Edge 用の掲載文はストア掲載の最適化の素材を流用する（Edge の文字数制限に合わせる）。Edge は手元に無いので、Edge 固有で確かめられなかった点は PR に書く。Partner Center の登録と提出はこの entry に含めない（人の GO で行う） (branch: chore/prepare-edge-addons)
   - Done when: store に依存する URL と文言の扱いが決まって直っており、README に Edge の手順がある
 - [ ] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage）
   - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
