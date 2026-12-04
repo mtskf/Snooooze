@@ -397,13 +397,57 @@ describe('SnoozedList', () => {
       render(<SnoozedList timezone="UTC" dayGroups={groupDayGroups} onRestoreGroup={onRestoreGroup} onClearGroup={vi.fn()} />);
 
       await user.tab();
-      // Day and time tell groups apart; no count, since a search may show only some tabs
-      // of a group that Restore opens in full
-      expect(screen.getByRole('button', { name: 'Restore Window Group, Sunday, December 31, 9:06 AM' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: /^Restore Window Group, / })).toHaveFocus();
       await user.keyboard('{Enter}');
       expect(onRestoreGroup).toHaveBeenCalledTimes(1);
       expect(onRestoreGroup).toHaveBeenCalledWith('g1');
-      expect(screen.getByRole('button', { name: 'Delete window group' })).toBeInTheDocument();
+    });
+
+    it('names each group\'s buttons by its day and time, and acts on that group only', async () => {
+      const user = userEvent.setup();
+      const onRestoreGroup = vi.fn();
+      const onClearGroup = vi.fn();
+      // Explicit UTC instants (noon for the day), so the names don't depend on the host zone
+      const at = (day: number) => Date.UTC(2024, 0, day, 9, 30);
+      const dayOf = (day: number, groupId: string) => ({
+        key: `d${day}`,
+        date: new Date(Date.UTC(2024, 0, day, 12)),
+        displayItems: [{
+          type: 'group' as const, groupId, popTime: at(day),
+          groupItems: [{ ...groupTab(`${groupId}-tab`, 'Tab'), groupId, popTime: at(day) }],
+        }],
+      });
+      render(
+        <SnoozedList
+          timezone="UTC"
+          // Same clock time, different days: no count in the name, as under a search the
+          // list shows only some tabs of a group that Restore opens in full
+          dayGroups={[dayOf(10, 'g1'), dayOf(11, 'g2')]}
+          onRestoreGroup={onRestoreGroup}
+          onClearGroup={onClearGroup}
+        />
+      );
+
+      screen.getByRole('button', { name: 'Restore Window Group, Thursday, January 11, 9:30 AM' }).focus();
+      await user.keyboard('{Enter}');
+      expect(onRestoreGroup).toHaveBeenCalledWith('g2');
+
+      await user.click(screen.getByRole('button', { name: 'Delete Window Group, Wednesday, January 10, 9:30 AM' }));
+      expect(onClearGroup).toHaveBeenCalledWith('g1', expect.any(Array));
+      expect(onRestoreGroup).toHaveBeenCalledTimes(1); // Delete doesn't also restore
+    });
+
+    it('keeps the list up when a stored title is not a string', () => {
+      // getStorageV2 doesn't retype items, and validateTabEntry accepts a numeric title
+      const numeric = { ...groupTab('num', 'x'), title: 42 as unknown as string, groupId: undefined };
+      render(
+        <SnoozedList
+          timezone="UTC"
+          dayGroups={[{ ...groupDayGroups[0], displayItems: [{ type: 'tab' as const, data: numeric }] }]}
+          onClearTab={vi.fn()}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Delete https://example.com/num' })).toBeInTheDocument();
     });
 
     it('shows a grouped tab delete button when it has keyboard focus', () => {

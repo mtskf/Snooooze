@@ -21,8 +21,10 @@ interface SnoozedListProps {
   empty?: React.ReactNode;
 }
 
-// title is optional in storage, so fall back to the URL rather than "Delete undefined".
-const tabName = (tab: SnoozedItemV2) => tab.title?.trim() || tab.url;
+// title is optional, and getStorageV2 doesn't retype it, so anything but a non-blank
+// string falls back to the URL (never "Delete undefined", never a crash on trim).
+const tabName = (tab: SnoozedItemV2) =>
+  (typeof tab.title === "string" && tab.title.trim()) || tab.url;
 
 const SnoozedList = React.memo(
   ({
@@ -61,29 +63,31 @@ const SnoozedList = React.memo(
               {displayItems.map((item, index) => {
                 if (item.type === "group") {
                   const { groupId, groupItems } = item;
+                  // Day and time tell groups apart for both header buttons. No count: under a
+                  // search groupItems holds only the matches, while Restore opens the whole group.
+                  const groupName = `Window Group, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`;
                   return (
                     <Card
                       key={`${groupId}-${index}`}
                       className="p-0 bg-card hover:bg-accent/5 transition-colors overflow-hidden"
                     >
                       {/* Group Header - Styled like a Snoozed Tab Item. A real button (not a
-                          clickable div) so the group can be restored from the keyboard; the
-                          delete button sits beside it because buttons can't nest. */}
+                          clickable div) so the group can be restored from the keyboard. It spans
+                          the whole header, as the old clickable div did, and Delete is laid over
+                          its right end because buttons can't nest. */}
                       <div
                         className={cn(
-                          "flex flex-row items-stretch justify-between border-b border-border/40",
+                          "relative border-b border-border/40",
                           onRestoreGroup && "hover:bg-accent/10 transition-colors"
                         )}
                       >
                         <button
                           type="button"
                           disabled={!onRestoreGroup}
-                          // Day and time tell groups apart. No count: under a search groupItems holds
-                          // only the matches, while Restore opens the whole group.
-                          aria-label={`Restore Window Group, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`}
+                          aria-label={`Restore ${groupName}`}
                           onClick={() => onRestoreGroup?.(groupId)}
-                          // p-3 lives on the button so the whole header (bar Delete) restores, as the old clickable div did
-                          className="flex flex-1 items-center gap-3 p-3 text-left enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+                          // pr-14 keeps the text clear of the Delete button on top
+                          className="flex w-full items-center gap-3 p-3 pr-14 text-left enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
                         >
                           {/* Icon Facade */}
                           <div className="w-4 h-4 ml-1 flex items-center justify-center bg-muted/40 text-foreground rounded-[2px]">
@@ -104,10 +108,10 @@ const SnoozedList = React.memo(
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label="Delete window group"
+                            aria-label={`Delete ${groupName}`}
                             onClick={() => onClearGroup(groupId, groupItems)}
                             className={cn(
-                              "h-8 w-8 self-center mr-3 text-muted-foreground transition-colors",
+                              "absolute right-3 top-1/2 -translate-y-1/2 h-8 w-8 text-muted-foreground transition-colors",
                               deleteHoverStyle
                             )}
                           >
