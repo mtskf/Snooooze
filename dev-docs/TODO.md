@@ -26,8 +26,6 @@
 
 - [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
-- [ ] 🚧 ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage） (branch: feat/one-time-review-prompt)
-  - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
 - [ ] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象）
   - Done when: install で 1 回開き update では開かないことを unit test で pin し、E2E check の結果を PR に記録
 - [ ] ⚠️ ✨ [S] **公開告知の下書き** - ストア掲載の最適化が merge された後にやる。Product Hunt・Reddit（r/productivity、r/chrome_extensions。各 subreddit の自己宣伝ルールを確認）・Show HN の投稿文を `dev-docs/launch-posts.md` に書く。切り口は「MV3 対応・アカウント不要・タブのデータを外に送らない」。投稿自体はこの entry に含めない（人のアカウントで、GO を取ってから行う）
