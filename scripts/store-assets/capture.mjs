@@ -67,6 +67,8 @@ async function waitFor(fn, label) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
+// Every command settles: with Chrome's reply, when the socket closes, or after 30 s,
+// so a target that dies mid-command cannot hang the run before Chrome is killed.
 async function connect(wsUrl) {
   const ws = new WebSocket(wsUrl);
   const pending = new Map();
@@ -76,11 +78,25 @@ async function connect(wsUrl) {
     pending.get(m.id)?.(m);
     pending.delete(m.id);
   };
-  await new Promise((r) => { ws.onopen = r; });
+  await new Promise((res, rej) => {
+    ws.onopen = res;
+    ws.onclose = () => rej(new Error(`could not connect to ${wsUrl}`));
+  });
+  ws.onclose = () => {
+    for (const settle of pending.values()) settle({ error: { message: 'connection closed' } });
+    pending.clear();
+  };
   return {
     send: (method, params = {}) => new Promise((res, rej) => {
-      pending.set(++id, (m) => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result)));
-      ws.send(JSON.stringify({ id, method, params }));
+      const n = ++id;
+      const timer = setTimeout(() => { pending.delete(n); rej(new Error(`${method}: no reply in 30 s`)); }, 30000);
+      pending.set(n, (m) => {
+        clearTimeout(timer);
+        if (m.error) rej(new Error(`${method}: ${m.error.message}`));
+        else res(m.result);
+      });
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id: n, method, params }));
+      else { clearTimeout(timer); pending.delete(n); rej(new Error(`${method}: connection closed`)); }
     }),
     close: () => ws.close(),
   };
