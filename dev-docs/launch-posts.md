@@ -21,7 +21,7 @@ Check each claim against the listing before posting. Do not add claims that are 
 - Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. Before that time the T preset is labelled "This morning" and means the same day; after it, "Tomorrow". "This evening" is shown only until the evening time. "This weekend" starts on Saturday by default (a saved setting with no Options control).
 - The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A preset key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs. P opens a calendar, and the snooze happens once a date is picked.
 - The posts below keep key details out on purpose, so they can't go stale or overpromise. Answer specifics in comments from this list.
-- Due tabs are reopened by a check that runs every minute (and shortly after the browser starts), so "at the time you pick" means within about a minute. Overdue tabs reopen on the first check while the browser is running and online.
+- Due tabs are reopened by a check on a one-minute `chrome.alarms` alarm (and one shortly after the browser starts), so "at the time you pick" means on the next check after that time, usually within a minute. Chrome can delay alarms, and checks skip while offline, so overdue tabs reopen on a later check once the browser is running and online.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
 ## Links
@@ -138,7 +138,7 @@ First comment, posted straight after submitting. Write it yourself; the points b
 > - MV3 service workers stop when idle, so a snooze can't live in a timer. Each snoozed item's due time is stored, and a periodic `chrome.alarms` check reopens the due ones. Tabs that came due while the laptop was asleep reopen on a later check, once Chrome is running and online.
 > - Every read and write of the snoozed-tab records goes through one promise-chain lock, so a snooze from the popup and a restore from the alarm can't overwrite each other.
 > - A tab is closed only after its snooze has been written.
-> - The snoozed-tab records are validated on every read, with a backup to recover from if they're damaged.
+> - The snoozed-tab records are validated on every read. The extension repairs what it can and uses its local backup when a usable copy is there.
 >
 > Store: https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk
 >
