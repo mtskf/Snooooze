@@ -22,6 +22,17 @@
 
 ### ⚠️ Medium
 
+> 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
+
+- [ ] ⚠️ ✨ [M] **ストア掲載の最適化（ASO）** - store の検索で見つかるよう掲載素材を作り直す。今のタイトルは `Snooooze` だけで検索語を含まない。対応: (a) store 用タイトル（例「Snooooze – Snooze Tabs & Reopen Later」。CWS のキーワード詰め込み禁止に触れない範囲で。manifest の `name` を変えるかは判断して PR に理由を書く）と 132 字以内の短い説明、(b) 実ビルドから撮った 1280×800 のスクリーンショット 3〜5 枚（1 枚目で「タブを閉じる → 指定時刻に戻る」が伝わる）と 440×280 の promo tile、(c) 掲載文の日本語版。素材は `docs/STORE_DESCRIPTION.txt` の隣にまとめる。CWS へのアップロードと提出はこの entry に含めない（v0.3.5 の審査明けに説明文の更新とまとめて人の GO で行う）
+  - Done when: 英日の掲載文・スクリーンショット・promo tile が repo にあり、拡張の実際の挙動と食い違わない
+- [ ] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ。外部送信や計測は足さない（カウントは端末内の storage）
+  - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
+- [ ] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象）
+  - Done when: install で 1 回開き update では開かないことを unit test で pin し、E2E check の結果を PR に記録
+- [ ] ⚠️ ✨ [S] **公開告知の下書き** - ストア掲載の最適化が merge された後にやる。Product Hunt・Reddit（r/productivity、r/chrome_extensions。各 subreddit の自己宣伝ルールを確認）・Show HN の投稿文を `dev-docs/launch-posts.md` に書く。切り口は「MV3 対応・アカウント不要・タブのデータを外に送らない」。投稿自体はこの entry に含めない（人のアカウントで、GO を取ってから行う）
+  - Done when: 3 媒体分の下書きがあり、掲載文・スクリーンショットと内容が揃っている
+
 ### 💡 Low
 
 - [ ] 💡 🔧 [S] **キーボードフックの依存配列** - `useKeyboardNavigation.ts:182-196` が `isCalendarOpen` を deps に含まず、`displayItems` とハンドラーが毎 render 新しいことで偶然動いている（毎 render リスナーを張り直す）。対応: deps に追加し、memo 化するか ref 経由で最新値を読む
