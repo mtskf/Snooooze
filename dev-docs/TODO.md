@@ -32,6 +32,8 @@
   - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
 - [ ] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象）
   - Done when: install で 1 回開き update では開かないことを unit test で pin し、E2E check の結果を PR に記録
+- [ ] ⚠️ ✨ [S] **アンインストール時に理由を聞くページ** - なぜ離れたかを知って、次に直すものを決める。対応: `runtime.setUninstallURL` で、アンインストール後に 1 問だけの短いページ（選択肢＋自由記述、任意）を開く。計測やトラッキングは入れず、本人が送った回答だけを受け取る。ページの置き場所（`docs/` の GitHub Pages）と回答の受け取り方（JS を足さないサイトの方針 = DECISIONS.md の該当 ADR に合う方法。外部フォームを使うならプライバシーポリシーへの追記も）は判断して PR に理由を書く。告知で人が来る前に入れたい
+  - Done when: install / update 時に uninstall URL が設定されることを unit test で pin し、ページが build・公開物に含まれ、プライバシーポリシーと矛盾しない
 - [ ] ⚠️ ✨ [S] **公開告知の下書き** - ストア掲載の最適化が merge された後にやる。Product Hunt・Reddit（r/productivity、r/chrome_extensions。各 subreddit の自己宣伝ルールを確認）・Show HN の投稿文を `dev-docs/launch-posts.md` に書く。切り口は「MV3 対応・アカウント不要・タブのデータを外に送らない」。投稿自体はこの entry に含めない（人のアカウントで、GO を取ってから行う）
   - Done when: 3 媒体分の下書きがあり、掲載文・スクリーンショットと内容が揃っている
 
