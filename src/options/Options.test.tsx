@@ -2,6 +2,7 @@ import { render, screen, waitFor, act, fireEvent, within } from '@testing-librar
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SnoozedTabsResponse } from '@/types';
 import { toast } from 'sonner';
+import userEvent from '@testing-library/user-event';
 
 // Access globalThis with a type that allows mock assignments
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -812,6 +813,104 @@ describe('Options', () => {
 
     await waitFor(() => expect(testGlobals.alert).toHaveBeenCalledWith("Couldn't delete snoozed tabs: storage locked"));
     consoleError.mockRestore();
+  });
+
+  describe('welcome after install', () => {
+    const setSearch = (search: string) => {
+      Object.defineProperty(window, 'location', {
+        value: { search, pathname: '/src/options/index.html', hash: '' },
+        writable: true,
+      });
+    };
+
+    beforeEach(() => {
+      testGlobals.history.replaceState = vi.fn();
+    });
+
+    afterEach(() => setSearch(''));
+
+    it('shows the welcome with the shortcut when opened with ?welcome', async () => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
+    });
+
+    it('lets Tab reach the welcome buttons first, and Got it hands focus to the selected tab', async () => {
+      setSearch('?welcome');
+      const user = userEvent.setup();
+      render(<Options />);
+      await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+
+      expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Open Settings' })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveFocus();
+    });
+
+    it.each([
+      ['a shortcut', [{ name: '_execute_action', shortcut: '⌘.' }]],
+      ['no shortcut', []],
+    ])('starts on a web page with %s, since the popup cannot snooze this extension page', async (_label, cmds) => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) => callback(cmds));
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      if (cmds.length) await within(welcome).findByText('⌘.');
+      expect(within(welcome).getByText(/^Go to a web page/)).toBeInTheDocument();
+    });
+
+    it('points to the puzzle-piece menu when Chrome reports no shortcut', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(within(welcome).getByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
+      expect(welcome.querySelector('kbd')).toBeNull();
+    });
+
+    it('does not show the welcome without ?welcome', async () => {
+      render(<Options />);
+      await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+
+      expect(screen.queryByRole('region', { name: 'Welcome to Snooooze' })).not.toBeInTheDocument();
+    });
+
+    it('opens the Settings tab from the welcome', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Settings' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true'));
+    });
+
+    it('hides the welcome on Got it and drops ?welcome so a reload does not bring it back', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      const gotIt = await screen.findByRole('button', { name: 'Got it' });
+      await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+      testGlobals.chrome.storage.local.set.mockClear();
+      testGlobals.chrome.runtime.sendMessage.mockClear();
+      fireEvent.click(gotIt);
+
+      expect(screen.queryByRole('region', { name: 'Welcome to Snooooze' })).not.toBeInTheDocument();
+      // Nothing is stored: the param is the only state
+      expect(testGlobals.chrome.storage.local.set).not.toHaveBeenCalled();
+      expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+      expect(testGlobals.history.replaceState).toHaveBeenCalledWith({}, '', '/src/options/index.html');
+      // Focus carries on from the selected tab instead of falling back to the page
+      expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveFocus();
+    });
   });
 
   describe('FailedTabsDialog integration', () => {

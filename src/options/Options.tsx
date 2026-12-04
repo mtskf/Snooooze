@@ -41,6 +41,7 @@ import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { storage, commands } from "@/utils/ChromeApi";
 import FailedTabsDialog from "./FailedTabsDialog";
 import ReviewPrompt from "./ReviewPrompt";
+import WelcomeCard from "./WelcomeCard";
 import { clearAllSnoozedTabs, exportSnoozedTabs } from "./dataActions";
 import {
   filterByQuery,
@@ -72,10 +73,18 @@ export default function Options() {
     const hash = window.location.hash.slice(1);
     return hash === "settings" ? "settings" : "snoozed-tabs";
   });
+  // The service worker opens this page with ?welcome on a first install
+  const [showWelcome, setShowWelcome] = useState(
+    () => new URLSearchParams(window.location.search).has("welcome")
+  );
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const tabListRef = React.useRef<HTMLDivElement>(null);
+
+  // Prompts sit just above the tabs, so when one closes, keyboard focus carries on from the selected tab
+  const focusSelectedTab = () =>
+    tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
 
   const fetchSnoozedTabs = useCallback(async () => {
     try {
@@ -289,6 +298,13 @@ export default function Options() {
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
   const isSearching = searchQuery.trim() !== "";
 
+  // Dropping the param keeps a reload from showing it again
+  const dismissWelcome = () => {
+    focusSelectedTab();
+    setShowWelcome(false);
+    window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+  };
+
   const clearSearch = () => {
     setSearchQuery("");
     searchInputRef.current?.focus();
@@ -334,10 +350,15 @@ export default function Options() {
         </Alert>
       )}
 
-      <ReviewPrompt
-        // The prompt sits just above the tabs, so keyboard focus carries on from the selected one
-        returnFocus={() => tabListRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()}
-      />
+      {showWelcome && (
+        <WelcomeCard
+          shortcut={extensionShortcut}
+          onOpenSettings={() => setActiveTab("settings")}
+          onDismiss={dismissWelcome}
+        />
+      )}
+
+      <ReviewPrompt returnFocus={focusSelectedTab} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList ref={tabListRef} className="mb-4 bg-secondary">
@@ -374,7 +395,8 @@ export default function Options() {
                       }
                     }}
                     className="pl-8 pr-8 h-9 text-xs"
-                    autoFocus
+                    // Not while the welcome shows: Tab must reach its buttons first
+                    autoFocus={!showWelcome}
                   />
                   {searchQuery && (
                     <button

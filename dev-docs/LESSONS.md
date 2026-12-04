@@ -27,6 +27,7 @@ Key insights and patterns learned during development. Read this before starting 
 
 ## 🧪 Testing & Process
 - **Global Stubbing**: Use `vi.stubGlobal` / `vi.unstubAllGlobals` in tests to prevent state leakage (e.g. `chrome` object).
+- **onInstalled in a test browser** (Chrome for Testing 147, `--load-extension`): a first launch fires `reason: "install"` as in the store. Relaunching the same profile with a bumped version fired `install` again and opened a second welcome tab, and `chrome.runtime.reload()` disables the extension (disable reason `1<<24`), so neither one tests the update path. Check update behaviour with Load unpacked plus the Reload button in Developer mode.
 - **Timezone Tests**: Vitest does not pin `TZ`. Use `OTHER_TZ` from `src/test/timezones.ts` as `settings.timezone` so code that wrongly reads the system zone fails on any machine.
 - **DOM Requirements**: UI components (Popup, Options) need `jsdom` environment.
 - **PR Checks**: Verify PR status before pushing follow-ups to avoid working on merged branches.
