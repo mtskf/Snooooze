@@ -19,63 +19,6 @@ export const DEFAULT_SETTINGS = {
   "weekend-begin": 6,
 } as const;
 
-export const SNOOZE_ACTIONS = [
-  { id: "later-today", label: "Later today" },
-  { id: "this-evening", label: "This evening" },
-  { id: "tomorrow", label: "Tomorrow / This morning (after midnight)", settingsLabel: true },
-  { id: "this-weekend", label: "This weekend / Next weekend (during weekend)", settingsLabel: true },
-  { id: "next-monday", label: "Next Monday" },
-  { id: "in-a-week", label: "In a week" },
-  { id: "in-a-month", label: "In a month" },
-  { id: "pick-date", label: "Pick Date" },
-] as const;
-
-// Default (monochromatic gradient)
-export const DEFAULT_COLORS = {
-  "later-today": "text-sky-300",
-  "this-evening": "text-sky-400",
-  tomorrow: "text-blue-400",
-  "this-weekend": "text-blue-500",
-  "next-monday": "text-blue-600",
-  "in-a-week": "text-indigo-500",
-  "in-a-month": "text-indigo-600",
-  "pick-date": "text-[#6540E9]",
-} as const;
-
-// Vivid (semantic colors)
-export const VIVID_COLORS = {
-  "later-today": "text-[#22D3EE]",    // Cyan
-  "this-evening": "text-[#A78BFA]",   // Purple
-  tomorrow: "text-[#4F8CFF]",         // Blue
-  "this-weekend": "text-[#22C55E]",   // Green
-  "next-monday": "text-[#FACC15]",    // Yellow
-  "in-a-week": "text-[#4F8CFF]",      // Blue
-  "in-a-month": "text-[#A78BFA]",     // Purple
-  "pick-date": "text-[#22D3EE]",      // Cyan
-  "delete": "text-[#F43F5E]",         // Rose
-} as const;
-
-// Warm Heatmap (activity-based warmth)
-export const HEATMAP_COLORS = {
-  "later-today": "text-[#FF2F6D]",    // Critical
-  "this-evening": "text-[#FF3B3B]",   // Very Hot
-  tomorrow: "text-[#FF5C1A]",         // Hot
-  "this-weekend": "text-[#FF8C1A]",   // Warm
-  "next-monday": "text-[#FF8C1A]",    // Warm
-  "in-a-week": "text-[#FFB703]",      // Warm Start
-  "in-a-month": "text-[#FFB703]/75",  // Warm Start (Dim)
-  "pick-date": "text-[#FF8C1A]/60",   // Neutral (Escape)
-  "delete": "text-[#FF2F6D]",         // Critical
-} as const;
-
-// Hover colour of the delete buttons, per appearance. Spelled out in full because Tailwind only
-// generates class names it finds literally in the source, never ones assembled at runtime
-export const DELETE_HOVER_CLASSES = {
-  default: "hover:text-destructive",
-  vivid: "hover:text-[#F43F5E]",
-  heatmap: "hover:text-[#FF2F6D]",
-} as const;
-
 // Allowlist, not blocklist: any other scheme (chrome:, javascript:, data:, ...) can't be
 // reopened by tabs.create and would fail on every retry. No ftp: since Chrome dropped FTP (M95)
 export const RESTORABLE_PROTOCOLS = ['http:', 'https:'] as const;

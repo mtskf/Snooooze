@@ -4,31 +4,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useKeyboardNavigation } from './useKeyboardNavigation';
 import type { Scope } from '../components/ScopeSelector';
 
-interface SnoozeItem {
+interface Row {
   id: string;
   shortcuts: string[];
 }
 
 interface HarnessProps {
-  items: SnoozeItem[];
+  rows: Row[];
   initialScope?: Scope;
   initialCalendarOpen?: boolean;
-  pickDateShortcut?: string | null;
-  snoozedItemsShortcut?: string | null;
-  settingsShortcut?: string | null;
   handlers: {
-    handleSnoozeWithScope: (id: string, scope: Scope) => void;
+    onActivate: (id: string, scope: Scope) => void;
     handleOneMinuteSnooze: (scope: Scope) => void;
   };
 }
 
 function Harness({
-  items,
+  rows,
   initialScope = 'selected',
   initialCalendarOpen = false,
-  pickDateShortcut = null,
-  snoozedItemsShortcut = null,
-  settingsShortcut = null,
   handlers,
 }: HarnessProps) {
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -36,61 +30,49 @@ function Harness({
   const [isShiftHeld, setShiftHeld] = useState(false);
   const scope: Scope = isShiftHeld ? 'window' : selectedScope;
   const [isCalendarOpen, setIsCalendarOpen] = useState(initialCalendarOpen);
-  const [calendarScope, setCalendarScope] = useState<Scope>('selected');
 
   useKeyboardNavigation({
-    items,
+    bindings: rows,
+    // Like the popup, activating Pick Date opens the calendar
+    onActivate: (id, activeScope) => {
+      handlers.onActivate(id, activeScope);
+      if (id === 'pick-date') setIsCalendarOpen(true);
+    },
     optionsRef,
     setShiftHeld,
     selectScope: setSelectedScope,
     scope,
-    handleSnoozeWithScope: handlers.handleSnoozeWithScope,
     handleOneMinuteSnooze: handlers.handleOneMinuteSnooze,
-    setIsCalendarOpen,
-    setCalendarScope,
     isCalendarOpen,
-    pickDateShortcut,
-    snoozedItemsShortcut,
-    settingsShortcut,
   });
 
   return (
     <div>
       <div ref={optionsRef}>
-        {items.map((item) => (
-          <button key={item.id}>{item.id}</button>
+        {rows.map((row) => (
+          <button key={row.id}>{row.id}</button>
         ))}
       </div>
       <div data-testid="scope">{scope}</div>
       <div data-testid="calendar-open">{String(isCalendarOpen)}</div>
-      <div data-testid="calendar-scope">{calendarScope}</div>
       <input data-testid="input" />
     </div>
   );
 }
 
-const baseItems: SnoozeItem[] = [
+const baseRows: Row[] = [
   { id: 'later', shortcuts: ['L'] },
   { id: 'tomorrow', shortcuts: ['T'] },
 ];
+const withPickDate: Row[] = [...baseRows, { id: 'pick-date', shortcuts: ['D'] }];
 
 const getHandlers = () => ({
-  handleSnoozeWithScope: vi.fn(),
+  onActivate: vi.fn(),
   handleOneMinuteSnooze: vi.fn(),
 });
 
 beforeEach(() => {
   vi.restoreAllMocks();
-
-  globalThis.chrome = {
-    runtime: {
-      openOptionsPage: vi.fn(),
-      getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
-    },
-    tabs: {
-      create: vi.fn(),
-    },
-  } as unknown as typeof chrome;
 
   vi.spyOn(window, 'close').mockImplementation(() => {});
 });
@@ -100,7 +82,7 @@ describe('useKeyboardNavigation', () => {
     const handlers = getHandlers();
     render(
       <Harness
-        items={baseItems}
+        rows={baseRows}
         handlers={handlers}
       />
     );
@@ -126,7 +108,7 @@ describe('useKeyboardNavigation', () => {
   });
 
   it('enters the options at the bottom on ArrowUp', () => {
-    render(<Harness items={baseItems} handlers={getHandlers()} />);
+    render(<Harness rows={baseRows} handlers={getHandlers()} />);
 
     fireEvent.keyDown(window, { key: 'ArrowUp' });
 
@@ -134,7 +116,7 @@ describe('useKeyboardNavigation', () => {
   });
 
   it('leaves arrow keys to a focused input', () => {
-    render(<Harness items={baseItems} handlers={getHandlers()} />);
+    render(<Harness rows={baseRows} handlers={getHandlers()} />);
 
     const input = screen.getByTestId('input');
     input.focus();
@@ -143,45 +125,38 @@ describe('useKeyboardNavigation', () => {
     expect(input).toHaveFocus();
   });
 
-  it('honors shortcut key for pick date', () => {
+  it('activates the row whose key is pressed', () => {
     const handlers = getHandlers();
-    render(
-      <Harness
-        items={baseItems}
-        handlers={handlers}
-        pickDateShortcut="D"
-      />
-    );
+    render(<Harness rows={withPickDate} handlers={handlers} />);
 
     fireEvent.keyDown(window, { key: 'd' });
-    expect(screen.getByTestId('calendar-open')).toHaveTextContent('true');
+    expect(handlers.onActivate).toHaveBeenCalledWith('pick-date', 'selected');
   });
 
-  it('honors shortcut keys for snoozed items and settings', () => {
+  it('gives a key shared by two bindings to the first', () => {
     const handlers = getHandlers();
-    render(
-      <Harness
-        items={baseItems}
-        handlers={handlers}
-        snoozedItemsShortcut="S"
-        settingsShortcut="G"
-      />
-    );
+    render(<Harness rows={[{ id: 'first', shortcuts: ['K'] }, { id: 'second', shortcuts: ['K'] }]} handlers={handlers} />);
 
-    fireEvent.keyDown(window, { key: 's' });
-    expect(chrome.runtime.openOptionsPage).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'k' });
 
-    fireEvent.keyDown(window, { key: 'g' });
-    expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: 'chrome-extension://test/src/options/index.html#settings',
-    });
+    expect(handlers.onActivate).toHaveBeenCalledTimes(1);
+    expect(handlers.onActivate).toHaveBeenCalledWith('first', 'selected');
+  });
+
+  it('matches a key stored in lower case', () => {
+    const handlers = getHandlers();
+    render(<Harness rows={[{ id: 'lower', shortcuts: ['k'] }]} handlers={handlers} />);
+
+    fireEvent.keyDown(window, { key: 'K' });
+
+    expect(handlers.onActivate).toHaveBeenCalledWith('lower', 'selected');
   });
 
   it('closes the window on Escape when calendar is closed', () => {
     const handlers = getHandlers();
     render(
       <Harness
-        items={baseItems}
+        rows={baseRows}
         handlers={handlers}
       />
     );
@@ -194,7 +169,7 @@ describe('useKeyboardNavigation', () => {
     const handlers = getHandlers();
     render(
       <Harness
-        items={baseItems}
+        rows={baseRows}
         handlers={handlers}
       />
     );
@@ -203,14 +178,14 @@ describe('useKeyboardNavigation', () => {
     expect(screen.getByTestId('scope')).toHaveTextContent('window');
 
     fireEvent.keyDown(window, { key: 'l', shiftKey: true });
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('later', 'window');
+    expect(handlers.onActivate).toHaveBeenCalledWith('later', 'window');
 
     fireEvent.keyUp(window, { key: 'Shift' });
     expect(screen.getByTestId('scope')).toHaveTextContent('selected');
   });
 
   it('returns to the window scope when Shift is released after choosing Window', () => {
-    render(<Harness items={baseItems} handlers={getHandlers()} />);
+    render(<Harness rows={baseRows} handlers={getHandlers()} />);
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     fireEvent.keyDown(window, { key: 'Shift' });
@@ -220,7 +195,7 @@ describe('useKeyboardNavigation', () => {
   });
 
   it('keeps a scope chosen while Shift is held after Shift is released', () => {
-    render(<Harness items={baseItems} initialScope="window" handlers={getHandlers()} />);
+    render(<Harness rows={baseRows} initialScope="window" handlers={getHandlers()} />);
 
     fireEvent.keyDown(window, { key: 'Shift' });
     fireEvent.keyDown(window, { key: 'ArrowLeft', shiftKey: true });
@@ -238,18 +213,18 @@ describe('useKeyboardNavigation', () => {
     ['8', '(', 'Digit8'],
   ])('snoozes the window on Shift+%s whatever symbol it types (%s)', (digit, symbol, code) => {
     const handlers = getHandlers();
-    render(<Harness items={[{ id: 'digit', shortcuts: [digit] }]} handlers={handlers} />);
+    render(<Harness rows={[{ id: 'digit', shortcuts: [digit] }]} handlers={handlers} />);
 
     fireEvent.keyDown(window, { key: symbol, code, shiftKey: true });
 
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('digit', 'window');
+    expect(handlers.onActivate).toHaveBeenCalledWith('digit', 'window');
   });
 
   it('still fires a symbol shortcut saved on a digit-row key', () => {
     const handlers = getHandlers();
     render(
       <Harness
-        items={[{ id: 'digit', shortcuts: ['9'] }, { id: 'paren', shortcuts: ['('] }]}
+        rows={[{ id: 'digit', shortcuts: ['9'] }, { id: 'paren', shortcuts: ['('] }]}
        
         handlers={handlers}
       />
@@ -257,8 +232,8 @@ describe('useKeyboardNavigation', () => {
 
     fireEvent.keyDown(window, { key: '(', code: 'Digit9', shiftKey: true });
 
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('paren', 'window');
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledTimes(1);
+    expect(handlers.onActivate).toHaveBeenCalledWith('paren', 'window');
+    expect(handlers.onActivate).toHaveBeenCalledTimes(1);
   });
 
   it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
@@ -267,24 +242,19 @@ describe('useKeyboardNavigation', () => {
       const handlers = getHandlers();
       render(
         <Harness
-          items={baseItems}
+          rows={withPickDate}
           handlers={handlers}
-          pickDateShortcut="D"
-          snoozedItemsShortcut="S"
-          settingsShortcut="G"
         />
       );
 
-      for (const key of ['t', 'T', 'd', 's', 'g', 'Enter', 'ArrowDown', 'ArrowRight', 'Escape']) {
+      for (const key of ['t', 'T', 'd', 'Enter', 'ArrowDown', 'ArrowRight', 'Escape']) {
         fireEvent.keyDown(window, { key, [modifier]: true });
       }
 
-      expect(handlers.handleSnoozeWithScope).not.toHaveBeenCalled();
+      expect(handlers.onActivate).not.toHaveBeenCalled();
       expect(screen.getByTestId('calendar-open')).toHaveTextContent('false');
       expect(document.body).toHaveFocus();
       expect(screen.getByTestId('scope')).toHaveTextContent('selected');
-      expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
-      expect(chrome.tabs.create).not.toHaveBeenCalled();
       expect(window.close).not.toHaveBeenCalled();
     }
   );
@@ -292,26 +262,27 @@ describe('useKeyboardNavigation', () => {
   // The Harness props are all stable here, so nothing but the calendar state changes.
   it('ignores shortcuts once the calendar has been opened', () => {
     const handlers = getHandlers();
-    render(<Harness items={baseItems} handlers={handlers} pickDateShortcut="D" />);
+    render(<Harness rows={withPickDate} handlers={handlers} />);
 
     fireEvent.keyDown(window, { key: 'd' });
     fireEvent.keyDown(window, { key: 'l' });
 
-    expect(handlers.handleSnoozeWithScope).not.toHaveBeenCalled();
+    expect(handlers.onActivate).toHaveBeenCalledTimes(1);
+    expect(handlers.onActivate).toHaveBeenCalledWith('pick-date', 'selected');
   });
 
   it('reads the latest props without re-attaching its listeners', () => {
     const handlers = getHandlers();
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
-    const { rerender, unmount } = render(<Harness items={baseItems} handlers={handlers} />);
+    const { rerender, unmount } = render(<Harness rows={baseRows} handlers={handlers} />);
     const keyCalls = (spy: typeof add | typeof remove) =>
       spy.mock.calls.filter(([type]) => type === 'keydown' || type === 'keyup').length;
 
-    rerender(<Harness items={[{ id: 'weekend', shortcuts: ['W'] }]} handlers={handlers} />);
+    rerender(<Harness rows={[{ id: 'weekend', shortcuts: ['W'] }]} handlers={handlers} />);
     fireEvent.keyDown(window, { key: 'w' });
 
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('weekend', 'selected');
+    expect(handlers.onActivate).toHaveBeenCalledWith('weekend', 'selected');
     expect(keyCalls(add)).toBe(2);
     expect(keyCalls(remove)).toBe(0);
 
@@ -319,7 +290,7 @@ describe('useKeyboardNavigation', () => {
     fireEvent.keyDown(window, { key: 'w' });
 
     expect(keyCalls(remove)).toBe(2);
-    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledTimes(1);
+    expect(handlers.onActivate).toHaveBeenCalledTimes(1);
   });
 
   it('triggers hidden jjj command and ignores input when calendar is open', () => {
@@ -329,7 +300,7 @@ describe('useKeyboardNavigation', () => {
 
     const { unmount } = render(
       <Harness
-        items={baseItems}
+        rows={baseRows}
         handlers={handlers}
         initialScope="window"
       />
@@ -346,7 +317,7 @@ describe('useKeyboardNavigation', () => {
     unmount();
     render(
       <Harness
-        items={baseItems}
+        rows={baseRows}
         handlers={handlers}
         initialCalendarOpen={true}
       />
