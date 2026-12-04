@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] ⚠️ ✨ [M] **ストア掲載の最適化（ASO）** - store の検索で見つかるよう掲載素材を作り直す。今のタイトルは `Snooooze` だけで検索語を含まない。対応: (a) store 用タイトル（例「Snooooze – Snooze Tabs & Reopen Later」。CWS のキーワード詰め込み禁止に触れない範囲で。manifest の `name` を変えるかは判断して PR に理由を書く）と 132 字以内の短い説明、(b) 実ビルドから撮った 1280×800 のスクリーンショット 3〜5 枚（1 枚目で「タブを閉じる → 指定時刻に戻る」が伝わる）と 440×280 の promo tile、(c) 掲載文の日本語版。素材は `docs/STORE_DESCRIPTION.txt` の隣にまとめる。CWS へのアップロードと提出はこの entry に含めない（v0.3.5 の審査明けに説明文の更新とまとめて人の GO で行う） (PR #212)
+  - Done when: 英日の掲載文・スクリーンショット・promo tile が repo にあり、拡張の実際の挙動と食い違わない
 - [x] 💡 ✨ [M] **アクセシビリティ** - アイコンだけのボタン（`Popup.tsx:339-362`、SnoozedList のゴミ箱、`Options.tsx:310` の検索クリア）に `aria-label` が無い。検索 Input と ShortcutEditor の入力に label が無い。グループ見出し（`SnoozedList.tsx:104-112`）はクリックできる div で、キーボードでグループ復元できない。ゴミ箱ボタンはキーボードフォーカス時も不可視（`focus-visible:opacity-100` を追加）。カレンダーのオーバーレイ（`Popup.tsx:413`）に focus trap と dialog role が無い (PR #211)
 - [x] 💡 🔧 [S] **「Later today」と早朝判定の時刻計算** - `timeUtils.ts:39` は時計の 1 時間を足すため、夏時間が終わる日は実 2 時間になりうる。:55 の早朝判定は時だけ比較し、start-day 8:30 の 8:15 に「Tomorrow」が今日の 8:30 を飛ばす（SPEC 側も曖昧）。対応: `now + 3600000`、時分で比較、SPEC を明記 (PR #210)
 - [x] 💡 🔧 [M] **storage 使用量が必要量の約 4 倍** - `snoozeLogic.ts:23, :176`。本体＋フルバックアップ 3 世代に加え favicon（data: URI のことが多い）も保存。新バックアップを書いてから古いものを削るため、上限付近でバックアップ書き込みが失敗する。対応: 先に古いバックアップを削る、data: favicon を保存しない（または `unlimitedStorage`） (PR #209)
