@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🔧 [S] **キーボードフックの依存配列** - `useKeyboardNavigation.ts:182-196` が `isCalendarOpen` を deps に含まず、`displayItems` とハンドラーが毎 render 新しいことで偶然動いている（毎 render リスナーを張り直す）。対応: deps に追加し、memo 化するか ref 経由で最新値を読む (PR #219)
 - [x] 💡 ✨ [L] **繰り返しの snooze** - 「毎週月曜 9:00」「平日の朝」のように、同じタブを決まった周期で開き直す。定番の要望で競合との差になる（推測。告知の反応やアンインストール理由で需要を確かめられれば理想）。対応: 復元したら次の `popTime` で同じ item を予約し直す形が素直だが、item のデータモデル（`snoooze_v2`）・`schedule` の再構築・バックアップ／import の互換・復元失敗時の扱いに触れるので、`ARCHITECTURE.md` / `SPEC.md` を読み、ADR を書いてから実装する。UI はポップアップの Pick Date に周期の選択を足すのが候補。options の一覧で繰り返しと分かる表示と、繰り返しの解除が要る (PR #218)
   - Merged with Codex finding F1 retained (storage-quota edge: a repeating tab opens once and ends its series instead of reserving space); the Lead accepted it for simplicity and the user approved the merge prompt. Trade-off recorded in ADR-034
   - Done when: 周期どおりに開き直し、解除でき、既存データと import / export が壊れないことを unit test で pin し、SPEC と ADR が実装と一致している
