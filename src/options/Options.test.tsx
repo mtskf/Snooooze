@@ -914,6 +914,37 @@ describe('Options', () => {
       expect(settingsLabel).toHaveTextContent('Not set');
     });
 
+    it('keeps the shown shortcut when a refresh fails, and takes the next successful read', async () => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      await within(welcome).findByText('⌘.');
+      fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+      const settingsLabel = await screen.findByRole('status', { name: 'Global shortcut' });
+
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failingGetAll = vi.fn((callback: (cmds: chrome.commands.Command[]) => void) => {
+        testGlobals.chrome.runtime.lastError = { message: 'boom' };
+        callback([]);
+        delete testGlobals.chrome.runtime.lastError;
+      });
+      testGlobals.chrome.commands.getAll = failingGetAll;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(consoleError).toHaveBeenCalledWith('Failed to load extension shortcut:', expect.any(Error)));
+      consoleError.mockRestore();
+      expect(failingGetAll).toHaveBeenCalledTimes(1);
+      expect(within(welcome).getByText('⌘.')).toBeInTheDocument();
+      expect(settingsLabel).toHaveTextContent('⌘.');
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘⇧Y' }]));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(await within(welcome).findByText('⌘⇧Y')).toBeInTheDocument();
+      expect(settingsLabel).toHaveTextContent('⌘⇧Y');
+    });
+
     it('re-reads the shortcut only while visible and stops after unmount', async () => {
       const getAll = vi.fn((callback: (cmds: chrome.commands.Command[]) => void) => callback([]));
       testGlobals.chrome.commands.getAll = getAll;
