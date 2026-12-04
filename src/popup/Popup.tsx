@@ -12,7 +12,7 @@ import type { Repeat, Settings } from "@/types";
 
 import { DEFAULT_SHORTCUTS, DEFAULT_SETTINGS, OPTIONS_PAGE_PATH } from "@/utils/constants";
 import { SNOOZE_OPTIONS, getColorScheme, type Appearance } from "@/utils/snoozeOptions";
-import { useKeyboardNavigation } from "./hooks/useKeyboardNavigation";
+import { useKeyboardNavigation, type Binding } from "./hooks/useKeyboardNavigation";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { ScopeSelector, type Scope } from "./components/ScopeSelector";
 import { SnoozeItem } from "./components/SnoozeItem";
@@ -50,7 +50,7 @@ export default function Popup() {
   const [date, setDate] = useState<Date | undefined>();
   // Shortcut keys by option id; null until stored settings arrive, since binding
   // defaults first could fire the wrong action for a user who has reassigned keys.
-  const [shortcuts, setShortcuts] = useState<Record<string, string[]> | null>(null);
+  const [shortcuts, setShortcuts] = useState<Record<string, unknown[]> | null>(null);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>("none");
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
@@ -88,13 +88,10 @@ export default function Popup() {
         // shortcuts dead until the worker has woken up (slow under memory pressure).
         const settings: Settings = await getSettingsWithDefaults();
 
-        // Storage is read unvalidated. Copying each list sends a malformed one (not iterable)
-        // to the catch below, and a key that isn't a string could never be pressed anyway.
+        // Storage is read unvalidated: copying each list sends a malformed one (not
+        // iterable) to the catch below
         setShortcuts(Object.fromEntries(
-          Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [
-            k,
-            ([...v] as unknown[]).filter((key): key is string => typeof key === "string"),
-          ])
+          Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [k, [...v]])
         ));
         setAppearance(settings.appearance || "default");
 
@@ -130,11 +127,11 @@ export default function Popup() {
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
   const colors = getColorScheme(appearance);
-  // Pick Date has only ever bound its first key
-  const keysOf = (id: string) => {
-    const keys = shortcuts?.[id] ?? [];
-    return id === "pick-date" ? keys.slice(0, 1).filter(Boolean) : keys;
-  };
+  // A stored key that isn't a string could never be pressed. Pick Date, Inbox and Settings
+  // have only ever bound their first key.
+  const isKey = (key: unknown): key is string => typeof key === "string" && key !== "";
+  const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isKey);
+  const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isKey));
   const rows = SNOOZE_OPTIONS
     // This evening is gone once the working day has ended
     .filter((option) => !(option.id === "this-evening" && isPastEndDay))
@@ -155,13 +152,16 @@ export default function Popup() {
     });
 
   // Before settings load, no key acts
-  const keyOrDefault = (id: string, fallback: string) => (shortcuts ? [shortcuts[id]?.[0] || fallback] : []);
+  const keyOrDefault = (id: string, fallback: string) => {
+    const [key = fallback] = firstKey(id);
+    return shortcuts ? [key] : [];
+  };
   // First match wins. Stored shortcuts can hold a key the editor would reject as taken, and
   // then Pick Date wins over the Inbox and Settings keys, which win over the snooze options.
-  const bindings = [
+  const bindings: Binding[] = [
     ...rows.filter((row) => row.id === "pick-date"),
     { id: "snoozed-items", shortcuts: keyOrDefault("snoozed-items", "I") },
-    { id: "settings", shortcuts: keyOrDefault("settings", ",") },
+    { id: "settings", shortcuts: keyOrDefault("settings", ","), typedKeyOnly: true },
     ...rows.filter((row) => row.id !== "pick-date"),
   ];
 

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Scope } from "../components/ScopeSelector";
 
-interface Binding {
+export interface Binding {
   id: string;
   shortcuts: readonly string[];
+  /** Match only the typed key: a digit-row key it holds still falls back to its digit for the others */
+  typedKeyOnly?: boolean;
 }
 
 interface UseKeyboardNavigationProps {
@@ -114,8 +116,9 @@ export function useKeyboardNavigation({
     // Digit-row keys fall back to their position: Shift+digit types a layout-dependent
     // symbol. The typed key wins, so a symbol shortcut saved before the editor allowed
     // only letters and digits still fires.
+    const typed = key;
     const holds = (binding: Binding, k: string) => binding.shortcuts.some((s) => s.toUpperCase() === k);
-    if (/^Digit[0-9]$/.test(e.code) && !bindings.some((b) => holds(b, key))) {
+    if (/^Digit[0-9]$/.test(e.code) && !bindings.some((b) => !b.typedKeyOnly && holds(b, key))) {
       key = e.code.slice(-1);
     }
 
@@ -123,7 +126,7 @@ export function useKeyboardNavigation({
       window.close();
     }
 
-    const binding = bindings.find((b) => holds(b, key));
+    const binding = bindings.find((b) => holds(b, b.typedKeyOnly ? typed : key));
     if (binding) {
       // Use e.shiftKey directly for immediate scope detection
       onActivate(binding.id, e.shiftKey ? "window" : "selected");

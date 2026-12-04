@@ -9,7 +9,7 @@ describe('getColorScheme', () => {
   });
 
   // Appearance is read from storage without validation
-  it.each(['constructor', 'toString', 'neon'])('falls back to the default palette for %s', (stored) => {
+  it.each<unknown>(['constructor', 'toString', 'neon', ['vivid'], { toString: null }])('falls back to the default palette for %j', (stored) => {
     expect(getColorScheme(stored as Appearance)).toBe(getColorScheme('default'));
   });
 });

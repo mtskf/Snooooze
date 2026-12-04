@@ -143,6 +143,30 @@ describe('Popup', () => {
       expect(getTime).not.toHaveBeenCalled();
     });
 
+    it('does not promote a second Pick Date key past a first that is not a string', async () => {
+      mockStoredSettings({ shortcuts: { 'pick-date': [null, 'X'] } });
+      render(<Popup />);
+      await screen.findByText('L'); // settings have loaded
+
+      expect(within(screen.getByRole('button', { name: /Pick Date/ })).queryByText('X')).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'x' });
+      await act(async () => {});
+      expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    });
+
+    // US Shift+9 types "(": the Settings key matches only what is typed, so it neither
+    // takes the key nor stops the digit reaching Pick Date
+    it('gives Shift+digit to Pick Date when Settings holds the symbol it types', async () => {
+      mockStoredSettings({ shortcuts: { 'pick-date': ['9'], settings: ['('] } });
+      render(<Popup />);
+      await screen.findByText('9');
+
+      fireEvent.keyDown(window, { key: '(', code: 'Digit9', shiftKey: true });
+
+      expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    });
+
     it('ignores a stored key that is not a string', async () => {
       mockStoredSettings({ shortcuts: { tomorrow: [7, 'Q'] } });
       render(<Popup />);
