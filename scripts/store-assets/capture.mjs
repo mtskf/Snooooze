@@ -227,7 +227,9 @@ try {
   copyFileSync(join(here, '../../docs/assets/logo.svg'), join(rawDir, 'logo.svg'));
   const slides = `file://${join(rawDir, 'slides.html')}`;
   for (const [id, file, width, height] of SLIDES) {
-    const page = await openPage(`${slides}#${id}`, width, height, 1, '[...document.images].every((i) => i.complete && i.naturalWidth > 0)');
+    // The requested slide must be the one shown (.slide:target), with all its images loaded.
+    const shown = `[...(document.querySelector('.slide:target#${id}')?.querySelectorAll('img') ?? [])]`;
+    const page = await openPage(`${slides}#${id}`, width, height, 1, `${shown}.length > 0 && ${shown}.every((i) => i.complete && i.naturalWidth > 0)`);
     await shot(page, join(outDir, file));
     page.close();
     console.log(`docs/store/${file}`);
