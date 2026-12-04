@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
   Chrome Web Store screenshots (1280x800) and the small promo tile (440x280).
-  scripts/store-assets/capture.mjs opens this page once per slide as
-  slides.html?raw=<dir of real captures>#<slide id> and screenshots the viewport.
+  scripts/store-assets/capture.mjs copies this page and the logo next to its real
+  captures, opens the copy once per slide as slides.html#<slide id> and
+  screenshots the viewport. Image paths are relative to that folder.
   Colours follow the site (docs/landing.css) so the store, site and popup match.
 -->
 <html lang="en">
@@ -88,7 +89,7 @@
     <div class="stage">
       <div class="browser">
         <div class="bar"><span class="omnibox"></span><span class="ext"></span></div>
-        <img class="ui" data-raw="popup-default.png" alt="">
+        <img class="ui" src="popup-default.png" alt="">
       </div>
     </div>
   </section>
@@ -99,7 +100,7 @@
       <p class="sub">Its web pages reopen together in a new window.</p>
       <div class="keys"><kbd>Shift</kbd> + <kbd>T</kbd></div>
     </div>
-    <div class="stage"><img class="ui" data-raw="popup-default-window.png" style="width: 380px" alt=""></div>
+    <div class="stage"><img class="ui" src="popup-default-window.png" style="width: 380px" alt=""></div>
   </section>
 
   <section class="slide" id="list">
@@ -109,7 +110,7 @@
     </div>
     <div class="stage">
       <!-- the options card: CSS x 304..976, from the search box down -->
-      <div class="crop fade"><div data-raw-bg="options-list.png" style="height: 700px; background-position: -290px -146px"></div></div>
+      <div class="crop fade"><div style="background-image: url(options-list.png); height: 700px; background-position: -290px -146px"></div></div>
     </div>
   </section>
 
@@ -119,29 +120,24 @@
       <p class="sub">Pick when the morning and evening start, and change any key.</p>
     </div>
     <div class="stage stack">
-      <div class="crop"><div data-raw-bg="options-settings-full.png" style="height: 156px; background-position: -290px -214px"></div></div>
-      <div class="crop"><div data-raw-bg="options-settings-full.png" style="height: 340px; background-position: -290px -547px"></div></div>
+      <div class="crop"><div style="background-image: url(options-settings-full.png); height: 156px; background-position: -290px -214px"></div></div>
+      <div class="crop"><div style="background-image: url(options-settings-full.png); height: 340px; background-position: -290px -547px"></div></div>
     </div>
   </section>
 
   <section class="slide" id="themes">
     <h1>Three colour themes.</h1>
     <div class="trio">
-      <figure><img class="ui" data-raw="popup-default.png" alt=""><figcaption>Default</figcaption></figure>
-      <figure><img class="ui" data-raw="popup-vivid.png" alt=""><figcaption>Vivid</figcaption></figure>
-      <figure><img class="ui" data-raw="popup-heatmap.png" alt=""><figcaption>Warm Heatmap</figcaption></figure>
+      <figure><img class="ui" src="popup-default.png" alt=""><figcaption>Default</figcaption></figure>
+      <figure><img class="ui" src="popup-vivid.png" alt=""><figcaption>Vivid</figcaption></figure>
+      <figure><img class="ui" src="popup-heatmap.png" alt=""><figcaption>Warm Heatmap</figcaption></figure>
     </div>
   </section>
 
   <section class="slide" id="promo">
-    <img src="../../docs/assets/logo.svg" alt="Snooooze">
+    <img src="logo.svg" alt="Snooooze">
     <p>Snooze tabs. Reopen later.</p>
   </section>
 
-  <script>
-    const raw = new URLSearchParams(location.search).get('raw');
-    for (const img of document.querySelectorAll('[data-raw]')) img.src = `file://${raw}/${img.dataset.raw}`;
-    for (const el of document.querySelectorAll('[data-raw-bg]')) el.style.backgroundImage = `url("file://${raw}/${el.dataset.rawBg}")`;
-  </script>
 </body>
 </html>

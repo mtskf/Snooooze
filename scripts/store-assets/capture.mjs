@@ -13,7 +13,7 @@
 // No dependencies: it talks to Chrome over the DevTools protocol with Node's
 // built-in fetch and WebSocket (Node 22+).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,8 +64,11 @@ async function connect(wsUrl) {
   let id = 0;
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    pending.get(m.id)?.(m);
+    if (!Number.isInteger(m.id)) return; // events carry no id
+    const settle = pending.get(m.id);
+    if (typeof settle !== 'function') return;
     pending.delete(m.id);
+    settle(m);
   };
   await new Promise((res, rej) => {
     ws.onopen = res;
@@ -162,7 +165,7 @@ try {
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
-    '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
+    '--lang=en-GB', 'about:blank',
   ], { stdio: 'ignore' });
   // A failed launch (e.g. a wrong CHROME path) emits 'error' and never 'exit'.
   proc.on('exit', () => { exited = true; });
@@ -212,7 +215,10 @@ try {
   options.close();
 
   mkdirSync(outDir, { recursive: true });
-  const slides = `file://${join(here, 'slides.html')}?raw=${encodeURIComponent(rawDir)}`;
+  // The slides reference the captures by relative path, so lay them out side by side.
+  copyFileSync(join(here, 'slides.html'), join(rawDir, 'slides.html'));
+  copyFileSync(join(here, '../../docs/assets/logo.svg'), join(rawDir, 'logo.svg'));
+  const slides = `file://${join(rawDir, 'slides.html')}`;
   for (const [id, file, width, height] of SLIDES) {
     const page = await openPage(`${slides}#${id}`, width, height, 1);
     await shot(page, join(outDir, file));
