@@ -81,7 +81,7 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux) and pick a time with one key. The tab closes, and Snooooze reopens it after that time. Hold Shift and the window's web pages go together, then come back together in a new window.
+> Click the toolbar icon or press the suggested Cmd + . (Ctrl + . on Windows and Linux), then pick a time with one key. The tab closes, and Snooooze reopens it after that time. Hold Shift and the window's web pages go together, then come back together in a new window.
 >
 > A few things I cared about:
 >
@@ -104,7 +104,7 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then Snooooze reopens it after the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week or a month), or open a calendar to pick a date. Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
+> You snooze a tab and it closes, then Snooooze reopens it after the time you picked. Open the popup from the toolbar icon or the suggested Cmd/Ctrl + . shortcut and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week or a month), or open a calendar to pick a date. Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
@@ -130,7 +130,7 @@ URL: https://github.com/mtskf/Snooooze (the README has "Add to Chrome" at the to
 
 First comment, posted straight after submitting. Write it yourself; the points below are what it should cover:
 
-> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it after a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks a preset time or opens a calendar, Shift snoozes the window's http/https tabs and brings them back together in a new window.
+> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it after a time you pick: tomorrow morning, next Monday, a date. The toolbar icon or the suggested Cmd/Ctrl + . shortcut opens the popup, one key picks a preset time or opens a calendar, Shift snoozes the window's http/https tabs and brings them back together in a new window.
 >
 > I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The extension's own pages make one kind of network request: the saved tabs' favicons, in the snoozed list and the failed-restore list, over HTTPS with no referrer. (A restored tab loads its site, of course.)
 >
