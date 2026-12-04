@@ -178,10 +178,14 @@ describe('Popup', () => {
       await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
     });
 
+    // The badge for 7 is the one change from before: it showed, though no key could press it
     it('ignores a stored key that is not a string', async () => {
       mockStoredSettings({ shortcuts: { tomorrow: [7, 'Q'] } });
       render(<Popup />);
       await screen.findByText('Q');
+
+      const badges = screen.getByText('Q').closest('button')!.querySelectorAll('kbd');
+      expect(Array.from(badges, (badge) => badge.textContent)).toEqual(['Q']);
 
       fireEvent.keyDown(window, { key: 'q' });
 

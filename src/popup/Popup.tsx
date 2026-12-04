@@ -127,8 +127,9 @@ export default function Popup() {
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
   const colors = getColorScheme(appearance);
-  // A stored key that isn't a string could never be pressed. Pick Date, Inbox and Settings
-  // have only ever bound their first key, and an empty one leaves them unbound.
+  // A stored key that isn't a string could never be pressed, so no row shows it. Pick Date,
+  // Inbox and Settings have only ever read their first key; when it is empty, Pick Date is
+  // unbound and Inbox and Settings take their default keys.
   const isString = (key: unknown): key is string => typeof key === "string";
   const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isString).filter((key) => key !== "");
   const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isString));
