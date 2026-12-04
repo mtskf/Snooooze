@@ -26,9 +26,6 @@
 
 - [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
-- [ ] 🚧 ⚠️ ✨ [S] **公開告知の下書き** - ストア掲載の最適化が merge された後にやる。Product Hunt・Reddit（r/productivity、r/chrome_extensions。各 subreddit の自己宣伝ルールを確認）・Show HN の投稿文を `dev-docs/launch-posts.md` に書く。切り口は「MV3 対応・アカウント不要・タブのデータを外に送らない」。投稿自体はこの entry に含めない（人のアカウントで、GO を取ってから行う） (branch: chore/launch-post-drafts)
-  - Done when: 3 媒体分の下書きがあり、掲載文・スクリーンショットと内容が揃っている
-
 ### 💡 Low
 
 - [ ] 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す
