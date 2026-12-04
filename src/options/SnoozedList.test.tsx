@@ -52,6 +52,12 @@ describe('SnoozedList', () => {
     expect(screen.getByRole('button')).toHaveClass(`hover:${getColorScheme(appearance).delete}`);
   });
 
+  // Appearance comes from storage unvalidated, like the palette it picks
+  it.each<unknown>([['vivid'], { toString: null }, 'constructor'])('uses the default delete hover for a stored %j', (appearance) => {
+    render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onClearTab={vi.fn()} appearance={appearance as 'vivid'} />);
+    expect(screen.getByRole('button')).toHaveClass('hover:text-destructive');
+  });
+
   it('renders snoozed items correctly', () => {
     render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} />);
     expect(screen.getByText('Example Tab')).toBeInTheDocument();

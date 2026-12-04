@@ -115,7 +115,7 @@ describe('Popup', () => {
   });
 
   // The popup reads stored shortcuts without validation (imports are only checked to be string
-  // arrays), so they can hold what the editor never writes: a lowercase key, extra keys, a key
+  // arrays), so they can hold what the editor never writes: a lower-case key, extra keys, a key
   // shared by two options, a value that is not a list.
   describe('stored shortcuts the editor would not write', () => {
     const pickDate = () => screen.getByRole('button', { name: /Pick Date/ });
@@ -153,6 +153,19 @@ describe('Popup', () => {
       fireEvent.keyDown(window, { key: 'x' });
       await act(async () => {});
       expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    });
+
+    it('leaves Pick Date unbound and the other keys working when its first key is not a string', async () => {
+      mockStoredSettings({ shortcuts: { 'pick-date': [7, 'X'] } });
+      render(<Popup />);
+      await screen.findByText('L'); // settings have loaded
+
+      expect(screen.getByRole('button', { name: /Pick Date/ }).querySelector('kbd')).toBeNull();
+      fireEvent.keyDown(window, { key: 'x' });
+      await act(async () => {});
+      expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 't' });
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
     });
 
     // US Shift+9 types "(": the Settings key matches only what is typed, so it neither

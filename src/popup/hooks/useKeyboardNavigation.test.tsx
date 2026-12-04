@@ -143,7 +143,7 @@ describe('useKeyboardNavigation', () => {
     expect(handlers.onActivate).toHaveBeenCalledWith('first', 'selected');
   });
 
-  it('matches a key stored in lowercase', () => {
+  it('matches a key stored in lower case', () => {
     const handlers = getHandlers();
     render(<Harness rows={[{ id: 'lower', shortcuts: ['k'] }]} handlers={handlers} />);
 

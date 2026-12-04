@@ -44,6 +44,7 @@ const DEFAULT_COLORS = {
   "in-a-week": "text-indigo-500",
   "in-a-month": "text-indigo-600",
   "pick-date": "text-[#6540E9]",
+  "delete-hover": "hover:text-destructive",
 } as const;
 
 // Vivid (semantic colors)
@@ -57,6 +58,7 @@ const VIVID_COLORS = {
   "in-a-month": "text-[#A78BFA]",     // Purple
   "pick-date": "text-[#22D3EE]",      // Cyan
   "delete": "text-[#F43F5E]",         // Rose
+  "delete-hover": "hover:text-[#F43F5E]",
 } as const;
 
 // Warm Heatmap (activity-based warmth)
@@ -70,12 +72,15 @@ const HEATMAP_COLORS = {
   "in-a-month": "text-[#FFB703]/75",  // Warm Start (Dim)
   "pick-date": "text-[#FF8C1A]/60",   // Neutral (Escape)
   "delete": "text-[#FF2F6D]",         // Critical
+  "delete-hover": "hover:text-[#FF2F6D]",
 } as const;
 
 export type Appearance = NonNullable<Settings["appearance"]>;
 
 // Text colour classes keyed by snooze option id, plus "delete" where the palette has its own
-// (the default palette uses the theme's destructive colour instead)
+// (the default palette uses the theme's destructive colour instead) and "delete-hover" for the
+// delete buttons. Every class is spelled out in full because Tailwind only generates class
+// names it finds literally in the source, never ones assembled at runtime.
 export type ColorScheme = Readonly<Record<string, string>>;
 
 const COLOR_SCHEMES: Record<Appearance, ColorScheme> = {
@@ -90,11 +95,3 @@ export const getColorScheme = (appearance: Appearance | undefined): ColorScheme 
   typeof appearance === "string" && Object.hasOwn(COLOR_SCHEMES, appearance)
     ? COLOR_SCHEMES[appearance]
     : DEFAULT_COLORS;
-
-// Hover colour of the delete buttons, per appearance. Spelled out in full because Tailwind only
-// generates class names it finds literally in the source, never ones assembled at runtime
-export const DELETE_HOVER_CLASSES = {
-  default: "hover:text-destructive",
-  vivid: "hover:text-[#F43F5E]",
-  heatmap: "hover:text-[#FF2F6D]",
-} as const;
