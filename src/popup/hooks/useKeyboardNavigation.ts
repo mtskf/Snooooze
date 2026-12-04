@@ -1,15 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { runtime, tabs } from "@/utils/ChromeApi";
 import { OPTIONS_PAGE_PATH } from "@/utils/constants";
 import type { Scope } from "../components/ScopeSelector";
 
-interface SnoozeItem {
+interface Row {
   id: string;
-  shortcuts: string[];
+  shortcuts: readonly string[];
 }
 
 interface UseKeyboardNavigationProps {
-  items: SnoozeItem[];
+  /** The options shown, each with its keys */
+  rows: Row[];
+  /** A row's key was pressed: Shift held means the window scope */
+  onActivate: (id: string, scope: Scope) => void;
   /** Holds the option buttons; the arrow keys move real DOM focus between them. */
   optionsRef: RefObject<HTMLElement | null>;
   /** Holding Shift borrows the window scope; releasing it returns to the chosen scope. */
@@ -17,12 +20,8 @@ interface UseKeyboardNavigationProps {
   /** Deliberate scope switch (arrow keys). */
   selectScope: (scope: Scope) => void;
   scope: Scope;
-  handleSnoozeWithScope: (id: string, scope: Scope) => void;
   handleOneMinuteSnooze: (scope: Scope) => void;
-  setIsCalendarOpen: Dispatch<SetStateAction<boolean>>;
-  setCalendarScope: Dispatch<SetStateAction<Scope>>;
   isCalendarOpen: boolean;
-  pickDateShortcut: string | null;
   snoozedItemsShortcut: string | null;
   settingsShortcut: string | null;
 }
@@ -42,17 +41,14 @@ function useWindowKeyListener(type: "keydown" | "keyup", handler: (e: KeyboardEv
 }
 
 export function useKeyboardNavigation({
-  items,
+  rows,
+  onActivate,
   optionsRef,
   setShiftHeld,
   selectScope,
   scope,
-  handleSnoozeWithScope,
   handleOneMinuteSnooze,
-  setIsCalendarOpen,
-  setCalendarScope,
   isCalendarOpen,
-  pickDateShortcut,
   snoozedItemsShortcut,
   settingsShortcut,
 }: UseKeyboardNavigationProps): void {
@@ -125,23 +121,13 @@ export function useKeyboardNavigation({
     // symbol. The typed key wins, so a symbol shortcut saved before the editor allowed
     // only letters and digits still fires.
     const isAssigned = (k: string) =>
-      items.some((i) => i.shortcuts.includes(k)) ||
-      k === pickDateShortcut?.toUpperCase() ||
-      k === snoozedItemsShortcut?.toUpperCase();
+      rows.some((r) => r.shortcuts.includes(k)) || k === snoozedItemsShortcut?.toUpperCase();
     if (/^Digit[0-9]$/.test(e.code) && !isAssigned(key)) {
       key = e.code.slice(-1);
     }
 
     if (key === "ESCAPE") {
       window.close();
-    }
-
-    // Calendar triggers (only if shortcut is set)
-    if (pickDateShortcut && key === pickDateShortcut.toUpperCase()) {
-      // Capture scope at the moment of opening calendar
-      setCalendarScope(e.shiftKey || scope === "window" ? "window" : "selected");
-      setIsCalendarOpen(true);
-      return;
     }
 
     // Snoozed items shortcut
@@ -165,10 +151,10 @@ export function useKeyboardNavigation({
       return;
     }
 
-    const item = items.find((i) => i.shortcuts.includes(key));
-    if (item) {
+    const row = rows.find((r) => r.shortcuts.includes(key));
+    if (row) {
       // Use e.shiftKey directly for immediate scope detection
-      handleSnoozeWithScope(item.id, e.shiftKey ? "window" : "selected");
+      onActivate(row.id, e.shiftKey ? "window" : "selected");
     }
   });
 

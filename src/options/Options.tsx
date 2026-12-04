@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import SnoozedList from "./SnoozedList";
-import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
+import { getColorScheme } from "@/utils/snoozeOptions";
 import { getHexFromClass } from "@/utils/colorUtils";
 import { resolveTimezone } from "@/utils/timeUtils";
 import { formatRepeat } from "@/utils/formatUtils";
@@ -481,16 +481,7 @@ export default function Options() {
                           settings.appearance === "heatmap") &&
                           "text-white hover:opacity-90"
                       )}
-                      style={(() => {
-                        const appearance = settings.appearance;
-                        if (appearance === "vivid" && VIVID_COLORS?.delete) {
-                          return { backgroundColor: getHexFromClass(VIVID_COLORS.delete) };
-                        }
-                        if (appearance === "heatmap" && HEATMAP_COLORS?.delete) {
-                          return { backgroundColor: getHexFromClass(HEATMAP_COLORS.delete) };
-                        }
-                        return {};
-                      })()}
+                      style={{ backgroundColor: getHexFromClass(getColorScheme(settings.appearance).delete) }}
                       onClick={clearAllSnoozedTabs}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />

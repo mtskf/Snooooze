@@ -4,7 +4,7 @@ import SnoozedList from './SnoozedList';
 import { describe, it, expect, vi } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
-import { HEATMAP_COLORS, VIVID_COLORS } from '../utils/constants';
+import { getColorScheme } from '../utils/snoozeOptions';
 import { formatDay, formatTime } from '../utils/formatUtils';
 
 describe('SnoozedList', () => {
@@ -47,12 +47,9 @@ describe('SnoozedList', () => {
   });
 
   // Only guards that the hover colour follows the palette; whether Tailwind generates it needs a build
-  it.each([
-    ['vivid', VIVID_COLORS],
-    ['heatmap', HEATMAP_COLORS],
-  ] as const)('uses the %s delete colour on delete button hover', (appearance, colors) => {
+  it.each(['vivid', 'heatmap'] as const)('uses the %s delete colour on delete button hover', (appearance) => {
     render(<SnoozedList timezone="UTC" dayGroups={mockDayGroups} onClearTab={vi.fn()} appearance={appearance} />);
-    expect(screen.getByRole('button')).toHaveClass(`hover:${colors.delete}`);
+    expect(screen.getByRole('button')).toHaveClass(`hover:${getColorScheme(appearance).delete}`);
   });
 
   it('renders snoozed items correctly', () => {

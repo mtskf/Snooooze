@@ -2,7 +2,7 @@ import React from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trash2, AppWindow, Repeat as RepeatIcon } from "lucide-react";
-import { DELETE_HOVER_CLASSES } from "@/utils/constants";
+import { DELETE_HOVER_CLASSES } from "@/utils/snoozeOptions";
 import { formatDay, formatRepeat, formatTime, getHostname } from "@/utils/formatUtils";
 import { FaviconImage } from "@/components/FaviconImage";
 import { cn } from "@/lib/utils";

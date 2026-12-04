@@ -405,6 +405,27 @@ describe('Popup', () => {
       expect(vi.mocked(global.chrome.tabs.query).mock.calls[0][0]).toEqual({ currentWindow: true });
     });
 
+    // SPEC: "Shift + P or window scope": a bare key keeps a chosen window scope for the calendar
+    it.each([
+      ['Shift+P', () => fireEvent.keyDown(window, { key: 'P', shiftKey: true })],
+      ['P with Window chosen', () => {
+        fireEvent.keyDown(window, { key: 'ArrowRight' });
+        fireEvent.keyDown(window, { key: 'p' });
+      }],
+    ])('opens the calendar for the window scope on %s', async (_how, open) => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      calendarState.pick = new Date(2100, 0, 1);
+      render(<Popup />);
+      await screen.findByText('P');
+
+      open();
+      await user.click(await screen.findByText('Mock Calendar'));
+
+      await waitFor(() => expect(global.chrome.tabs.query).toHaveBeenCalled());
+      expect(vi.mocked(global.chrome.tabs.query).mock.calls[0][0]).toEqual({ currentWindow: true });
+    });
+
     it('keeps the options as one tab stop that remembers the last focused option', async () => {
       const user = userEvent.setup();
       render(<Popup />);

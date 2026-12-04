@@ -92,7 +92,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 
 ## UI Themes
 
-Defined in `constants.ts`:
+Defined in `snoozeOptions.ts`, with the snooze options themselves (resolved by `getColorScheme`):
 
 - **Default**: Blue/Indigo monochrome
 - **Vivid**: Semantic colors (Tomorrow=Blue, Weekend=Green)
