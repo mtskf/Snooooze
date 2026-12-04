@@ -21,6 +21,7 @@ Check each claim against the listing before posting. Do not add claims that are 
 - Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. Before that time the T preset is labelled "This morning" and means the same day; after it, "Tomorrow". "This evening" is shown only until the evening time. "This weekend" starts on Saturday by default (a saved setting with no Options control).
 - The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A preset key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs. P opens a calendar, and the snooze happens once a date is picked.
 - The posts below keep key details out on purpose, so they can't go stale or overpromise. Answer specifics in comments from this list.
+- Due tabs are reopened by a check that runs every minute (and shortly after the browser starts), so "at the time you pick" means within about a minute. Overdue tabs reopen on the first check while the browser is running and online.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
 ## Links
