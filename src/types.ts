@@ -28,6 +28,18 @@ export interface SnoozedItemV2 {
   groupId?: string | null;
   /** Original tab index */
   index?: number;
+  /** Repeat rule (absent for a one-shot snooze); see ADR-034 */
+  repeat?: Repeat;
+}
+
+/**
+ * Weekly repeat rule, in the settings timezone
+ */
+export interface Repeat {
+  /** Weekdays (0=Sunday ... 6=Saturday), ascending, unique, non-empty */
+  days: number[];
+  /** Time of day, minutes since midnight (0-1439) */
+  minute: number;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Settings, SnoozedItemV2, ValidationResult } from '../types';
+import type { Repeat, Settings, SnoozedItemV2, ValidationResult } from '../types';
 import { RESTORABLE_PROTOCOLS } from './constants';
 import { parseClock, resolveTimezone } from './timeUtils';
 
@@ -36,6 +36,17 @@ export function isValidPopTime(t: unknown): t is number {
 /** A non-null, non-array object */
 export const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const isDayOfWeek = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
+
+/** A repeat rule: weekdays 0-6 ascending and unique (at least one), minute 0-1439 */
+export function isValidRepeat(v: unknown): v is Repeat {
+  if (!isPlainObject(v) || !Array.isArray(v.days) || v.days.length === 0) return false;
+  const daysOk = v.days.every((d: unknown, i: number, days: unknown[]) =>
+    isDayOfWeek(d) && (i === 0 || (d as number) > (days[i - 1] as number))
+  );
+  return daysOk && Number.isInteger(v.minute) && (v.minute as number) >= 0 && (v.minute as number) < 1440;
+}
 
 /**
  * Required fields for a valid tab entry
@@ -118,6 +129,11 @@ export function validateSnoozedTabsV2(v2Data: unknown): ValidationResult {
       errors.push(`Invalid item ${id}: ${entryResult.errors.join(', ')}`);
     }
     const item = items[id] as Record<string, unknown>;
+    // Not in validateTabEntry: normalizeItem uses that as its gate, and a bad repeat must
+    // only be dropped (the tab kept as a one-shot), never cost the tab
+    if (item.repeat !== undefined && !isValidRepeat(item.repeat)) {
+      errors.push(`Invalid repeat on item ${id}`);
+    }
     if (item.id !== id) {
       // Don't interpolate item.id: an arbitrary stored value can throw on string conversion
       errors.push(`ID Validation Mismatch: key ${id}`);
@@ -187,7 +203,7 @@ const MAX_TITLE_LENGTH = 1000;
  */
 export function normalizeItem(raw: unknown): SnoozedItemV2 | null {
   if (!isPlainObject(raw) || !validateTabEntry(raw).valid) return null;
-  const { id, url, title, favicon, groupId, index } = raw;
+  const { id, url, title, favicon, groupId, index, repeat } = raw;
   if (typeof id !== 'string') return null;
 
   const item: SnoozedItemV2 = {
@@ -200,6 +216,7 @@ export function normalizeItem(raw: unknown): SnoozedItemV2 | null {
   if (favicon === null || isDisplayableFavicon(favicon)) item.favicon = favicon;
   if (typeof groupId === 'string' || groupId === null) item.groupId = groupId;
   if (Number.isFinite(index)) item.index = index as number;
+  if (isValidRepeat(repeat)) item.repeat = { days: [...repeat.days], minute: repeat.minute };
   return item;
 }
 
@@ -238,8 +255,6 @@ export function sanitizeSnoozedTabsV2(v2Data: unknown): SanitizedV2Data {
 
   return { items, schedule: buildSchedule(items) };
 }
-
-const isDayOfWeek = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
 
 const SETTING_CHECKS: Record<keyof Settings, (v: unknown) => boolean> = {
   'start-day': v => parseClock(v) !== null,
