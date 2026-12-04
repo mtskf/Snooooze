@@ -501,7 +501,8 @@ function moveItem(v2Data: StorageV2, tabId: string, popTime: number): void {
  * Cleanup after a successful restore: a repeating item moves to its next occurrence, any
  * other is removed. Acts only on items still stored and reads their stored copy, so a repeat
  * stopped or an item deleted while it was opening is not brought back. One `now` for the
- * batch keeps a group with one rule in one bucket. Rejects when the write fails.
+ * batch keeps a group with one rule in one bucket. If even the patched next times don't fit,
+ * every restored item is removed instead. Rejects when that write fails too.
  */
 async function completeRestore(ids: string[]): Promise<void> {
   const timezone = resolveTimezone((await getSettingsWithDefaults()).timezone);
@@ -523,7 +524,15 @@ async function completeRestore(ids: string[]): Promise<void> {
       }
       removeSnoozedTabV2(id, v2Data);
     }
-    await saveChanges(v2Data, ids, { patchValid: true });
+    try {
+      await saveChanges(v2Data, ids, { patchValid: true });
+    } catch (e) {
+      // Last resort, storage full even for the patched next times: end the series. Removing only
+      // shrinks the store, and a tab that just opened must never reopen every minute.
+      console.warn('No room to reschedule restored tabs, removing them instead:', e);
+      ids.forEach(id => removeSnoozedTabV2(id, v2Data));
+      await saveChanges(v2Data, ids, { patchValid: true });
+    }
   });
 }
 

@@ -161,6 +161,28 @@ describe('repair that does not fit in storage', () => {
     expect(Object.keys(data.items)).toHaveLength(N + 2);
   });
 
+  it('when even the patched next times do not fit, the opened repeating tabs are removed instead of reopening', async () => {
+    // Short ids sharing popTime 0: dropping the schedule frees less than the two longer popTimes cost
+    const a = { ...item(1, 0), id: 'a', url: 'https://example.com/daily', repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    const b = { ...item(2, 0), id: 'b', url: 'https://example.com/weekly', repeat: { days: [5], minute: 540 } };
+    store = {
+      settings: { timezone: 'UTC' },
+      snoooze_v2: { version: 2, items: { a, b }, schedule: { 0: ['a', 'b'] } },
+      filler: 'x'.repeat(1000),
+    };
+    limit = bytes(store) + 5;
+
+    for (let n = 0; n < 3; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    const opened = (chrome.tabs.create as ReturnType<typeof vi.fn>).mock.calls.map(([o]) => (o as { url: string }).url);
+    expect(opened.sort()).toEqual(['https://example.com/daily', 'https://example.com/weekly']);
+    expect(storedItemCount()).toBe(0);
+  });
+
   it('an unsaved whole-backup recovery does not reopen tabs on every alarm', async () => {
     // Stored items are unusable, so restore cleanup cannot shrink the stored value
     const items: Record<string, SnoozedItemV2> = {};
