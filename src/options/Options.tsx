@@ -263,6 +263,16 @@ export default function Options() {
     return selectSnoozedItemsByDay(filteredData, timezone);
   }, [filteredData, timezone]);
 
+  // Restore and Delete act on the whole stored group, so the list shows its full size
+  // even when a search hides some of its tabs
+  const groupSizes = useMemo(() => {
+    const sizes: Record<string, number> = {};
+    for (const item of Object.values(snoozedData.items)) {
+      if (item.groupId) sizes[item.groupId] = (sizes[item.groupId] ?? 0) + 1;
+    }
+    return sizes;
+  }, [snoozedData]);
+
   const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
   const isSearching = searchQuery.trim() !== "";
@@ -421,6 +431,7 @@ export default function Options() {
             <CardContent>
               <SnoozedList
                 dayGroups={dayGroups}
+                groupSizes={groupSizes}
                 onClearTab={clearTab}
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}

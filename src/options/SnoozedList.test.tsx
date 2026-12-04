@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
 import { HEATMAP_COLORS, VIVID_COLORS } from '../utils/constants';
+import { formatDay, formatTime } from '../utils/formatUtils';
 
 describe('SnoozedList', () => {
   const mockPopTime = 1704100000000;
@@ -403,37 +404,36 @@ describe('SnoozedList', () => {
       expect(onRestoreGroup).toHaveBeenCalledWith('g1');
     });
 
-    it('names each group\'s buttons by its day and time, and acts on that group only', async () => {
+    it('names each group\'s buttons apart, even at the same time, and acts on that group only', async () => {
       const user = userEvent.setup();
       const onRestoreGroup = vi.fn();
       const onClearGroup = vi.fn();
-      // Explicit UTC instants (noon for the day), so the names don't depend on the host zone
-      const at = (day: number) => Date.UTC(2024, 0, day, 9, 30);
-      const dayOf = (day: number, groupId: string) => ({
-        key: `d${day}`,
-        date: new Date(Date.UTC(2024, 0, day, 12)),
-        displayItems: [{
-          type: 'group' as const, groupId, popTime: at(day),
-          groupItems: [{ ...groupTab(`${groupId}-tab`, 'Tab'), groupId, popTime: at(day) }],
-        }],
+      // Two windows snoozed for the same instant (e.g. both to Tomorrow)
+      const day = new Date(Date.UTC(2024, 0, 10, 12));
+      const popTime = Date.UTC(2024, 0, 10, 9, 30);
+      const group = (groupId: string, title: string) => ({
+        type: 'group' as const, groupId, popTime,
+        groupItems: [{ ...groupTab(`${groupId}-tab`, title), groupId, popTime }],
       });
       render(
         <SnoozedList
           timezone="UTC"
-          // Same clock time, different days: no count in the name, as under a search the
-          // list shows only some tabs of a group that Restore opens in full
-          dayGroups={[dayOf(10, 'g1'), dayOf(11, 'g2')]}
+          dayGroups={[{ key: 'd', date: day, displayItems: [group('g1', 'Alpha'), group('g2', 'Beta')] }]}
           onRestoreGroup={onRestoreGroup}
           onClearGroup={onClearGroup}
         />
       );
+      // Expected text from the same formatters, so the test holds in any host locale and zone
+      const when = `${formatDay(day, 'UTC')}, ${formatTime(popTime, 'UTC')}`;
 
-      screen.getByRole('button', { name: 'Restore Window Group, Thursday, January 11, 9:30 AM' }).focus();
+      screen.getByRole('button', { name: `Restore Window Group, 1 tabs, Beta, ${when}` }).focus();
       await user.keyboard('{Enter}');
       expect(onRestoreGroup).toHaveBeenCalledWith('g2');
 
-      await user.click(screen.getByRole('button', { name: 'Delete Window Group, Wednesday, January 10, 9:30 AM' }));
-      expect(onClearGroup).toHaveBeenCalledWith('g1', expect.any(Array));
+      expect(screen.getByRole('button', { name: `Delete Window Group, 1 tabs, Alpha, ${when}` })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: `Delete Window Group, 1 tabs, Beta, ${when}` }));
+      expect(onClearGroup).toHaveBeenCalledTimes(1);
+      expect(onClearGroup).toHaveBeenCalledWith('g2', expect.any(Array));
       expect(onRestoreGroup).toHaveBeenCalledTimes(1); // Delete doesn't also restore
     });
 

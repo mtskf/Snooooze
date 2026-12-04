@@ -11,6 +11,8 @@ import type { DayGroup } from "@/utils/selectors";
 
 interface SnoozedListProps {
   dayGroups?: DayGroup[];
+  /** Full size of each window group; dayGroups may hold only a search's matches. */
+  groupSizes?: Record<string, number>;
   onClearTab?: (tab: SnoozedItemV2) => void;
   onClearGroup?: (groupId: string, groupItems: SnoozedItemV2[]) => void;
   onRestoreGroup?: (groupId: string) => void;
@@ -29,6 +31,7 @@ const tabName = (tab: SnoozedItemV2) =>
 const SnoozedList = React.memo(
   ({
     dayGroups = [],
+    groupSizes,
     onClearTab,
     onClearGroup,
     onRestoreGroup,
@@ -63,9 +66,14 @@ const SnoozedList = React.memo(
               {displayItems.map((item, index) => {
                 if (item.type === "group") {
                   const { groupId, groupItems } = item;
-                  // Day and time tell groups apart for both header buttons. No count: under a
-                  // search groupItems holds only the matches, while Restore opens the whole group.
-                  const groupName = `Window Group, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`;
+                  // Under a search groupItems holds only the matches, but Restore and Delete act
+                  // on the whole group, so the count is the group's full size.
+                  const size = groupSizes?.[groupId] ?? groupItems.length;
+                  const countText =
+                    groupItems.length < size ? `${groupItems.length} of ${size} tabs` : `${size} tabs`;
+                  // The first tab tells apart groups snoozed for the same time (e.g. two windows
+                  // sent to Tomorrow); day and time tell apart the rest.
+                  const groupName = `Window Group, ${size} tabs, ${tabName(groupItems[0])}, ${formatDay(day.date, timezone)}, ${formatTime(groupItems[0].popTime, timezone)}`;
                   return (
                     <Card
                       key={`${groupId}-${index}`}
@@ -98,7 +106,7 @@ const SnoozedList = React.memo(
                               Window Group
                             </span>
                             <span className="text-xs text-muted-foreground flex gap-2">
-                              <span>{groupItems.length} tabs</span>
+                              <span>{countText}</span>
                               <span>•</span>
                               <span>{formatTime(groupItems[0].popTime, timezone)}</span>
                             </span>

@@ -614,6 +614,35 @@ describe('Options', () => {
     consoleError.mockRestore();
   });
 
+  it('shows and names a group by its full size when search hides some of its tabs, and restores that group', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        a1: { id: 'a1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' },
+        a2: { id: 'a2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'grp' },
+        o1: { id: 'o1', url: 'https://c.example.com', title: 'Alpine', creationTime: 1, popTime, groupId: 'other' },
+      },
+      schedule: { [popTime]: ['a1', 'a2', 'o1'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Beta')).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Alp' } });
+    await waitFor(() => expect(screen.queryByText('Beta')).not.toBeInTheDocument());
+
+    // Restore opens both tabs of grp, so the header says so
+    expect(screen.getByText('1 of 2 tabs')).toBeInTheDocument();
+    const restore = screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, Alpha, / });
+    fireEvent.click(restore);
+    expect(sendMessageSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'restoreWindowGroup', groupId: 'grp' }),
+      expect.any(Function)
+    );
+  });
+
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {
     window.location.hash = '';
     const popTime = 1704100000000;
