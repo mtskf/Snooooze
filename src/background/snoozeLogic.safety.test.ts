@@ -1007,7 +1007,24 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
       await snooze(tab, popTime);
 
-      expect(callOrder).toEqual(['storage.set', 'tabs.remove']);
+      // The review prompt counter writes after the close; only the save must come first
+      expect(callOrder.slice(0, 2)).toEqual(['storage.set', 'tabs.remove']);
+    });
+
+    it('counts a saved snooze for the review prompt, and only a saved one', async () => {
+      const popTime = Date.now() + 3600000;
+      mockStorage = createV2Data();
+
+      await snooze({ id: 1, url: 'http://test.com', title: 'Test' }, popTime);
+      expect(mockStorage.reviewPrompt).toBe(1);
+
+      await snooze({ id: 2, url: 'chrome://extensions', title: 'Extensions' }, popTime);
+      expect(mockStorage.reviewPrompt).toBe(1);
+
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('QUOTA_BYTES'));
+      await expect(snooze({ id: 3, url: 'http://test.com/3', title: 'Test 3' }, popTime)).rejects.toThrow();
+      expect(mockStorage.reviewPrompt).toBe(1);
     });
 
     it('should ignore and NOT snooze restricted URLs', async () => {
