@@ -50,7 +50,7 @@ export default function Popup() {
   const [date, setDate] = useState<Date | undefined>();
   // Shortcut keys by option id; null until stored settings arrive, since binding
   // defaults first could fire the wrong action for a user who has reassigned keys.
-  const [shortcuts, setShortcuts] = useState<Record<string, readonly string[]> | null>(null);
+  const [shortcuts, setShortcuts] = useState<Record<string, string[]> | null>(null);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>("none");
   const [calendarScope, setCalendarScope] = useState<Scope>("selected"); // Scope to use when snoozing via calendar
@@ -88,7 +88,14 @@ export default function Popup() {
         // shortcuts dead until the worker has woken up (slow under memory pressure).
         const settings: Settings = await getSettingsWithDefaults();
 
-        setShortcuts({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts });
+        // Storage is read unvalidated. Copying each list sends a malformed one (not iterable)
+        // to the catch below, and a key that isn't a string could never be pressed anyway.
+        setShortcuts(Object.fromEntries(
+          Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [
+            k,
+            ([...v] as unknown[]).filter((key): key is string => typeof key === "string"),
+          ])
+        ));
         setAppearance(settings.appearance || "default");
 
         // start-day and end-day drive the visibility and labels below
@@ -123,6 +130,11 @@ export default function Popup() {
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
   const colors = getColorScheme(appearance);
+  // Pick Date has only ever bound its first key
+  const keysOf = (id: string) => {
+    const keys = shortcuts?.[id] ?? [];
+    return id === "pick-date" ? keys.slice(0, 1).filter(Boolean) : keys;
+  };
   const rows = SNOOZE_OPTIONS
     // This evening is gone once the working day has ended
     .filter((option) => !(option.id === "this-evening" && isPastEndDay))
@@ -133,7 +145,7 @@ export default function Popup() {
         : option.id === "this-weekend" && isWeekend ? "Next weekend"
         : option.label,
       color: colors[option.id],
-      shortcuts: shortcuts?.[option.id] ?? [],
+      shortcuts: keysOf(option.id),
     }))
     // This morning comes before This evening
     .sort((a, b) => {
@@ -143,8 +155,26 @@ export default function Popup() {
     });
 
   // Before settings load, no key acts
-  const shortcutKey = (id: string, fallback: string) =>
-    shortcuts ? shortcuts[id]?.[0] || fallback : null;
+  const keyOrDefault = (id: string, fallback: string) => (shortcuts ? [shortcuts[id]?.[0] || fallback] : []);
+  // First match wins. Stored shortcuts can hold a key the editor would reject as taken, and
+  // then Pick Date wins over the Inbox and Settings keys, which win over the snooze options.
+  const bindings = [
+    ...rows.filter((row) => row.id === "pick-date"),
+    { id: "snoozed-items", shortcuts: keyOrDefault("snoozed-items", "I") },
+    { id: "settings", shortcuts: keyOrDefault("settings", ",") },
+    ...rows.filter((row) => row.id !== "pick-date"),
+  ];
+
+  const openSnoozedTabs = () =>
+    runtime.openOptionsPage().catch((error) => {
+      console.error('Failed to open options page:', error);
+    });
+  const openSettings = () =>
+    tabs.create({
+      url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
+    }).catch((error) => {
+      console.error('Failed to open settings:', error);
+    });
 
   // A picked date snoozes until start-day on that date. Calendar days are
   // local-midnight Dates standing for wall dates in the user's timezone; the
@@ -191,6 +221,14 @@ export default function Popup() {
   // Pick Date opens the calendar, which keeps a chosen window scope even when a
   // bare key opened it (SPEC: Scope & Shortcuts); every other option snoozes now.
   const activate = async (id: string, targetScope: Scope) => {
+    if (id === "snoozed-items") {
+      openSnoozedTabs();
+      return;
+    }
+    if (id === "settings") {
+      openSettings();
+      return;
+    }
     if (id === "pick-date") {
       setCalendarScope(scope === "window" ? "window" : targetScope);
       setIsCalendarOpen(true);
@@ -314,7 +352,7 @@ export default function Popup() {
   };
 
   useKeyboardNavigation({
-    rows,
+    bindings,
     onActivate: activate,
     optionsRef,
     setShiftHeld,
@@ -322,8 +360,6 @@ export default function Popup() {
     scope,
     handleOneMinuteSnooze,
     isCalendarOpen,
-    snoozedItemsShortcut: shortcutKey("snoozed-items", "I"),
-    settingsShortcut: shortcutKey("settings", ","),
   });
 
   return (
@@ -344,9 +380,7 @@ export default function Popup() {
               size="icon"
               className="text-muted-foreground h-8 w-8"
               aria-label="Snoozed tabs"
-              onClick={() => runtime.openOptionsPage().catch((error) => {
-                console.error('Failed to open options page:', error);
-              })}
+              onClick={openSnoozedTabs}
             >
               <Inbox className="h-4 w-4" />
             </Button>
@@ -355,13 +389,7 @@ export default function Popup() {
               size="icon"
               className="text-muted-foreground h-8 w-8"
               aria-label="Settings"
-              onClick={() =>
-                tabs.create({
-                  url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
-                }).catch((error) => {
-                  console.error('Failed to open settings:', error);
-                })
-              }
+              onClick={openSettings}
             >
               <SettingsIcon className="h-4 w-4" />
             </Button>

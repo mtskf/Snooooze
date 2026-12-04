@@ -114,6 +114,78 @@ describe('Popup', () => {
     });
   });
 
+  // Stored shortcuts are only checked to be string arrays, so they can hold what the editor
+  // never writes: a lowercase key, extra keys, a key shared by two options.
+  describe('stored shortcuts the editor would not write', () => {
+    const pickDate = () => screen.getByRole('button', { name: /Pick Date/ });
+
+    it('binds only the first Pick Date key, case-insensitively', async () => {
+      mockStoredSettings({ shortcuts: { 'pick-date': ['q', 'X'] } });
+      render(<Popup />);
+      await waitFor(() => expect(within(pickDate()).getByText('q')).toBeInTheDocument());
+
+      expect(within(pickDate()).queryByText('X')).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'x' });
+      expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+      fireEvent.keyDown(window, { key: 'q' });
+      expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
+      expect(getTime).not.toHaveBeenCalled();
+    });
+
+    it('lets Pick Date win a key it shares with a snooze option', async () => {
+      mockStoredSettings({ shortcuts: { tomorrow: ['Q'], 'pick-date': ['Q'] } });
+      render(<Popup />);
+      await waitFor(() => expect(within(pickDate()).getByText('Q')).toBeInTheDocument());
+
+      fireEvent.keyDown(window, { key: 'q' });
+
+      expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
+      expect(getTime).not.toHaveBeenCalled();
+    });
+
+    it('ignores a stored key that is not a string', async () => {
+      mockStoredSettings({ shortcuts: { tomorrow: [7, 'Q'] } });
+      render(<Popup />);
+      await screen.findByText('Q');
+
+      fireEvent.keyDown(window, { key: 'q' });
+
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
+    });
+
+    it('keeps the popup usable when a stored shortcut is not a list', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockStoredSettings({ shortcuts: { tomorrow: 7 } });
+      render(<Popup />);
+      await waitFor(() => expect(console.error).toHaveBeenCalledWith('Failed to load settings:', expect.anything()));
+
+      fireEvent.click(screen.getByText('Later today'));
+
+      await waitFor(() => expect(getTime).toHaveBeenCalledWith('later-today'));
+    });
+  });
+
+  it('opens the snoozed tabs and settings from their keys', async () => {
+    mockStoredSettings({ shortcuts: { 'snoozed-items': ['K'], settings: ['G'] } });
+    render(<Popup />);
+    await screen.findByText('L'); // settings have loaded
+
+    fireEvent.keyDown(window, { key: 'k' });
+    expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'g' });
+    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#settings',
+    });
+  });
+
+  it('shows no key badge on Pick Date when it has no shortcut', async () => {
+    mockStoredSettings({ shortcuts: { 'pick-date': [] } });
+    render(<Popup />);
+    await screen.findByText('L'); // settings have loaded
+
+    expect(screen.getByRole('button', { name: /Pick Date/ }).querySelector('kbd')).toBeNull();
+  });
+
   it('snoozes with a stored shortcut without waiting for the service worker', async () => {
     // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});

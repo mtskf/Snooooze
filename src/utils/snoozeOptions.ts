@@ -84,9 +84,9 @@ const COLOR_SCHEMES: Record<Appearance, ColorScheme> = {
   heatmap: HEATMAP_COLORS,
 };
 
-// An unknown stored value falls back to the default palette
+// An unknown stored value, inherited keys like "constructor" included, falls back to the default palette
 export const getColorScheme = (appearance: Appearance | undefined): ColorScheme =>
-  COLOR_SCHEMES[appearance ?? "default"] ?? DEFAULT_COLORS;
+  appearance && Object.hasOwn(COLOR_SCHEMES, appearance) ? COLOR_SCHEMES[appearance] : DEFAULT_COLORS;
 
 // Hover colour of the delete buttons, per appearance. Spelled out in full because Tailwind only
 // generates class names it finds literally in the source, never ones assembled at runtime

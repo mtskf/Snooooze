@@ -13,8 +13,6 @@ interface HarnessProps {
   rows: Row[];
   initialScope?: Scope;
   initialCalendarOpen?: boolean;
-  snoozedItemsShortcut?: string | null;
-  settingsShortcut?: string | null;
   handlers: {
     onActivate: (id: string, scope: Scope) => void;
     handleOneMinuteSnooze: (scope: Scope) => void;
@@ -25,8 +23,6 @@ function Harness({
   rows,
   initialScope = 'selected',
   initialCalendarOpen = false,
-  snoozedItemsShortcut = null,
-  settingsShortcut = null,
   handlers,
 }: HarnessProps) {
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -36,7 +32,7 @@ function Harness({
   const [isCalendarOpen, setIsCalendarOpen] = useState(initialCalendarOpen);
 
   useKeyboardNavigation({
-    rows,
+    bindings: rows,
     // Like the popup, activating Pick Date opens the calendar
     onActivate: (id, activeScope) => {
       handlers.onActivate(id, activeScope);
@@ -48,8 +44,6 @@ function Harness({
     scope,
     handleOneMinuteSnooze: handlers.handleOneMinuteSnooze,
     isCalendarOpen,
-    snoozedItemsShortcut,
-    settingsShortcut,
   });
 
   return (
@@ -79,16 +73,6 @@ const getHandlers = () => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
-
-  globalThis.chrome = {
-    runtime: {
-      openOptionsPage: vi.fn(),
-      getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
-    },
-    tabs: {
-      create: vi.fn(),
-    },
-  } as unknown as typeof chrome;
 
   vi.spyOn(window, 'close').mockImplementation(() => {});
 });
@@ -149,24 +133,23 @@ describe('useKeyboardNavigation', () => {
     expect(handlers.onActivate).toHaveBeenCalledWith('pick-date', 'selected');
   });
 
-  it('honors shortcut keys for snoozed items and settings', () => {
+  it('gives a key shared by two bindings to the first', () => {
     const handlers = getHandlers();
-    render(
-      <Harness
-        rows={baseRows}
-        handlers={handlers}
-        snoozedItemsShortcut="S"
-        settingsShortcut="G"
-      />
-    );
+    render(<Harness rows={[{ id: 'first', shortcuts: ['K'] }, { id: 'second', shortcuts: ['K'] }]} handlers={handlers} />);
 
-    fireEvent.keyDown(window, { key: 's' });
-    expect(chrome.runtime.openOptionsPage).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'k' });
 
-    fireEvent.keyDown(window, { key: 'g' });
-    expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: 'chrome-extension://test/src/options/index.html#settings',
-    });
+    expect(handlers.onActivate).toHaveBeenCalledTimes(1);
+    expect(handlers.onActivate).toHaveBeenCalledWith('first', 'selected');
+  });
+
+  it('matches a key stored in lowercase', () => {
+    const handlers = getHandlers();
+    render(<Harness rows={[{ id: 'lower', shortcuts: ['k'] }]} handlers={handlers} />);
+
+    fireEvent.keyDown(window, { key: 'K' });
+
+    expect(handlers.onActivate).toHaveBeenCalledWith('lower', 'selected');
   });
 
   it('closes the window on Escape when calendar is closed', () => {
@@ -261,12 +244,10 @@ describe('useKeyboardNavigation', () => {
         <Harness
           rows={withPickDate}
           handlers={handlers}
-          snoozedItemsShortcut="S"
-          settingsShortcut="G"
         />
       );
 
-      for (const key of ['t', 'T', 'd', 's', 'g', 'Enter', 'ArrowDown', 'ArrowRight', 'Escape']) {
+      for (const key of ['t', 'T', 'd', 'Enter', 'ArrowDown', 'ArrowRight', 'Escape']) {
         fireEvent.keyDown(window, { key, [modifier]: true });
       }
 
@@ -274,8 +255,6 @@ describe('useKeyboardNavigation', () => {
       expect(screen.getByTestId('calendar-open')).toHaveTextContent('false');
       expect(document.body).toHaveFocus();
       expect(screen.getByTestId('scope')).toHaveTextContent('selected');
-      expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
-      expect(chrome.tabs.create).not.toHaveBeenCalled();
       expect(window.close).not.toHaveBeenCalled();
     }
   );
