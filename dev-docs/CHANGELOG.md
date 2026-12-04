@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 ## v0.3.6 - 2026-12-04
 
 ### Added
-- **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens at each occurrence, the list shows the rule, and Stop repeating keeps only the next one (#218).
+- **Recurring snooze**: Pick Date can repeat a snooze every day, every weekday or every week. The tab reopens on that schedule (once, not once per missed day, after the browser was closed), the list shows the rule, and Stop repeating keeps only the next one (#218).
 - **Welcome card**: A first install opens Options with a short guide to snoozing and the global shortcut (#215).
-- **Rating request**: After 10 snoozes, Options asks once for a Chrome Web Store rating. Nothing is sent or tracked (#214).
+- **Rating request**: After 10 snoozed tabs, Options asks once for a Chrome Web Store rating. The count stays on this device and nothing is sent (#214).
 - **Counts and empty search in Options**: The list shows counts and tells an empty search apart from an empty list (#208).
 - **Accessibility**: Icon buttons, group restore and the date picker have accessible names and keyboard access (#211).
 
@@ -26,7 +26,7 @@ All notable changes to this project will be documented in this file.
 - **Options page crash**: A render error now shows a fallback that keeps Export and Delete All (#185).
 - **Group restore**: Restoring a group by hand can't race the scheduled restore, and a window that only partly opened is closed (#177).
 - **Import**: Imports are always checked, keep only known fields, show their counts in the confirm and are capped at 1,000 tabs (#176, #184, #188).
-- **Unsafe saved URLs**: Only http, https and ftp tabs can be snoozed or restored, and older saved items outside that list are dropped (#176, #187).
+- **Unsafe saved URLs**: Only http and https tabs can be snoozed or restored, and older saved items outside that list are dropped (#176, #187).
 - **Storage recovery**: Recovery merges legacy and backup tabs, a repaired store over the quota still finishes startup, and Delete All removes every copy (#180, #181, #191).
 - **Bad times and settings**: Snoozes with an invalid time are rejected, malformed day-time settings fall back to the defaults (#175), and backups rotate oldest-first (#209).
 - **Delete button colour**: The hover colour now applies in the vivid and heatmap themes (#203).
