@@ -439,7 +439,7 @@ describe('SnoozedList', () => {
       expect(onRestoreGroup).toHaveBeenCalledTimes(1); // Delete doesn't also restore
     });
 
-    it('keeps the list up when a stored title is not a string', () => {
+    it('names the delete button by URL when a stored title is not a string', () => {
       // getStorageV2 doesn't retype items, and validateTabEntry accepts a numeric title
       const numeric = { ...groupTab('num', 'x'), title: 42 as unknown as string, groupId: undefined };
       render(
