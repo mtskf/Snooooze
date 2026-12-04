@@ -59,7 +59,8 @@
   /* 3 and 4: crops of the options page (captured at 2x, 1280px wide in CSS px) */
   .crop { width: 640px; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); background: var(--surface); }
   .crop + .crop { margin-top: 20px; }
-  .crop div { background-repeat: no-repeat; background-size: 1219px auto; }
+  .crop div { overflow: hidden; }
+  .crop img { display: block; width: 1219px; }
   .fade { -webkit-mask-image: linear-gradient(#000 80%, transparent); }
   .stack { display: flex; flex-direction: column; }
 
@@ -110,7 +111,7 @@
     </div>
     <div class="stage">
       <!-- the options card: CSS x 304..976, from the search box down -->
-      <div class="crop fade"><div style="background-image: url(options-list.png); height: 700px; background-position: -290px -146px"></div></div>
+      <div class="crop fade"><div style="height: 700px"><img src="options-list.png" style="margin: -146px 0 0 -290px" alt=""></div></div>
     </div>
   </section>
 
@@ -120,8 +121,8 @@
       <p class="sub">Pick when the morning and evening start, and change any key.</p>
     </div>
     <div class="stage stack">
-      <div class="crop"><div style="background-image: url(options-settings-full.png); height: 156px; background-position: -290px -214px"></div></div>
-      <div class="crop"><div style="background-image: url(options-settings-full.png); height: 340px; background-position: -290px -547px"></div></div>
+      <div class="crop"><div style="height: 156px"><img src="options-settings-full.png" style="margin: -214px 0 0 -290px" alt=""></div></div>
+      <div class="crop"><div style="height: 340px"><img src="options-settings-full.png" style="margin: -547px 0 0 -290px" alt=""></div></div>
     </div>
   </section>
 

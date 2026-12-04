@@ -71,8 +71,11 @@ async function connect(wsUrl) {
     settle(m);
   };
   await new Promise((res, rej) => {
-    ws.onopen = res;
-    ws.onclose = () => rej(new Error(`could not connect to ${wsUrl}`));
+    const fail = () => { clearTimeout(timer); rej(new Error(`could not connect to ${wsUrl}`)); };
+    const timer = setTimeout(() => { ws.close(); fail(); }, 10000);
+    ws.onopen = () => { clearTimeout(timer); res(); };
+    ws.onerror = fail;
+    ws.onclose = fail;
   });
   ws.onclose = () => {
     for (const settle of pending.values()) settle({ error: { message: 'connection closed' } });
@@ -100,15 +103,17 @@ async function evaluate(page, expression) {
   return r.result.value;
 }
 
-async function openPage(url, width, height, scale) {
+// `ready` is a page expression that is true once the content to capture is on screen,
+// so a page whose bundle failed (an empty document) stops the run instead of being shot.
+async function openPage(url, width, height, scale, ready) {
   const target = await http('/json/new?about:blank', 'PUT');
   const page = await connect(target.webSocketDebuggerUrl);
   await page.send('Runtime.enable');
   await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
   const nav = await page.send('Page.navigate', { url });
   if (nav.errorText) throw new Error(`${url}: ${nav.errorText}`);
-  await waitFor(() => evaluate(page, `location.href !== 'about:blank' && document.readyState === 'complete'`), url);
-  await sleep(1200); // let React render and favicons load
+  await waitFor(() => evaluate(page, `location.href !== 'about:blank' && document.readyState === 'complete' && (${ready})`), `${url} to render`);
+  await sleep(1200); // let favicons and fonts settle
   return page;
 }
 
@@ -184,7 +189,8 @@ try {
     return res;
   };
 
-  const options = await openPage(`${base}/options/index.html`, 1280, 800, 2);
+  const text = (t) => `document.body.innerText.includes(${JSON.stringify(t)})`;
+  const options = await openPage(`${base}/options/index.html`, 1280, 800, 2, text('Snoozed'));
   const demo = demoStorage();
   const imported = await message(options, { action: 'importTabs', data: demo });
   const expected = Object.keys(demo.items).length;
@@ -194,21 +200,22 @@ try {
 
   for (const appearance of ['default', 'vivid', 'heatmap']) {
     await message(options, { action: 'setSettings', data: { appearance } });
-    const popup = await openPage(`${base}/popup/index.html`, 350, 600, 2);
+    const popup = await openPage(`${base}/popup/index.html`, 350, 600, 2, text('Pick Date'));
     const height = await evaluate(popup, 'document.body.scrollHeight');
     await shot(popup, join(rawDir, `popup-${appearance}.png`), height);
     if (appearance === 'default') {
       // Holding Shift switches the popup to the window scope.
       await popup.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
-      await sleep(400);
+      await waitFor(() => evaluate(popup, `document.getElementById('scope-window')?.dataset.state === 'checked'`), 'the window scope');
+      await sleep(400); // let the scope cards finish their transition
       await shot(popup, join(rawDir, 'popup-default-window.png'), height);
     }
     popup.close();
   }
   await message(options, { action: 'setSettings', data: { appearance: 'default' } });
 
-  for (const [hash, file] of [['', 'options-list.png'], ['#settings', 'options-settings-full.png']]) {
-    const page = await openPage(`${base}/options/index.html${hash}`, 1280, 800, 2);
+  for (const [hash, file, shown] of [['', 'options-list.png', 'Getting Things Done'], ['#settings', 'options-settings-full.png', 'Snooze Timing']]) {
+    const page = await openPage(`${base}/options/index.html${hash}`, 1280, 800, 2, text(shown));
     await shot(page, join(rawDir, file), await evaluate(page, 'document.documentElement.scrollHeight'));
     page.close();
   }
@@ -220,7 +227,7 @@ try {
   copyFileSync(join(here, '../../docs/assets/logo.svg'), join(rawDir, 'logo.svg'));
   const slides = `file://${join(rawDir, 'slides.html')}`;
   for (const [id, file, width, height] of SLIDES) {
-    const page = await openPage(`${slides}#${id}`, width, height, 1);
+    const page = await openPage(`${slides}#${id}`, width, height, 1, '[...document.images].every((i) => i.complete && i.naturalWidth > 0)');
     await shot(page, join(outDir, file));
     page.close();
     console.log(`docs/store/${file}`);
