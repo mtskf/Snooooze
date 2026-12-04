@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象） (PR #215)
+  - Done when: install で 1 回開き update では開かないことを unit test で pin し、E2E check の結果を PR に記録
 - [x] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage） (PR #214)
   - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
 - [x] ⚠️ ✨ [S] **Microsoft Edge Add-ons 版を出す準備** - 同じビルドを Edge Add-ons にも出して露出を増やす。使っている API（storage / alarms / tabs / windows / notifications / commands / runtime）は Edge も対応しているはず（未検証）。対応: (a) Chrome Web Store 固定の URL や `chrome://` 前提の案内（ショートカット設定ページへの誘導など）を洗い出し、Edge で動くか確かめ、必要なら実行中のブラウザで出し分ける（Edge の UA は `Edg/`）、(b) README のリリース手順に Edge 用の手順（同じ zip を Partner Center に上げる）を足す、(c) Edge 用の掲載文はストア掲載の最適化の素材を流用する（Edge の文字数制限に合わせる）。Edge 固有の確認結果は PR と ADR-033 に書く（2026-12-04 に Edge 158 で読み込みとショートカット設定ページまで確認済み。残りの確認は下の後続 entry）。Partner Center の登録と提出はこの entry に含めない（人の GO で行う） (PR #213)
