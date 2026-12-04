@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
 interface WelcomeCardProps {
-  // The popup's global shortcut, or null when the user has none set
+  // The popup's global shortcut, or null when Chrome reports none (unset, or not reported by older Chrome)
   shortcut: string | null;
   onOpenSettings: () => void;
   onDismiss: () => void;

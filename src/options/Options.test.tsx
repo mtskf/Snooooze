@@ -2,6 +2,7 @@ import { render, screen, waitFor, act, fireEvent, within } from '@testing-librar
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SnoozedTabsResponse } from '@/types';
 import { toast } from 'sonner';
+import userEvent from '@testing-library/user-event';
 
 // Access globalThis with a type that allows mock assignments
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -839,23 +840,35 @@ describe('Options', () => {
       expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
     });
 
-    it('leaves focus off the search box so Tab reaches the welcome buttons first', async () => {
+    it('lets Tab reach the welcome buttons first, and Got it hands focus to the selected tab', async () => {
       setSearch('?welcome');
+      const user = userEvent.setup();
       render(<Options />);
-
       await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+
       expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Open Settings' })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveFocus();
     });
 
-    it('starts with a web page, since the popup cannot snooze this extension page', async () => {
+    it.each([
+      ['a shortcut', [{ name: '_execute_action', shortcut: '⌘.' }]],
+      ['no shortcut', []],
+    ])('starts on a web page with %s, since the popup cannot snooze this extension page', async (_label, cmds) => {
       setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) => callback(cmds));
       render(<Options />);
 
       const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      if (cmds.length) await within(welcome).findByText('⌘.');
       expect(within(welcome).getByText(/^Go to a web page/)).toBeInTheDocument();
     });
 
-    it('points to the puzzle-piece menu when no shortcut is set', async () => {
+    it('points to the puzzle-piece menu when Chrome reports no shortcut', async () => {
       setSearch('?welcome');
       render(<Options />);
 

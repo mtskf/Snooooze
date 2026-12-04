@@ -317,6 +317,9 @@ describe('serviceWorker onInstalled event', () => {
 
     expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
     expect(initStorage).toHaveBeenCalledOnce();
+    const { popCheck } = await import('./snoozeLogic');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(popCheck).toHaveBeenCalledOnce();
   });
 
   it('still boots when the welcome tab cannot open', async () => {
