@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { getTime, minutesOfDay, resolveTimezone, settingMinutes } from "@/utils/timeUtils";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import {
@@ -133,6 +134,7 @@ export default function Popup() {
   // focused last. Activation follows real DOM focus (see useKeyboardNavigation).
   const [tabStopIndex, setTabStopIndex] = useState(0);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const pickDateRef = useRef<HTMLButtonElement>(null);
   const [appearance, setAppearance] = useState<Appearance>("default");
   const [isSnoozing, setIsSnoozing] = useState(false);
   // The overlay only blocks clicks; keydown handlers still fire while a snooze is
@@ -435,6 +437,7 @@ export default function Popup() {
               variant="ghost"
               size="icon"
               className="text-muted-foreground h-8 w-8"
+              aria-label="Snoozed tabs"
               onClick={() => runtime.openOptionsPage().catch((error) => {
                 console.error('Failed to open options page:', error);
               })}
@@ -445,6 +448,7 @@ export default function Popup() {
               variant="ghost"
               size="icon"
               className="text-muted-foreground h-8 w-8"
+              aria-label="Settings"
               onClick={() =>
                 tabs.create({
                   url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
@@ -482,6 +486,7 @@ export default function Popup() {
 
           {/* Pick Date */}
           <button
+            ref={pickDateRef}
             onClick={() => {
               setCalendarScope(scope); // Capture current scope when opening via mouse
               setIsCalendarOpen(true);
@@ -516,40 +521,48 @@ export default function Popup() {
         </div>
       </div>
 
-      {/* Calendar Modal Overlay */}
-      {isCalendarOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
-          onClick={() => setIsCalendarOpen(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              setIsCalendarOpen(false);
-            }
+      {/* Radix Dialog gives the calendar role="dialog", a focus trap and focus return. */}
+      <Dialog open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
+        <DialogContent
+          hideClose
+          aria-describedby={undefined}
+          // Radix listens on document in the capture phase; stopping here keeps the
+          // popup's window-level Escape (close the popup) from also firing.
+          onEscapeKeyDown={(e) => e.stopPropagation()}
+          // Radix returns focus to a DialogTrigger, and there is none (shortcuts open it
+          // too), so send it back to Pick Date instead of letting it drop to <body>.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            pickDateRef.current?.focus();
           }}
-          tabIndex={-1}
+          // No exit animation: while it ran, Radix kept the calendar mounted, so Enter on
+          // the still-focused day could snooze after Escape, a second Escape was eaten, and
+          // the fading backdrop swallowed clicks.
+          overlayClassName="data-[state=closed]:!animate-none"
+          className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:!animate-none"
         >
-          <div
-            className="bg-popover rounded-lg border border-border shadow-lg"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Calendar
-              mode="single"
-              selected={date}
-              onSelect={handleDateSelect}
-              disabled={isPastPick}
-              defaultMonth={firstPickableDay}
-              today={today}
-              initialFocus
-              weekStartsOn={1}
-              captionLayout="dropdown-buttons"
-              fromYear={today.getFullYear()}
-              toYear={today.getFullYear() + 5}
-            />
+          <DialogTitle className="sr-only">Pick a date</DialogTitle>
+          <Calendar
+            mode="single"
+            selected={date}
+            onSelect={handleDateSelect}
+            disabled={isPastPick}
+            defaultMonth={firstPickableDay}
+            today={today}
+            initialFocus
+            weekStartsOn={1}
+            captionLayout="dropdown-buttons"
+            fromYear={today.getFullYear()}
+            toYear={today.getFullYear() + 5}
+          />
+          {/* A visible way out for anyone who can't press Escape or click the backdrop */}
+          <div className="flex justify-end px-3 pb-3">
+            <DialogClose asChild>
+              <Button variant="ghost" size="xs">Cancel</Button>
+            </DialogClose>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

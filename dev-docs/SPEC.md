@@ -60,6 +60,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 - `Shift + P` or window scope → DatePicker preserves scope
 - `↑` / `↓` move real focus through the options (one Tab stop that remembers the last option); `Enter` / `Space` act on whatever has focus, so Tab and the arrows never disagree
 - Any key with `Ctrl` / `Cmd` / `Alt` held → ignored (left to the browser/OS)
+- `Esc` closes the popup; with the DatePicker open it closes only the DatePicker (a dialog that keeps Tab inside it) and focus returns to Pick Date
 - Customizable in Options UI: letters and digits only, so every key works bare and with `Shift` (symbols are `Shift` + digit; `Space` activates the focused option)
 - Digit keys also match by key position, so `Shift` + digit works whatever symbol the layout types (a shortcut saved as the typed symbol still wins)
 

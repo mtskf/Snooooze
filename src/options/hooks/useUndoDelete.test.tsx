@@ -88,6 +88,18 @@ describe('useUndoDelete', () => {
     expect(toast).toHaveBeenCalledWith(`"${'x'.repeat(30)}..." deleted`, expect.anything());
   });
 
+  it('deletes a tab whose stored title is not a string, and Undo puts it back', () => {
+    const { result, onDeleteTab, onUndo } = setup();
+    // An object with a length passes validateTabEntry, so it must not reach .slice
+    const odd = { ...mockTab, title: { length: 31 } as unknown as string };
+
+    act(() => result.current.deleteTab(odd));
+    expect(onDeleteTab).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith('"Tab" deleted', expect.anything());
+    undo();
+    expect(onUndo).toHaveBeenCalledWith([odd]);
+  });
+
   it('puts the deleted tab back on Undo', () => {
     const { result, onUndo } = setup();
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SnoozedTabsResponse } from '@/types';
 import { toast } from 'sonner';
@@ -312,19 +312,17 @@ describe('Options', () => {
   });
 
   it('filters snoozed tabs by search and clears the query', async () => {
-    const { container } = render(<Options />);
+    render(<Options />);
 
     await waitFor(() => {
       expect(screen.getByText('Example Tab')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByPlaceholderText('Search tabs...');
+    const searchInput = screen.getByRole('textbox', { name: 'Search snoozed tabs' });
     fireEvent.change(searchInput, { target: { value: 'nomatch' } });
     expect(screen.queryByText('Example Tab')).not.toBeInTheDocument();
 
-    const clearButton = container.querySelector('button.absolute');
-    expect(clearButton).toBeTruthy();
-    fireEvent.click(clearButton!);
+    fireEvent.click(within(searchInput.parentElement!).getByRole('button', { name: 'Clear search' }));
 
     await waitFor(() => {
       expect(screen.getByText('Example Tab')).toBeInTheDocument();
@@ -340,7 +338,8 @@ describe('Options', () => {
     expect(screen.getByText('No tabs match "nomatch".')).toBeInTheDocument();
     expect(screen.queryByText('No snoozed tabs.')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    // The empty state's text button (the input's icon button has the same name)
+    fireEvent.click(screen.getByText('Clear search'));
 
     expect(screen.getByText('Example Tab')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search tabs...')).toHaveValue('');
@@ -608,11 +607,80 @@ describe('Options', () => {
     });
 
     render(<Options />);
-    fireEvent.click(await screen.findByText('Window Group'));
+    fireEvent.click(await screen.findByText('Window Group 1'));
 
     expect(await screen.findByText("Couldn't restore window group")).toBeInTheDocument();
     act(() => { toast.dismiss(); });
     consoleError.mockRestore();
+  });
+
+  it('shows and names a group by its full size when search hides some of its tabs, and restores that group', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        a1: { id: 'a1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'constructor' },
+        a2: { id: 'a2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'constructor' },
+        o1: { id: 'o1', url: 'https://c.example.com', title: 'Alpine', creationTime: 1, popTime, groupId: 'other' },
+      },
+      schedule: { [popTime]: ['a1', 'a2', 'o1'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Beta')).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Alp' } });
+    await waitFor(() => expect(screen.queryByText('Beta')).not.toBeInTheDocument());
+
+    // Restore opens both tabs of the group, so the header says so. The group ID is any
+    // string, including one that names an Object.prototype property.
+    expect(screen.getByText('1 of 2 tabs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Delete Window Group \d, 2 tabs, / })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group \d, 2 tabs, / }));
+    const restores = sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string; groupId?: string })
+      .filter((message) => message.action === 'restoreWindowGroup');
+    expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor' })]);
+  });
+
+  it('numbers look-alike groups from the full list, so a search that hides their differences still tells them apart', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    const tab = (id: string, title: string, groupId: string, at = popTime) =>
+      ({ id, url: `https://${id}.example.com`, title, creationTime: 1, popTime: at, groupId });
+    // An earlier window the search hides entirely, then two windows sent to the same time,
+    // each with the same Inbox tab and one tab of its own. Unfiltered numbering:
+    // early = 1, first = 2, second = 3 (by time, then storage order).
+    currentSnoozedData = {
+      version: 2,
+      items: {
+        z1: tab('z1', 'Calendar', 'early', popTime - 60_000),
+        a1: tab('a1', 'Inbox', 'first'), a2: tab('a2', 'Docs', 'first'),
+        b1: tab('b1', 'Inbox', 'second'), b2: tab('b2', 'Maps', 'second'),
+      },
+      schedule: { [popTime - 60_000]: ['z1'], [popTime]: ['a1', 'a2', 'b1', 'b2'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Maps')).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Inbox' } });
+    await waitFor(() => expect(screen.queryByText('Calendar')).not.toBeInTheDocument());
+
+    // The survivors keep numbers 2 and 3; numbering the filtered list would make them 1 and 2
+    expect(screen.queryByText('Window Group 1')).not.toBeInTheDocument();
+    for (const n of [2, 3]) {
+      expect(screen.getByText(`Window Group ${n}`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: new RegExp(`^Restore Window Group ${n}, 2 tabs, `) })).toBeInTheDocument();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /^Delete Window Group 3, 2 tabs, / }));
+    const removes = sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string; groupId?: string })
+      .filter((message) => message.action === 'removeWindowGroup');
+    expect(removes).toEqual([expect.objectContaining({ groupId: 'second' })]);
+    act(() => { toast.dismiss(); }); // its Undo toast would leak into the next test
   });
 
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {
@@ -868,14 +936,38 @@ describe('Options', () => {
       expect(screen.queryByText('Failed to Restore Tabs')).not.toBeInTheDocument();
     });
   });
+  it('lists and searches tabs whose stored title is not a string, by their URL', async () => {
+    window.location.hash = '';
+    const base = snoozedDataV2.items['tab-1'];
+    currentSnoozedData = {
+      ...snoozedDataV2,
+      items: {
+        num: { ...base, id: 'num', url: 'https://numeric.example.com', title: 42 as unknown as string },
+        obj: { ...base, id: 'obj', url: 'https://object.example.com', title: {} as unknown as string },
+      },
+      schedule: { [base.popTime]: ['num', 'obj'] },
+    };
+
+    render(<Options />);
+    for (const url of ['https://numeric.example.com', 'https://object.example.com']) {
+      expect(await screen.findByRole('button', { name: `Delete ${url}` })).toBeInTheDocument();
+    }
+    for (const url of ['https://numeric.example.com', 'https://object.example.com']) {
+      fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: url } });
+      expect(await screen.findByRole('button', { name: `Delete ${url}` })).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /^Delete https:/ })).toHaveLength(1);
+    }
+  });
+
   it('keeps Export and Delete All reachable when an item throws while rendering, and recovers after Delete All', async () => {
     // React logs the caught render error
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     testGlobals.confirm = vi.fn().mockReturnValue(true);
-    // A stored title that is an object makes React throw when it renders the list
+    // An untitled item whose url is an object reaches React as a child and makes it throw
+    const { title: _omitted, ...untitled } = snoozedDataV2.items['tab-1'];
     currentSnoozedData = {
       ...snoozedDataV2,
-      items: { 'tab-1': { ...snoozedDataV2.items['tab-1'], title: {} as unknown as string } },
+      items: { 'tab-1': { ...untitled, url: {} as unknown as string } },
     };
 
     render(

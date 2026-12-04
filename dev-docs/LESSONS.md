@@ -7,6 +7,7 @@ Key insights and patterns learned during development. Read this before starting 
 - **Calendar & Dropdowns**: For `react-day-picker`, wrap native selects with styled containers (`relative > absolute invisible select`) to keep accessibility while matching design.
 - **Modals**: Stop propagation on `Escape` (`onKeyDown`) and use `tabIndex={-1}` to manage focus/closing behavior correctly (prevents closing parent popups).
 - **Modal Isolation**: Disable global keyboard handlers when modals are open to prevent conflicts.
+- **Radix Dialog without a Trigger**: Escape is caught on `document` in the capture phase and React can re-render before the event reaches `window`, so a window-level Escape handler may already see the modal as closed; call `stopPropagation()` in `onEscapeKeyDown`. On close Radix focuses its Trigger, so with no Trigger focus drops to `<body>`; send it back yourself in `onCloseAutoFocus`.
 - **Undo Toasts**: Apply the action at once and make Undo a compensating action (e.g. re-insert), never defer the commit to the toast closing or to `visibilitychange` / unmount. A `chrome.runtime.sendMessage` sent while the page is torn down is dropped when the service worker is asleep, so nothing may depend on the page staying alive (ADR-030). In sonner 2.x the `action` click fires neither `onAutoClose` nor `onDismiss`.
 - **Defaults**: Do not hardcode UI fallbacks (e.g. `8`). Always derive initial state from `DEFAULT_SETTINGS` constants.
 
