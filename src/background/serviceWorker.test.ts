@@ -308,6 +308,17 @@ describe('serviceWorker onInstalled event', () => {
     }
   );
 
+  it('boots without waiting for the welcome tab to open', async () => {
+    const { initStorage } = await import('./snoozeLogic');
+    vi.mocked(globalThis.chrome.tabs.create).mockReturnValueOnce(new Promise(() => {}) as never);
+    await importServiceWorker();
+
+    await installedHandler!({ reason: 'install' } as chrome.runtime.InstalledDetails);
+
+    expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
+    expect(initStorage).toHaveBeenCalledOnce();
+  });
+
   it('still boots when the welcome tab cannot open', async () => {
     const { initStorage } = await import('./snoozeLogic');
     vi.mocked(globalThis.chrome.tabs.create).mockRejectedValueOnce(new Error('no window'));

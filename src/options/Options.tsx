@@ -395,7 +395,8 @@ export default function Options() {
                       }
                     }}
                     className="pl-8 pr-8 h-9 text-xs"
-                    autoFocus
+                    // Not while the welcome shows: Tab must reach its buttons first
+                    autoFocus={!showWelcome}
                   />
                   {searchQuery && (
                     <button

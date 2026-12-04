@@ -839,6 +839,22 @@ describe('Options', () => {
       expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
     });
 
+    it('leaves focus off the search box so Tab reaches the welcome buttons first', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
+    });
+
+    it('starts with a web page, since the popup cannot snooze this extension page', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(within(welcome).getByText(/^Go to a web page/)).toBeInTheDocument();
+    });
+
     it('points to the puzzle-piece menu when no shortcut is set', async () => {
       setSearch('?welcome');
       render(<Options />);
@@ -868,9 +884,16 @@ describe('Options', () => {
       setSearch('?welcome');
       render(<Options />);
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+      const gotIt = await screen.findByRole('button', { name: 'Got it' });
+      await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
+      testGlobals.chrome.storage.local.set.mockClear();
+      testGlobals.chrome.runtime.sendMessage.mockClear();
+      fireEvent.click(gotIt);
 
       expect(screen.queryByRole('region', { name: 'Welcome to Snooooze' })).not.toBeInTheDocument();
+      // Nothing is stored: the param is the only state
+      expect(testGlobals.chrome.storage.local.set).not.toHaveBeenCalled();
+      expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalled();
       expect(testGlobals.history.replaceState).toHaveBeenCalledWith({}, '', '/src/options/index.html');
       // Focus carries on from the selected tab instead of falling back to the page
       expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveFocus();

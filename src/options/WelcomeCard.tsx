@@ -27,14 +27,14 @@ export default function WelcomeCard({ shortcut, onOpenSettings, onDismiss }: Wel
           <li>
             {shortcut ? (
               <>
-                On the tab you want to snooze, press{" "}
+                Go to a web page you want to come back to, then press{" "}
                 <Kbd className="h-5 px-1.5 text-xs">{shortcut}</Kbd> or click the Snooooze
                 icon. You can pin it to the toolbar from the puzzle-piece menu.
               </>
             ) : (
               <>
-                On the tab you want to snooze, open the puzzle-piece menu and click Snooooze.
-                If it's pinned, click its toolbar icon.
+                Go to a web page you want to come back to, then open the puzzle-piece menu and
+                click Snooooze. If it's pinned, click its toolbar icon.
               </>
             )}
           </li>
