@@ -1,0 +1,147 @@
+<!doctype html>
+<!--
+  Chrome Web Store screenshots (1280x800) and the small promo tile (440x280).
+  scripts/store-assets/capture.mjs opens this page once per slide as
+  slides.html?raw=<dir of real captures>#<slide id> and screenshots the viewport.
+  Colours follow the site (docs/landing.css) so the store, site and popup match.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #090c11;
+    --surface: #0e1420;
+    --line: #232a36;
+    --text: #eef1f5;
+    --muted: #98a2b3;
+    --accent: #00deff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: radial-gradient(1200px 700px at 85% 10%, #0f2333 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .slide { display: none; width: 1280px; height: 800px; padding: 0 88px; align-items: center; gap: 72px; }
+  .slide:target { display: flex; }
+  .copy { flex: 0 0 440px; }
+  h1 { font-size: 54px; line-height: 1.08; letter-spacing: -0.03em; font-weight: 700; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .sub { margin-top: 22px; font-size: 24px; line-height: 1.4; color: var(--muted); }
+  .stage { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; }
+  img.ui { display: block; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+  kbd {
+    display: inline-block; min-width: 1.9em; padding: 4px 12px; border-radius: 9px;
+    border: 1px solid #3a4558; border-bottom-width: 4px; background: var(--surface);
+    font: 600 26px/1.2 -apple-system, sans-serif; color: var(--text); text-align: center;
+  }
+  .keys { margin-top: 30px; display: flex; align-items: center; gap: 14px; font-size: 26px; color: var(--muted); }
+
+  /* 1: the promise, as a two-step timeline */
+  .timeline { margin-top: 40px; list-style: none; border-left: 2px solid var(--line); padding-left: 26px; }
+  .timeline li { position: relative; font-size: 24px; line-height: 1.35; }
+  .timeline li + li { margin-top: 30px; }
+  .timeline li::before {
+    content: ""; position: absolute; left: -35px; top: 8px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--bg); border: 2px solid var(--muted);
+  }
+  .timeline li.on::before { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px rgba(0, 222, 255, 0.2); }
+  .timeline b { display: block; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .browser { width: 620px; border-radius: 14px 14px 0 0; border: 1px solid var(--line); border-bottom: 0; background: var(--surface); height: 700px; align-self: flex-end; position: relative; }
+  .browser .bar { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .browser .omnibox { flex: 1; height: 30px; border-radius: 15px; background: var(--bg); border: 1px solid var(--line); }
+  .browser .ext { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); box-shadow: 0 0 0 4px rgba(0, 222, 255, 0.2); }
+  .browser img.ui { position: absolute; right: 20px; top: 72px; width: 380px; }
+
+  /* 3 and 4: crops of the options page (captured at 2x, 1280px wide in CSS px) */
+  .crop { width: 640px; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); background: var(--surface); }
+  .crop + .crop { margin-top: 20px; }
+  .crop div { background-repeat: no-repeat; background-size: 1219px auto; }
+  .fade { -webkit-mask-image: linear-gradient(#000 80%, transparent); }
+  .stack { display: flex; flex-direction: column; }
+
+  /* 5: three themes */
+  #themes { flex-direction: column; justify-content: center; gap: 44px; }
+  #themes h1 { text-align: center; }
+  .trio { display: flex; gap: 40px; }
+  .trio figure { text-align: center; }
+  .trio img.ui { width: 300px; }
+  .trio figcaption { margin-top: 18px; font-size: 22px; color: var(--muted); }
+
+  /* Promo tile */
+  #promo { width: 440px; height: 280px; padding: 0; flex-direction: column; justify-content: center; gap: 22px; }
+  #promo img { width: 300px; }
+  #promo p { font-size: 22px; color: var(--muted); letter-spacing: 0.01em; }
+</style>
+</head>
+<body>
+  <section class="slide" id="hero">
+    <div class="copy">
+      <h1>Close a tab now.<br><em>It reopens when you say.</em></h1>
+      <ol class="timeline">
+        <li><b>Now</b>Press T. The tab closes.</li>
+        <li class="on"><b>Tomorrow, 8:00 AM</b>It opens again.</li>
+      </ol>
+    </div>
+    <div class="stage">
+      <div class="browser">
+        <div class="bar"><span class="omnibox"></span><span class="ext"></span></div>
+        <img class="ui" data-raw="popup-default.png" alt="">
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" id="window">
+    <div class="copy">
+      <h1>Add <em>Shift</em> to a shortcut to snooze the window.</h1>
+      <p class="sub">Every tab comes back together, in a new window.</p>
+      <div class="keys"><kbd>Shift</kbd> + <kbd>T</kbd></div>
+    </div>
+    <div class="stage"><img class="ui" data-raw="popup-default-window.png" style="width: 380px" alt=""></div>
+  </section>
+
+  <section class="slide" id="list">
+    <div class="copy">
+      <h1>Find a snoozed tab and <em>open it early.</em></h1>
+      <p class="sub">Every snoozed tab is listed by the day it comes back.</p>
+    </div>
+    <div class="stage">
+      <!-- the options card: CSS x 304..976, from the search box down -->
+      <div class="crop fade"><div data-raw-bg="options-list.png" style="height: 700px; background-position: -290px -146px"></div></div>
+    </div>
+  </section>
+
+  <section class="slide" id="settings">
+    <div class="copy">
+      <h1>Your times, <em>your keys.</em></h1>
+      <p class="sub">Pick when the morning and evening start, and change any key.</p>
+    </div>
+    <div class="stage stack">
+      <div class="crop"><div data-raw-bg="options-settings-full.png" style="height: 156px; background-position: -290px -214px"></div></div>
+      <div class="crop"><div data-raw-bg="options-settings-full.png" style="height: 340px; background-position: -290px -547px"></div></div>
+    </div>
+  </section>
+
+  <section class="slide" id="themes">
+    <h1>Three colour themes.</h1>
+    <div class="trio">
+      <figure><img class="ui" data-raw="popup-default.png" alt=""><figcaption>Default</figcaption></figure>
+      <figure><img class="ui" data-raw="popup-vivid.png" alt=""><figcaption>Vivid</figcaption></figure>
+      <figure><img class="ui" data-raw="popup-heatmap.png" alt=""><figcaption>Warm Heatmap</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="slide" id="promo">
+    <img src="../../docs/assets/logo.svg" alt="Snooooze">
+    <p>Snooze tabs. Reopen later.</p>
+  </section>
+
+  <script>
+    const raw = new URLSearchParams(location.search).get('raw');
+    for (const img of document.querySelectorAll('[data-raw]')) img.src = `file://${raw}/${img.dataset.raw}`;
+    for (const el of document.querySelectorAll('[data-raw-bg]')) el.style.backgroundImage = `url("file://${raw}/${el.dataset.rawBg}")`;
+  </script>
+</body>
+</html>

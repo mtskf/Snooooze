@@ -1,0 +1,177 @@
+// Rebuilds the Chrome Web Store images in docs/store/ from a real build.
+//
+//   pnpm exec vite build --outDir /tmp/snz-build --emptyOutDir
+//   CHROME="/path/to/Chrome for Testing" node scripts/store-assets/capture.mjs /tmp/snz-build
+//
+// It loads the build as an unpacked extension in a headless Chrome for Testing
+// (branded Chrome ignores --load-extension), imports demo tabs through the
+// extension's own import message, captures the popup and options pages, then
+// screenshots each slide of slides.html, which lays those captures out.
+// No dependencies: it talks to Chrome over the DevTools protocol with Node's
+// built-in fetch and WebSocket (Node 22+).
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const buildDir = resolve(process.argv[2] ?? '');
+const chrome = process.env.CHROME;
+if (!process.argv[2] || !chrome) {
+  console.error('usage: CHROME=<Chrome for Testing binary> node capture.mjs <buildDir>');
+  process.exit(1);
+}
+const outDir = resolve(here, '../../docs/store');
+const rawDir = mkdtempSync(join(tmpdir(), 'snz-raw-'));
+const PORT = 9337;
+
+const SLIDES = [
+  ['hero', 'screenshot-1-snooze.png', 1280, 800],
+  ['window', 'screenshot-2-window.png', 1280, 800],
+  ['list', 'screenshot-3-list.png', 1280, 800],
+  ['settings', 'screenshot-4-settings.png', 1280, 800],
+  ['themes', 'screenshot-5-themes.png', 1280, 800],
+  ['promo', 'promo-tile-440x280.png', 440, 280],
+];
+
+const proc = spawn(chrome, [
+  '--headless=new', `--remote-debugging-port=${PORT}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), 'snz-profile-'))}`,
+  `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
+  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
+  '--lang=en-GB', '--allow-file-access-from-files', 'about:blank',
+], { stdio: 'ignore' });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const http = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${PORT}${path}`, { method })).json();
+
+async function waitFor(fn, label) {
+  for (let i = 0; i < 80; i++) {
+    try { const v = await fn(); if (v) return v; } catch { /* not ready yet */ }
+    await sleep(250);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+async function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  const pending = new Map();
+  let id = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    pending.get(m.id)?.(m);
+    pending.delete(m.id);
+  };
+  await new Promise((r) => { ws.onopen = r; });
+  return {
+    send: (method, params = {}) => new Promise((res, rej) => {
+      pending.set(++id, (m) => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result)));
+      ws.send(JSON.stringify({ id, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+async function evaluate(page, expression) {
+  const r = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+
+async function openPage(url, width, height, scale) {
+  const target = await http('/json/new?about:blank', 'PUT');
+  const page = await connect(target.webSocketDebuggerUrl);
+  await page.send('Runtime.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+  const nav = await page.send('Page.navigate', { url });
+  if (nav.errorText) throw new Error(`${url}: ${nav.errorText}`);
+  await waitFor(() => evaluate(page, `location.href !== 'about:blank' && document.readyState === 'complete'`), url);
+  await sleep(1200); // let React render and favicons load
+  return page;
+}
+
+async function shot(page, file, height) {
+  const params = { format: 'png', captureBeyondViewport: true };
+  if (height) {
+    const width = await evaluate(page, 'innerWidth');
+    params.clip = { x: 0, y: 0, width, height, scale: 1 };
+  }
+  const { data } = await page.send('Page.captureScreenshot', params);
+  writeFileSync(file, Buffer.from(data, 'base64'));
+}
+
+// Demo tabs: real public pages, spread over the groups the list shows.
+function demoStorage() {
+  const now = Date.now();
+  const at = (days, hour) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d.getTime(); };
+  const gh = 'https://github.githubassets.com/favicons/favicon-dark.svg';
+  const wiki = 'https://en.wikipedia.org/favicon.ico';
+  const cr = 'https://developer.chrome.com/favicon.ico';
+  const group = 'b1f6c0de-0000-4000-8000-000000000001';
+  const tabs = [
+    ['https://github.com/mtskf/Snooooze/pulls', 'Pull requests · mtskf/Snooooze', gh, now + 3600e3],
+    ['https://github.com/mtskf/Snooooze/issues', 'Issues · mtskf/Snooooze', gh, at(0, 17)],
+    ['https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted', 'Array.prototype.toSorted() - JavaScript | MDN', 'https://developer.mozilla.org/favicon.ico', at(1, 8)],
+    ['https://en.wikipedia.org/wiki/Circadian_rhythm', 'Circadian rhythm - Wikipedia', wiki, at(1, 8)],
+    ['https://en.wikipedia.org/wiki/Pomodoro_Technique', 'Pomodoro Technique - Wikipedia', wiki, at(2, 8)],
+    ['https://developer.chrome.com/docs/extensions', 'Chrome Extensions | Chrome for Developers', cr, at(4, 8)],
+    ['https://news.ycombinator.com/', 'Hacker News', 'https://news.ycombinator.com/favicon.ico', at(7, 8), group],
+    ['https://en.wikipedia.org/wiki/Melbourne', 'Melbourne - Wikipedia', wiki, at(7, 8), group],
+    ['https://developer.chrome.com/docs/lighthouse', 'Lighthouse | Chrome for Developers', cr, at(7, 8), group],
+    ['https://en.wikipedia.org/wiki/Getting_Things_Done', 'Getting Things Done - Wikipedia', wiki, at(30, 8)],
+  ];
+  const storage = { version: 2, items: {}, schedule: {} };
+  tabs.forEach(([url, title, favicon, popTime, groupId = null], i) => {
+    const id = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
+    storage.items[id] = { id, url, title, favicon, creationTime: now - (i + 1) * 60e3, popTime, groupId, index: i };
+    (storage.schedule[String(popTime)] ||= []).push(id);
+  });
+  return storage;
+}
+
+try {
+  const extId = await waitFor(async () => {
+    const sw = (await http('/json/list')).find((t) => t.type === 'service_worker' && t.url.endsWith('/assets/background.js'));
+    return sw && new URL(sw.url).host;
+  }, 'the extension service worker');
+  const base = `chrome-extension://${extId}/src`;
+  const message = (page, msg) => evaluate(page, `chrome.runtime.sendMessage(${JSON.stringify(msg)})`);
+
+  const options = await openPage(`${base}/options/index.html`, 1280, 800, 2);
+  const imported = await message(options, { action: 'importTabs', data: demoStorage() });
+  if (!imported?.success) throw new Error(`import failed: ${JSON.stringify(imported)}`);
+
+  for (const appearance of ['default', 'vivid', 'heatmap']) {
+    await message(options, { action: 'setSettings', data: { appearance } });
+    const popup = await openPage(`${base}/popup/index.html`, 350, 600, 2);
+    const height = await evaluate(popup, 'document.body.scrollHeight');
+    await shot(popup, join(rawDir, `popup-${appearance}.png`), height);
+    if (appearance === 'default') {
+      // Holding Shift switches the popup to the window scope.
+      await popup.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+      await sleep(400);
+      await shot(popup, join(rawDir, 'popup-default-window.png'), height);
+    }
+    popup.close();
+  }
+  await message(options, { action: 'setSettings', data: { appearance: 'default' } });
+
+  for (const [hash, file] of [['', 'options-list.png'], ['#settings', 'options-settings-full.png']]) {
+    const page = await openPage(`${base}/options/index.html${hash}`, 1280, 800, 2);
+    await shot(page, join(rawDir, file), await evaluate(page, 'document.documentElement.scrollHeight'));
+    page.close();
+  }
+  options.close();
+
+  mkdirSync(outDir, { recursive: true });
+  const slides = `file://${join(here, 'slides.html')}?raw=${encodeURIComponent(rawDir)}`;
+  for (const [id, file, width, height] of SLIDES) {
+    const page = await openPage(`${slides}#${id}`, width, height, 1);
+    await shot(page, join(outDir, file));
+    page.close();
+    console.log(`docs/store/${file}`);
+  }
+} finally {
+  proc.kill();
+}

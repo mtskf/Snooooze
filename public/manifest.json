@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Snooooze",
+  "name": "__MSG_extName__",
+  "default_locale": "en",
   "version": "0.3.5",
   "version_name": "0.3.5",
 
-  "description": "Close a tab now and it reopens at the time you choose. Your tabs are stored on your computer, and there's no account.",
+  "description": "__MSG_extDescription__",
   "minimum_chrome_version": "102",
   "icons": {
     "16": "assets/icons/icon16.png",
