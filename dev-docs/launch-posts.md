@@ -63,9 +63,9 @@ The TODO entry listed r/productivity. Its rule 2 bans self-promotion, even in re
 
 ## Product Hunt
 
-Tagline (60 characters max, this is 38):
+Tagline (60 characters max, this is 35):
 
-> Snooze a tab. It reopens when you say.
+> Close a tab now. Get it back later.
 
 Description (this is 223 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
