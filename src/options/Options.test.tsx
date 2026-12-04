@@ -647,37 +647,39 @@ describe('Options', () => {
   it('numbers look-alike groups from the full list, so a search that hides their differences still tells them apart', async () => {
     window.location.hash = '';
     const popTime = 1704100000000;
-    const tab = (id: string, title: string, groupId: string) =>
-      ({ id, url: `https://${id}.example.com`, title, creationTime: 1, popTime, groupId });
-    // Two windows sent to Tomorrow, each with the same Inbox tab and one tab of its own
+    const tab = (id: string, title: string, groupId: string, at = popTime) =>
+      ({ id, url: `https://${id}.example.com`, title, creationTime: 1, popTime: at, groupId });
+    // An earlier window the search hides entirely, then two windows sent to the same time,
+    // each with the same Inbox tab and one tab of its own. Unfiltered numbering:
+    // early = 1, first = 2, second = 3 (by time, then storage order).
     currentSnoozedData = {
       version: 2,
       items: {
+        z1: tab('z1', 'Calendar', 'early', popTime - 60_000),
         a1: tab('a1', 'Inbox', 'first'), a2: tab('a2', 'Docs', 'first'),
         b1: tab('b1', 'Inbox', 'second'), b2: tab('b2', 'Maps', 'second'),
       },
-      schedule: { [popTime]: ['a1', 'a2', 'b1', 'b2'] },
+      schedule: { [popTime - 60_000]: ['z1'], [popTime]: ['a1', 'a2', 'b1', 'b2'] },
     };
     const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
 
     render(<Options />);
     await waitFor(() => expect(screen.getByText('Maps')).toBeInTheDocument());
-    const before = screen.getAllByRole('button', { name: /^Delete Window Group \d/ }).map((b) => b.getAttribute('aria-label'));
     fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Inbox' } });
-    await waitFor(() => expect(screen.queryByText('Maps')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Calendar')).not.toBeInTheDocument());
 
-    const deletes = screen.getAllByRole('button', { name: /^Delete Window Group \d/ });
-    const names = deletes.map((b) => b.getAttribute('aria-label'));
-    expect(new Set(names).size).toBe(2);
-    expect(names).toEqual(before); // the search doesn't renumber
+    // The survivors keep numbers 2 and 3; numbering the filtered list would make them 1 and 2
+    expect(screen.queryByText('Window Group 1')).not.toBeInTheDocument();
+    for (const n of [2, 3]) {
+      expect(screen.getByText(`Window Group ${n}`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: new RegExp(`^Restore Window Group ${n}, 2 tabs, `) })).toBeInTheDocument();
+    }
 
-    fireEvent.click(deletes[1]);
+    fireEvent.click(screen.getByRole('button', { name: /^Delete Window Group 3, 2 tabs, / }));
     const removes = sendMessageSpy.mock.calls
       .map(([message]) => message as { action: string; groupId?: string })
       .filter((message) => message.action === 'removeWindowGroup');
-    // Exactly one window goes; which ID is number 2 is pinned in SnoozedList.test
-    expect(removes).toHaveLength(1);
-    expect(['first', 'second']).toContain(removes[0].groupId);
+    expect(removes).toEqual([expect.objectContaining({ groupId: 'second' })]);
     act(() => { toast.dismiss(); }); // its Undo toast would leak into the next test
   });
 
