@@ -889,6 +889,29 @@ describe('Options', () => {
     consoleError.mockRestore();
   });
 
+  // Appearance comes from storage unvalidated: a value that is not an appearance gets the default look
+  it.each<[unknown, string]>([
+    ['vivid', 'text-white'],
+    ['heatmap', 'text-white'],
+    [['vivid'], 'bg-destructive'],
+    [undefined, 'bg-destructive'],
+  ])('styles Delete All for a stored appearance of %j', async (appearance, expected) => {
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'getSettings') {
+        callback?.({ 'start-day': '8:00 AM', timezone: 'UTC', appearance });
+        return;
+      }
+      baseImpl(message, callback);
+    });
+
+    render(<Options />);
+    const deleteAll = (await screen.findByText('Delete All')).closest('button')!;
+
+    await waitFor(() => expect(deleteAll).toHaveClass(expected));
+    expect(deleteAll.style.backgroundColor !== '').toBe(expected === 'text-white');
+  });
+
   it('tells the user when Delete All fails, instead of acting as if it was cancelled', async () => {
     window.location.hash = '';
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

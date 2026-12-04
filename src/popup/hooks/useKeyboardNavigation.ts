@@ -1,15 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { runtime, tabs } from "@/utils/ChromeApi";
-import { OPTIONS_PAGE_PATH } from "@/utils/constants";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Scope } from "../components/ScopeSelector";
 
-interface SnoozeItem {
+export interface Binding {
   id: string;
-  shortcuts: string[];
+  shortcuts: readonly string[];
+  /** Match only the typed key: a digit-row key it holds still falls back to its digit for the others */
+  typedKeyOnly?: boolean;
 }
 
 interface UseKeyboardNavigationProps {
-  items: SnoozeItem[];
+  /** What each key acts on; the first binding holding the key wins. Keys match case-insensitively. */
+  bindings: Binding[];
+  /** A binding's key was pressed: Shift held means the window scope */
+  onActivate: (id: string, scope: Scope) => void;
   /** Holds the option buttons; the arrow keys move real DOM focus between them. */
   optionsRef: RefObject<HTMLElement | null>;
   /** Holding Shift borrows the window scope; releasing it returns to the chosen scope. */
@@ -17,14 +20,8 @@ interface UseKeyboardNavigationProps {
   /** Deliberate scope switch (arrow keys). */
   selectScope: (scope: Scope) => void;
   scope: Scope;
-  handleSnoozeWithScope: (id: string, scope: Scope) => void;
   handleOneMinuteSnooze: (scope: Scope) => void;
-  setIsCalendarOpen: Dispatch<SetStateAction<boolean>>;
-  setCalendarScope: Dispatch<SetStateAction<Scope>>;
   isCalendarOpen: boolean;
-  pickDateShortcut: string | null;
-  snoozedItemsShortcut: string | null;
-  settingsShortcut: string | null;
 }
 
 // Attaches once and calls the handler from the latest committed render, so the
@@ -42,19 +39,14 @@ function useWindowKeyListener(type: "keydown" | "keyup", handler: (e: KeyboardEv
 }
 
 export function useKeyboardNavigation({
-  items,
+  bindings,
+  onActivate,
   optionsRef,
   setShiftHeld,
   selectScope,
   scope,
-  handleSnoozeWithScope,
   handleOneMinuteSnooze,
-  setIsCalendarOpen,
-  setCalendarScope,
   isCalendarOpen,
-  pickDateShortcut,
-  snoozedItemsShortcut,
-  settingsShortcut,
 }: UseKeyboardNavigationProps): void {
   // Hidden command: track consecutive "j" presses
   const jPressRef = useRef({ count: 0, lastTime: 0 });
@@ -123,12 +115,11 @@ export function useKeyboardNavigation({
 
     // Digit-row keys fall back to their position: Shift+digit types a layout-dependent
     // symbol. The typed key wins, so a symbol shortcut saved before the editor allowed
-    // only letters and digits still fires.
-    const isAssigned = (k: string) =>
-      items.some((i) => i.shortcuts.includes(k)) ||
-      k === pickDateShortcut?.toUpperCase() ||
-      k === snoozedItemsShortcut?.toUpperCase();
-    if (/^Digit[0-9]$/.test(e.code) && !isAssigned(key)) {
+    // only letters and digits still fires, except on a typedKeyOnly binding (Settings),
+    // which matches only the typed key and never stops the fallback.
+    const typed = key;
+    const holds = (binding: Binding, k: string) => binding.shortcuts.some((s) => s.toUpperCase() === k);
+    if (/^Digit[0-9]$/.test(e.code) && !bindings.some((b) => !b.typedKeyOnly && holds(b, key))) {
       key = e.code.slice(-1);
     }
 
@@ -136,39 +127,10 @@ export function useKeyboardNavigation({
       window.close();
     }
 
-    // Calendar triggers (only if shortcut is set)
-    if (pickDateShortcut && key === pickDateShortcut.toUpperCase()) {
-      // Capture scope at the moment of opening calendar
-      setCalendarScope(e.shiftKey || scope === "window" ? "window" : "selected");
-      setIsCalendarOpen(true);
-      return;
-    }
-
-    // Snoozed items shortcut
-    if (
-      snoozedItemsShortcut &&
-      key === snoozedItemsShortcut.toUpperCase()
-    ) {
-      runtime.openOptionsPage().catch((error) => {
-        console.error('Failed to open options page:', error);
-      });
-      return;
-    }
-
-    // Settings shortcut
-    if (settingsShortcut && e.key.toUpperCase() === settingsShortcut.toUpperCase()) {
-      tabs.create({
-        url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
-      }).catch((error) => {
-        console.error('Failed to open settings:', error);
-      });
-      return;
-    }
-
-    const item = items.find((i) => i.shortcuts.includes(key));
-    if (item) {
+    const binding = bindings.find((b) => holds(b, b.typedKeyOnly ? typed : key));
+    if (binding) {
       // Use e.shiftKey directly for immediate scope detection
-      handleSnoozeWithScope(item.id, e.shiftKey ? "window" : "selected");
+      onActivate(binding.id, e.shiftKey ? "window" : "selected");
     }
   });
 

@@ -2,7 +2,7 @@ import React from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trash2, AppWindow, Repeat as RepeatIcon } from "lucide-react";
-import { DELETE_HOVER_CLASSES } from "@/utils/constants";
+import { getColorScheme } from "@/utils/snoozeOptions";
 import { formatDay, formatRepeat, formatTime, getHostname } from "@/utils/formatUtils";
 import { FaviconImage } from "@/components/FaviconImage";
 import { cn } from "@/lib/utils";
@@ -55,7 +55,7 @@ const SnoozedList = React.memo(
     timezone,
     empty = "No snoozed tabs.",
   }: SnoozedListProps) => {
-    const deleteHoverStyle = cn(DELETE_HOVER_CLASSES[appearance], "hover:bg-transparent");
+    const deleteHoverStyle = cn(getColorScheme(appearance)["delete-hover"], "hover:bg-transparent");
     // Opening a repeating tab must not remove it, which would silently end the series
     const openTab = (tab: SnoozedItemV2) => {
       if (!tab.repeat) onClearTab?.(tab);

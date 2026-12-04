@@ -8,7 +8,7 @@ interface SnoozeItemData {
   label: string;
   icon: LucideIcon;
   color: string;
-  shortcuts: string[];
+  shortcuts: readonly string[];
 }
 
 interface SnoozeItemProps {
@@ -18,9 +18,13 @@ interface SnoozeItemProps {
   onClick: () => void;
 }
 
-export function SnoozeItem({ item, tabIndex, onFocus, onClick }: SnoozeItemProps) {
+export const SnoozeItem = React.forwardRef<HTMLButtonElement, SnoozeItemProps>(function SnoozeItem(
+  { item, tabIndex, onFocus, onClick },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left focus-visible:outline-none focus-visible:bg-secondary/70 focus-visible:ring-1 focus-visible:ring-primary"
       tabIndex={tabIndex}
       onFocus={onFocus}
@@ -37,4 +41,4 @@ export function SnoozeItem({ item, tabIndex, onFocus, onClick }: SnoozeItemProps
       </div>
     </button>
   );
-}
+});

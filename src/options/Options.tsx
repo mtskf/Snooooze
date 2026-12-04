@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import SnoozedList from "./SnoozedList";
-import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
+import { getColorScheme } from "@/utils/snoozeOptions";
 import { getHexFromClass } from "@/utils/colorUtils";
 import { resolveTimezone } from "@/utils/timeUtils";
 import { formatRepeat } from "@/utils/formatUtils";
@@ -329,6 +329,8 @@ export default function Options() {
   }, [snoozedData, timezone]);
 
   const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
+  // A palette with its own delete colour paints Delete All with it; otherwise the theme's destructive style
+  const deleteColor = getHexFromClass(getColorScheme(settings.appearance).delete);
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
   const isSearching = searchQuery.trim() !== "";
 
@@ -474,23 +476,11 @@ export default function Options() {
                     <Button
                       className={cn(
                         "h-7 text-[10px] px-2",
-                        (!settings.appearance ||
-                          settings.appearance === "default") &&
-                          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-                        (settings.appearance === "vivid" ||
-                          settings.appearance === "heatmap") &&
-                          "text-white hover:opacity-90"
+                        deleteColor
+                          ? "text-white hover:opacity-90"
+                          : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       )}
-                      style={(() => {
-                        const appearance = settings.appearance;
-                        if (appearance === "vivid" && VIVID_COLORS?.delete) {
-                          return { backgroundColor: getHexFromClass(VIVID_COLORS.delete) };
-                        }
-                        if (appearance === "heatmap" && HEATMAP_COLORS?.delete) {
-                          return { backgroundColor: getHexFromClass(HEATMAP_COLORS.delete) };
-                        }
-                        return {};
-                      })()}
+                      style={{ backgroundColor: deleteColor }}
                       onClick={clearAllSnoozedTabs}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import ShortcutEditor from './ShortcutEditor';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { toast } from 'sonner';
-import { SNOOZE_ACTIONS } from '@/utils/constants';
+import { SNOOZE_OPTIONS } from '@/utils/snoozeOptions';
 
 // Mock dependencies
 vi.mock('sonner', () => ({
@@ -11,12 +11,6 @@ vi.mock('sonner', () => ({
     warning: vi.fn(),
   }
 }));
-
-// Mock constants if needed, but they are likely just objects.
-// If SNOOZE_ACTIONS relies on chrome API, we might need to mock it,
-// but based on typical patterns it's a static list.
-// However, let's verify if SNOOZE_ACTIONS is imported from specific file.
-// It is imported from '@/utils/constants'. Assuming it is pure JS/JSON.
 
 describe('ShortcutEditor', () => {
   const mockShortcuts: Record<string, string[]> = {
@@ -42,7 +36,7 @@ describe('ShortcutEditor', () => {
     const inputs = screen.getAllByRole('textbox');
     // We expect input for 'later-today' to have 'L'
     // Value check might need specific finding logic if multiple inputs.
-    // ShortcutEditor maps SNOOZE_ACTIONS. We need to know the order or label.
+    // ShortcutEditor maps SNOOZE_OPTIONS. We need to know the order or label.
     // Let's assume labels are rendered.
 
     expect(screen.getByText('Later today')).toBeInTheDocument();
@@ -116,10 +110,11 @@ describe('ShortcutEditor', () => {
   it('labels each shortcut input with its action', async () => {
     const user = userEvent.setup();
     render(<ShortcutEditor shortcuts={mockShortcuts} onUpdate={mockOnUpdate} />);
-    for (const action of SNOOZE_ACTIONS) {
+    for (const option of SNOOZE_OPTIONS) {
+      const label = option.settingsLabel ?? option.label;
       // The visible label is wired to its input: clicking it focuses that input
-      await user.click(screen.getByText(action.label));
-      expect(screen.getByRole('textbox', { name: action.label })).toHaveFocus();
+      await user.click(screen.getByText(label));
+      expect(screen.getByRole('textbox', { name: label })).toHaveFocus();
     }
     expect(screen.getByRole('textbox', { name: 'Later today' })).toHaveValue('L');
   });

@@ -16,6 +16,7 @@ Key insights and patterns learned during development. Read this before starting 
 - **Background Truth**: UI must fetch state via messages, not direct storage reads. Import logic belongs in the background/service layer.
 - **Central Validation**: Use shared `src/utils/validation.ts` for all data entry points (Import, Backup, Recovery).
 - **One Timezone**: Anything that reads a date or hour (snooze math, list grouping, labels, calendar) must use `resolveTimezone(settings.timezone)` with `date-fns-tz` or `Intl` with an explicit `timeZone` (wall time → instant goes through `wallTimeToInstant`, ADR-034), never the system clock fields (`getHours`, `toDateString`, `toLocale*` without `timeZone`). Otherwise the shown day disagrees with the snooze when the setting differs from the system zone.
+- **Keep UI imports out of service-worker modules**: the worker imports `constants.ts`, so anything placed there ships in the chunk it loads. Putting lucide icons there pulled React into that shared chunk with tests still green; UI-only tables (icons, palettes) live in `snoozeOptions.ts`. Check the built chunk after moving code into a shared module.
 - **Service Layer**: Delegate heavy logic (File IO, Repair) to `StorageService` to keep UI components thin.
 
 ## 🛡️ Robustness & Safety
