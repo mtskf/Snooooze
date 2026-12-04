@@ -37,7 +37,9 @@ vi.mock('./TimeSettings', () => ({
   ),
 }));
 vi.mock('./GlobalShortcutSettings', () => ({
-  default: () => null,
+  default: ({ extensionShortcut }: { extensionShortcut: string | null }) => (
+    <output aria-label="Global shortcut">{extensionShortcut ?? 'Not set'}</output>
+  ),
 }));
 vi.mock('./SnoozeActionSettings', () => ({
   default: () => null,
@@ -875,6 +877,96 @@ describe('Options', () => {
       const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
       expect(within(welcome).getByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
       expect(welcome.querySelector('kbd')).toBeNull();
+    });
+
+    it('re-reads the shortcut when the page becomes visible again, e.g. after setting it on the shortcuts page', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(welcome.querySelector('kbd')).toBeNull();
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['an empty shortcut', [{ name: '_execute_action', shortcut: '' }]],
+      ['no action command', []],
+    ])('drops a removed shortcut on the next refresh (%s)', async (_label, cmds) => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      await within(welcome).findByText('⌘.');
+      fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+      const settingsLabel = await screen.findByRole('status', { name: 'Global shortcut' });
+      expect(settingsLabel).toHaveTextContent('⌘.');
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) => callback(cmds));
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(await within(welcome).findByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
+      expect(welcome.querySelector('kbd')).toBeNull();
+      expect(settingsLabel).toHaveTextContent('Not set');
+    });
+
+    it('keeps the shown shortcut when a refresh fails, and takes the next successful read', async () => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      await within(welcome).findByText('⌘.');
+      fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+      const settingsLabel = await screen.findByRole('status', { name: 'Global shortcut' });
+
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const failingGetAll = vi.fn((callback: (cmds: chrome.commands.Command[]) => void) => {
+        testGlobals.chrome.runtime.lastError = { message: 'boom' };
+        callback([]);
+        delete testGlobals.chrome.runtime.lastError;
+      });
+      testGlobals.chrome.commands.getAll = failingGetAll;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(consoleError).toHaveBeenCalledWith('Failed to load extension shortcut:', expect.any(Error)));
+      consoleError.mockRestore();
+      expect(failingGetAll).toHaveBeenCalledTimes(1);
+      expect(within(welcome).getByText('⌘.')).toBeInTheDocument();
+      expect(settingsLabel).toHaveTextContent('⌘.');
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘⇧Y' }]));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(await within(welcome).findByText('⌘⇧Y')).toBeInTheDocument();
+      expect(settingsLabel).toHaveTextContent('⌘⇧Y');
+    });
+
+    it('re-reads the shortcut only while visible and stops after unmount', async () => {
+      const getAll = vi.fn((callback: (cmds: chrome.commands.Command[]) => void) => callback([]));
+      testGlobals.chrome.commands.getAll = getAll;
+      const { unmount } = render(<Options />);
+      await waitFor(() => expect(getAll).toHaveBeenCalledTimes(1));
+      const visibility = vi.spyOn(document, 'visibilityState', 'get');
+
+      try {
+        visibility.mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(1);
+
+        visibility.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(2);
+
+        unmount();
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(2);
+      } finally {
+        visibility.mockRestore();
+      }
     });
 
     it('does not show the welcome without ?welcome', async () => {

@@ -111,15 +111,21 @@ export default function Options() {
     loadInitialData();
     fetchSnoozedTabs();
 
-    commands.getAll().then((cmds) => {
-      const actionCommand = cmds.find((c) => c.name === "_execute_action");
-      if (actionCommand) {
-        setExtensionShortcut(actionCommand.shortcut || null);
-      }
-    }).catch((error) => {
-      console.error('Failed to load extension shortcut:', error);
-      // Extension shortcut remains null - UI will show "Not set"
-    });
+    // An empty shortcut means the browser did not bind one, even though its shortcuts page may show the
+    // manifest's suggested key greyed out (seen with an unpacked build in fresh Edge 158 profiles, ADR-033). The shortcut is
+    // set on a browser page in another tab, so read it again whenever this page is shown.
+    const loadShortcut = () => {
+      commands.getAll().then((cmds) => {
+        setExtensionShortcut(cmds.find((c) => c.name === "_execute_action")?.shortcut || null);
+      }).catch((error) => {
+        console.error('Failed to load extension shortcut:', error);
+      });
+    };
+    loadShortcut();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") loadShortcut();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     // Listen for changes
     const listener = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
@@ -163,7 +169,10 @@ export default function Options() {
       });
     }
 
-    return () => chrome.storage.onChanged.removeListener(listener);
+    return () => {
+      chrome.storage.onChanged.removeListener(listener);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [fetchSnoozedTabs]);
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
