@@ -4,7 +4,7 @@ Snooooze closes a tab and opens it again at the time you pick, such as this even
 
 HOW IT WORKS
 
-1. Open the popup with Cmd + . on a Mac or Ctrl + . on Windows and Linux. Clicking the toolbar icon works too.
+1. Click the toolbar icon to open the popup, or use the suggested shortcut: Cmd + . on a Mac, Ctrl + . on Windows and Linux. If it doesn't open, set a shortcut on your browser's extension shortcuts page.
 2. Press one key, such as T for tomorrow. The tab closes straight away.
 3. It reopens at the time you chose.
 

@@ -28,7 +28,7 @@ Snoozed tabs, settings and a count of snoozes (used once, to ask for a store rat
 
 ## Keys
 
-Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. Clicking the toolbar icon works too. Then press one key:
+Open the popup by clicking the toolbar icon, or with the suggested shortcut: `Cmd` + `.` on a Mac, `Ctrl` + `.` on Windows and Linux (see below if it isn't bound). Then press one key:
 
 | Key | Snooze until |
 | :-- | :-- |
