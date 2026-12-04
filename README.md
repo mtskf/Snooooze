@@ -28,7 +28,7 @@ Snoozed tabs, settings and a count of snoozes (used once, to ask for a store rat
 
 ## Keys
 
-Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. Clicking the toolbar icon works too. Then press one key:
+Open the popup by clicking the toolbar icon, or with the suggested shortcut: `Cmd` + `.` on a Mac, `Ctrl` + `.` on Windows and Linux (see below if it isn't bound). Then press one key:
 
 | Key | Snooze until |
 | :-- | :-- |
@@ -43,7 +43,7 @@ Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. C
 
 Hold `Shift` with any of these to snooze the whole window.
 
-The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge).
+The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge). `Cmd` / `Ctrl` + `.` is only the suggested key, and the browser may leave it unbound. If Options shows the shortcut as "Not set", check that page and pick a key if the field is blank.
 
 ## Development
 
@@ -83,7 +83,7 @@ How the extension works inside, and why it's built that way, is written up in [`
 7. Upload the same zip to Microsoft Edge Add-ons in [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview). Certification can take up to seven business days.
    - Update: select the extension, upload the zip on its Packages page, then click Publish.
    - First submission: before submitting, load the build in Edge and run these checks (only the load and the shortcut page are done so far, ADR-033), then note the results in the Edge follow-up in [`dev-docs/TODO.md`](dev-docs/TODO.md):
-     - Shortcut and alarm: first check that Options shows the same shortcut as `edge://extensions/shortcuts`. Then, on an ordinary http(s) tab, open the popup with the global shortcut (`Cmd` + `.` / `Ctrl` + `.`) and press `L` while it is open, leave Edge running past the due time, and confirm the tab reopens without restarting Edge.
+     - Shortcut and alarm: a fresh Edge install may leave the global shortcut unbound; `edge://extensions/shortcuts` then shows the suggested key greyed out and Options shows "Not set" (ADR-033). If so, assign a key on that page, switch back to Options and check that it shows the same key. Then, on an ordinary http(s) tab, open the popup with that shortcut and press `L` while it is open, leave Edge running past the due time, and confirm the tab reopens without restarting Edge.
      - Notification: in the service worker's DevTools console, run `chrome.notifications.create({ type: 'basic', iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'), title: 'Snooooze', message: 'test' })` and confirm the notification shows with the icon. This only proves Edge shows notifications with the extension's icon; the extension's own failed-restore notice and its click-through to the failed tabs list are covered by unit tests on mocks, because a restore failure is hard to cause by hand, and stay unverified in Edge.
      - Privacy policy: the shared page is browser-neutral by choice, while Microsoft's policy 1.5.2 says it should mainly refer to Edge. Ask Microsoft's extension developer support (see the [support section](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension#support) of the guide) whether the shared URL is fine, and note the answer in the Edge follow-up. If they say no, add an Edge-facing introduction before submitting; certification has the final say either way.
      - Submit: choose Create new extension, upload the zip, fill in Availability, Properties, Privacy and Store listings, then click Publish. That opens the certification page: add any testing notes and click Publish again to submit. Microsoft's [publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) has each step.
