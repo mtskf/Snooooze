@@ -890,6 +890,48 @@ describe('Options', () => {
       expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
     });
 
+    it.each([
+      ['an empty shortcut', [{ name: '_execute_action', shortcut: '' }]],
+      ['no action command', []],
+    ])('drops a removed shortcut on the next refresh (%s)', async (_label, cmds) => {
+      setSearch('?welcome');
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      await within(welcome).findByText('⌘.');
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) => callback(cmds));
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(await within(welcome).findByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
+      expect(welcome.querySelector('kbd')).toBeNull();
+    });
+
+    it('re-reads the shortcut only while visible and stops after unmount', async () => {
+      const getAll = vi.fn((callback: (cmds: chrome.commands.Command[]) => void) => callback([]));
+      testGlobals.chrome.commands.getAll = getAll;
+      const { unmount } = render(<Options />);
+      await waitFor(() => expect(getAll).toHaveBeenCalledTimes(1));
+      const visibility = vi.spyOn(document, 'visibilityState', 'get');
+
+      try {
+        visibility.mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(1);
+
+        visibility.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(2);
+
+        unmount();
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(getAll).toHaveBeenCalledTimes(2);
+      } finally {
+        visibility.mockRestore();
+      }
+    });
+
     it('does not show the welcome without ?welcome', async () => {
       render(<Options />);
       await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
