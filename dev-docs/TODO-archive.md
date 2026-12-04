@@ -3,6 +3,9 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す (PR #217)
+  - Done when: 原因が特定され、割り当て済みのショートカットが Options に表示される（または仕様上の理由が記録されている）
+  - 調査結果（PR #217）: ⌘. は割り当て済みではなかった。新規プロファイル 2 つで `commands.getAll` の shortcut は空、プロファイルにも binding が無く、`edge://extensions/shortcuts` の灰色の ⌘. はプレースホルダー（編集すると空）。Options の「Not set」は正しい。詳細は ADR-033。実際にキーを割り当てた時の確認は README の Edge 初回提出チェックに残す
 - [x] ⚠️ ✨ [S] **公開告知の下書き** - ストア掲載の最適化が merge された後にやる。Product Hunt・Reddit（r/productivity、r/chrome_extensions。各 subreddit の自己宣伝ルールを確認）・Show HN の投稿文を `dev-docs/launch-posts.md` に書く。切り口は「MV3 対応・アカウント不要・タブのデータを外に送らない」。投稿自体はこの entry に含めない（人のアカウントで、GO を取ってから行う） (PR #216)
   - Done when: 3 媒体分の下書きがあり、掲載文・スクリーンショットと内容が揃っている
 - [x] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象） (PR #215)
