@@ -43,7 +43,7 @@ Open the popup with `Cmd` + `.` on a Mac or `Ctrl` + `.` on Windows and Linux. C
 
 Hold `Shift` with any of these to snooze the whole window.
 
-The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge).
+The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge). `Cmd` / `Ctrl` + `.` is only the suggested key: if Options shows the shortcut as "Not set", the browser has not bound it, so pick one on that page.
 
 ## Development
 

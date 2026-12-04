@@ -37,7 +37,9 @@ vi.mock('./TimeSettings', () => ({
   ),
 }));
 vi.mock('./GlobalShortcutSettings', () => ({
-  default: () => null,
+  default: ({ extensionShortcut }: { extensionShortcut: string | null }) => (
+    <output aria-label="Global shortcut">{extensionShortcut ?? 'Not set'}</output>
+  ),
 }));
 vi.mock('./SnoozeActionSettings', () => ({
   default: () => null,
@@ -900,12 +902,16 @@ describe('Options', () => {
       render(<Options />);
       const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
       await within(welcome).findByText('⌘.');
+      fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+      const settingsLabel = await screen.findByRole('status', { name: 'Global shortcut' });
+      expect(settingsLabel).toHaveTextContent('⌘.');
 
       testGlobals.chrome.commands.getAll = vi.fn((callback) => callback(cmds));
       document.dispatchEvent(new Event('visibilitychange'));
 
       expect(await within(welcome).findByText(/open the puzzle-piece menu and click Snooooze/)).toBeInTheDocument();
       expect(welcome.querySelector('kbd')).toBeNull();
+      expect(settingsLabel).toHaveTextContent('Not set');
     });
 
     it('re-reads the shortcut only while visible and stops after unmount', async () => {

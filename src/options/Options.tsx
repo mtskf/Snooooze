@@ -112,7 +112,7 @@ export default function Options() {
     fetchSnoozedTabs();
 
     // An empty shortcut means the browser did not bind one, even though its shortcuts page may show the
-    // manifest's suggested key greyed out (Edge on macOS leaves Command+Period unbound). The shortcut is
+    // manifest's suggested key greyed out (seen with an unpacked build in fresh Edge 158 profiles, ADR-033). The shortcut is
     // set on a browser page in another tab, so read it again whenever this page is shown.
     const loadShortcut = () => {
       commands.getAll().then((cmds) => {
