@@ -289,6 +289,39 @@ describe('useKeyboardNavigation', () => {
     }
   );
 
+  // The Harness props are all stable here, so nothing but the calendar state changes.
+  it('ignores shortcuts once the calendar has been opened', () => {
+    const handlers = getHandlers();
+    render(<Harness items={baseItems} handlers={handlers} pickDateShortcut="D" />);
+
+    fireEvent.keyDown(window, { key: 'd' });
+    fireEvent.keyDown(window, { key: 'l' });
+
+    expect(handlers.handleSnoozeWithScope).not.toHaveBeenCalled();
+  });
+
+  it('reads the latest props without re-attaching its listeners', () => {
+    const handlers = getHandlers();
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const { rerender, unmount } = render(<Harness items={baseItems} handlers={handlers} />);
+    const keyCalls = (spy: typeof add | typeof remove) =>
+      spy.mock.calls.filter(([type]) => type === 'keydown' || type === 'keyup').length;
+
+    rerender(<Harness items={[{ id: 'weekend', shortcuts: ['W'] }]} handlers={handlers} />);
+    fireEvent.keyDown(window, { key: 'w' });
+
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledWith('weekend', 'selected');
+    expect(keyCalls(add)).toBe(2);
+    expect(keyCalls(remove)).toBe(0);
+
+    unmount();
+    fireEvent.keyDown(window, { key: 'w' });
+
+    expect(keyCalls(remove)).toBe(2);
+    expect(handlers.handleSnoozeWithScope).toHaveBeenCalledTimes(1);
+  });
+
   it('triggers hidden jjj command and ignores input when calendar is open', () => {
     const handlers = getHandlers();
     vi.useFakeTimers();
