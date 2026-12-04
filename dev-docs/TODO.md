@@ -28,6 +28,8 @@
   - Done when: store に依存する URL と文言の扱いが決まって直っており、README に Edge の手順がある
 - [ ] ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge での動作（ポップアップ・ショートカット設定ページ `edge://extensions/shortcuts`・通知・アラーム）は Edge の実機が無く未検証なので、Partner Center への初回提出の前に Edge でビルドを読み込んで確かめる
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
+- [ ] 💡 🐛 [S] **Options のショートカット表示が新規インストール直後に「Not set」になる（未調査）** - Edge 158 で新規プロファイルにビルドを読み込んだ直後、Options の Global shortcut ボタンは「Not set」と表示されたが、`edge://extensions/shortcuts` では ⌘. が割り当て済みだった（2026-12-04、Edge 準備の PR の確認中に観測）。Chrome でも起きるか、読み込み直後だけかは未確認。対応: `commands.getAll` の結果と表示の流れを確かめ、原因が分かれば直す
+  - Done when: 原因が特定され、割り当て済みのショートカットが Options に表示される（または仕様上の理由が記録されている）
 - [ ] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage）
   - Done when: 閾値前は出ない／閾値で出る／押すか閉じた後は出ない、を unit test で pin
 - [ ] ⚠️ ✨ [S] **インストール時の使い方ページ** - 入れたまま使わずに消されるのを減らす。対応: `runtime.onInstalled` の `reason === "install"` のときだけ、1 画面の welcome（使い方 3 手順・ショートカット・設定への導線）を開く。update では開かない。options ページ内に置くか新しいページにするかは判断する（新しい HTML なら CLAUDE.md の E2E build check の対象）
