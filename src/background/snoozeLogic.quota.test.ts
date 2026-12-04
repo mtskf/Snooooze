@@ -183,6 +183,40 @@ describe('repair that does not fit in storage', () => {
     expect(storedItemCount()).toBe(0);
   });
 
+  it('a failure that is not about the quota keeps the series, and the next alarm completes it', async () => {
+    const a = { ...item(1, 0), id: 'a', url: 'https://example.com/daily', repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    const b = { ...item(2, 0), id: 'b', url: 'https://example.com/weekly', repeat: { days: [5], minute: 540 } };
+    store = {
+      settings: { timezone: 'UTC' },
+      snoooze_v2: { version: 2, items: { a, b }, schedule: { 0: ['a', 'b'] } },
+      filler: 'x'.repeat(1000),
+    };
+    limit = bytes(store) + 5;
+    // The full save hits the quota, then the fallback's own read fails for another reason
+    const get = chrome.storage.local.get as ReturnType<typeof vi.fn>;
+    const realGet = get.getMockImplementation() as (key: string | string[] | null) => Promise<Record<string, unknown>>;
+    let failReads = 1;
+    get.mockImplementation((key: string | string[] | null) => {
+      if (key === 'snoooze_v2' && failReads-- > 0) return Promise.reject(new Error('IO error'));
+      return realGet(key);
+    });
+
+    const first = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await first;
+    const items = () => (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(items().a.repeat).toBeDefined();
+    expect(items().b.repeat).toBeDefined();
+
+    // Storage recovers: the still-due tabs are retried (as before this change) and rescheduled
+    limit = Infinity;
+    const second = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await second;
+    expect(items().a.popTime).toBe(Date.UTC(2021, 6, 1, 9, 0));
+    expect(items().b.popTime).toBe(Date.UTC(2021, 6, 2, 9, 0));
+  });
+
   it('an unsaved whole-backup recovery does not reopen tabs on every alarm', async () => {
     // Stored items are unusable, so restore cleanup cannot shrink the stored value
     const items: Record<string, SnoozedItemV2> = {};
