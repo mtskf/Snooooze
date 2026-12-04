@@ -63,9 +63,9 @@ Tagline (60 characters max, this is 38):
 
 > Snooze a tab. It reopens when you say.
 
-Description (this is 272 characters; check the limit in the launch editor, which a reviewer reported as 500):
+Description (this is 263 characters; check the limit in the launch editor, which a reviewer reported as 500):
 
-> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until the next morning and Shift+T snoozes the web pages in the window. Free and open source. No account, and your tabs stay on your computer.
+> Snooooze closes a tab and opens it again at the time you pick: this evening, tomorrow, next Monday. In the popup, T snoozes a tab until morning and Shift+T snoozes the web pages in the window. Free and open source. No account, and your tabs stay on your computer.
 
 Gallery: `screenshot-1-snooze.png`, `screenshot-2-window.png`, `screenshot-3-list.png`, `screenshot-4-settings.png`, `screenshot-5-themes.png`. Thumbnail: the icon (`public/assets/icons/icon128.png`).
 
@@ -77,7 +77,7 @@ Maker's first comment:
 >
 > I kept a lot of tabs open because I'd need them "later". Most of them I needed at a particular time: a PR to check tomorrow, an article for the weekend, a form for next Monday. So I built Snooooze.
 >
-> Press Cmd + . (Ctrl + . on Windows and Linux), then one key: T for the next morning, S for the weekend, N for next Monday. The tab closes, and it comes back at that time. Hold Shift and the web pages (http/https tabs) in the window are snoozed, then they come back together in a new window.
+> Press Cmd + . (Ctrl + . on Windows and Linux), then one key (the defaults, which you can change): T for "Tomorrow" (the next morning time), S for "This weekend", N for "Next Monday". The tab closes, and it comes back at that time. Hold Shift and the web pages (http/https tabs) in the window are snoozed, then they come back together in a new window.
 >
 > A few things I cared about:
 >
@@ -100,7 +100,7 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key: L later today, E this evening, T the next morning, S this weekend, N next Monday, W in a week, M in a month, P to pick a date. Shift + key snoozes the http/https tabs in the window, and they come back together in a new window. Browser pages like Settings stay open.
+> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and press one key. The default keys, which you can change in Options: L "Later today", E "This evening" (shown until the evening time), T "Tomorrow" (the next morning time), S "This weekend", N "Next Monday", W "In a week", M "In a month", P to pick a date. Shift + key snoozes the http/https tabs in the window, and they come back together in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
@@ -135,7 +135,7 @@ First comment, posted straight after submitting. Write it yourself; the points b
 > - MV3 service workers stop when idle, so nothing can rely on in-memory timers. Each snoozed item's stored `popTime` is the source of truth, and the due ones are checked by a `chrome.alarms` alarm every minute and again when the browser starts. That's also how tabs that came due while the laptop was asleep come back.
 > - Every read and write of the snoozed-tab records goes through one promise-chain lock, so a snooze from the popup and a restore from the alarm can't overwrite each other.
 > - A tab is closed only after its snooze has been written.
-> - The snoozed-tab records are validated on every read. If they're broken, the extension keeps the usable records, recovers damaged ones from matching backup copies, and falls back to a whole backup only when the current data can't be used.
+> - The snoozed-tab records are validated on every read. If they're broken, the extension keeps the usable records and replaces damaged ones where a matching backup copy exists. A whole backup is used only when the current item map is unusable and a recoverable backup exists; otherwise the store is reset to empty.
 >
 > Store: https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk
 >
