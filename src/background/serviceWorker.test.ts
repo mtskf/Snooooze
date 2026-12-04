@@ -318,7 +318,9 @@ describe('serviceWorker onInstalled event', () => {
     expect(alarmsCreateMock).toHaveBeenCalledWith('popCheck', { periodInMinutes: 1 });
     expect(initStorage).toHaveBeenCalledOnce();
     const { popCheck } = await import('./snoozeLogic');
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(popCheck).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(popCheck).toHaveBeenCalledOnce();
   });
 
