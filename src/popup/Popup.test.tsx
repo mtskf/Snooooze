@@ -114,8 +114,9 @@ describe('Popup', () => {
     });
   });
 
-  // Stored shortcuts are only checked to be string arrays, so they can hold what the editor
-  // never writes: a lowercase key, extra keys, a key shared by two options.
+  // The popup reads stored shortcuts without validation (imports are only checked to be string
+  // arrays), so they can hold what the editor never writes: a lowercase key, extra keys, a key
+  // shared by two options, a value that is not a list.
   describe('stored shortcuts the editor would not write', () => {
     const pickDate = () => screen.getByRole('button', { name: /Pick Date/ });
 
@@ -211,7 +212,7 @@ describe('Popup', () => {
       });
     });
 
-    it('keeps the popup usable when a stored shortcut is not a list', async () => {
+    it('keeps the popup usable when a stored shortcut value is not iterable', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       mockStoredSettings({ shortcuts: { tomorrow: 7 } });
       render(<Popup />);

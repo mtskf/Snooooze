@@ -88,8 +88,8 @@ export default function Popup() {
         // shortcuts dead until the worker has woken up (slow under memory pressure).
         const settings: Settings = await getSettingsWithDefaults();
 
-        // Storage is read unvalidated: copying each list sends a malformed one (not
-        // iterable) to the catch below
+        // Storage is read unvalidated: copying each value sends a non-iterable one to the
+        // catch below (a string still spreads into one key per character, as before)
         setShortcuts(Object.fromEntries(
           Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [k, [...v]])
         ));
