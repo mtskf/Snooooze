@@ -28,8 +28,6 @@
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
 ### 💡 Low
 
-- [ ] 🚧 💡 ✨ [L] **繰り返しの snooze** - 「毎週月曜 9:00」「平日の朝」のように、同じタブを決まった周期で開き直す。定番の要望で競合との差になる（推測。告知の反応やアンインストール理由で需要を確かめられれば理想）。対応: 復元したら次の `popTime` で同じ item を予約し直す形が素直だが、item のデータモデル（`snoooze_v2`）・`schedule` の再構築・バックアップ／import の互換・復元失敗時の扱いに触れるので、`ARCHITECTURE.md` / `SPEC.md` を読み、ADR を書いてから実装する。UI はポップアップの Pick Date に周期の選択を足すのが候補。options の一覧で繰り返しと分かる表示と、繰り返しの解除が要る (branch: feat/recurring-snooze)
-  - Done when: 周期どおりに開き直し、解除でき、既存データと import / export が壊れないことを unit test で pin し、SPEC と ADR が実装と一致している
 - [ ] 💡 🐛 [S] **プリセットの日時計算もホストのタイムゾーンに依らない形にする** - `getTime`（`timeUtils.ts`）のプリセット（Tomorrow など）は今も date-fns-tz の `fromZonedTime` を使う。`fromZonedTime` は DST の fold / gap をホストのタイムゾーンによって違う向きに解決するため、DST の切り替え日に設定のタイムゾーンとホストのものが違うと「Tomorrow」と Pick Date で同じ `start-day` の時刻がずれうる（Pick Date と Repeat は ADR-034 で `wallTimeToInstant` に移行済み）。対応: プリセットの壁時計 → instant 変換を `wallTimeToInstant` に寄せる
   - Done when: DST の切り替え日に、設定とホストのタイムゾーンが違っても「Tomorrow」と Pick Date が同じ instant になることを、`TZ` を変えた複数ホストでのテストで pin している
 
