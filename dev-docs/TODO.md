@@ -24,8 +24,6 @@
 
 > 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
 
-- [ ] 🚧 ⚠️ ✨ [M] **ストア掲載の最適化（ASO）** - store の検索で見つかるよう掲載素材を作り直す。今のタイトルは `Snooooze` だけで検索語を含まない。対応: (a) store 用タイトル（例「Snooooze – Snooze Tabs & Reopen Later」。CWS のキーワード詰め込み禁止に触れない範囲で。manifest の `name` を変えるかは判断して PR に理由を書く）と 132 字以内の短い説明、(b) 実ビルドから撮った 1280×800 のスクリーンショット 3〜5 枚（1 枚目で「タブを閉じる → 指定時刻に戻る」が伝わる）と 440×280 の promo tile、(c) 掲載文の日本語版。素材は `docs/STORE_DESCRIPTION.txt` の隣にまとめる。CWS へのアップロードと提出はこの entry に含めない（v0.3.5 の審査明けに説明文の更新とまとめて人の GO で行う） (branch: feat/store-listing-aso)
-  - Done when: 英日の掲載文・スクリーンショット・promo tile が repo にあり、拡張の実際の挙動と食い違わない
 - [ ] ⚠️ ✨ [S] **Microsoft Edge Add-ons 版を出す準備** - 同じビルドを Edge Add-ons にも出して露出を増やす。使っている API（storage / alarms / tabs / windows / notifications / commands / runtime）は Edge も対応しているはず（未検証）。対応: (a) Chrome Web Store 固定の URL や `chrome://` 前提の案内（ショートカット設定ページへの誘導など）を洗い出し、Edge で動くか確かめ、必要なら実行中のブラウザで出し分ける（Edge の UA は `Edg/`）、(b) README のリリース手順に Edge 用の手順（同じ zip を Partner Center に上げる）を足す、(c) Edge 用の掲載文はストア掲載の最適化の素材を流用する（Edge の文字数制限に合わせる）。Edge は手元に無いので、Edge 固有で確かめられなかった点は PR に書く。Partner Center の登録と提出はこの entry に含めない（人の GO で行う）
   - Done when: store に依存する URL と文言の扱いが決まって直っており、README に Edge の手順がある
 - [ ] ⚠️ ✨ [S] **レビュー依頼を一度だけ出す** - store の評価数を増やす。対応: snooze が累計 10 回ほど成功したら、控えめな「Rate Snooooze」の案内を 1 回だけ出す（場所はポップアップかオプションのどちらか自然な方）。押すか閉じたら二度と出さない。リンク先は CWS のレビューページ（Edge 版なら Edge Add-ons のページ。Edge entry で決めた出し分けに合わせる）。外部送信や計測は足さない（カウントは端末内の storage）
