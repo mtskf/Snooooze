@@ -877,6 +877,19 @@ describe('Options', () => {
       expect(welcome.querySelector('kbd')).toBeNull();
     });
 
+    it('re-reads the shortcut when the page becomes visible again, e.g. after setting it on the shortcuts page', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+      const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
+      expect(welcome.querySelector('kbd')).toBeNull();
+
+      testGlobals.chrome.commands.getAll = vi.fn((callback) =>
+        callback([{ name: '_execute_action', shortcut: '⌘.' }]));
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
+    });
+
     it('does not show the welcome without ?welcome', async () => {
       render(<Options />);
       await waitFor(() => expect(screen.getByText('Example Tab')).toBeInTheDocument());
