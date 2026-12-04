@@ -19,7 +19,7 @@ Check each claim against the listing before posting. Do not add claims that are 
 - Permissions: `alarms`, `storage`, `notifications`, `tabs` (`public/manifest.json`).
 - Only http and https pages can be snoozed. Snoozing a window snoozes its http/https tabs; tabs like `chrome://settings` stay open.
 - Snooze times use a morning time of 8:00 AM by default, which can be changed in Options. Before that time the T preset is labelled "This morning" and means the same day; after it, "Tomorrow". "This evening" is shown only until the evening time. "This weekend" starts on Saturday by default (a saved setting with no Options control).
-- The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs.
+- The keys (L, E, T, S, N, W, M, P) are defaults and can be changed in Options. A preset key snoozes the selected tabs (usually just the current one); Shift + key snoozes the window's http/https tabs. P opens a calendar, and the snooze happens once a date is picked.
 - The posts below keep key details out on purpose, so they can't go stale or overpromise. Answer specifics in comments from this list.
 - Built on Manifest V3 (service worker, `chrome.alarms`). Do not promise it will keep working forever, and do not name or criticise other snooze extensions.
 
@@ -102,7 +102,7 @@ Body:
 
 > I built Snooooze because I had too many tabs open "for later".
 >
-> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week, a month, or a date). Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
+> You snooze a tab and it closes, then it reopens at the time you picked. Open the popup with Cmd/Ctrl + . and pick a time with one key (later today, this evening, tomorrow, the weekend, next Monday, a week or a month), or open a calendar to pick a date. Keys can be changed in Options. Hold Shift to snooze the window's web pages together; they come back in a new window. Browser pages like Settings stay open.
 >
 > Some details:
 >
@@ -128,16 +128,16 @@ URL: https://github.com/mtskf/Snooooze (the README has "Add to Chrome" at the to
 
 First comment, posted straight after submitting. Write it yourself; the points below are what it should cover:
 
-> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks the time, Shift snoozes the window's http/https tabs and brings them back together in a new window.
+> Hi HN. Snooooze is a Chrome extension that closes a tab and reopens it at a time you pick: tomorrow morning, next Monday, a date. Cmd/Ctrl + . opens the popup, one key picks a preset time or opens a calendar, Shift snoozes the window's http/https tabs and brings them back together in a new window.
 >
 > I wanted something with no account and no server, built for Manifest V3. Snoozed tabs and settings are kept in the browser's local storage. The extension's own pages make one kind of network request: the saved tabs' favicons, in the snoozed list and the failed-restore list, over HTTPS with no referrer. (A restored tab loads its site, of course.)
 >
 > A few things were more interesting than I expected:
 >
-> - MV3 service workers stop when idle, so nothing can rely on in-memory timers. Each snoozed item's stored `popTime` is the source of truth, and the due ones are checked by a `chrome.alarms` alarm every minute and again when the browser starts. That's also how tabs that came due while the laptop was asleep come back.
+> - MV3 service workers stop when idle, so a snooze can't live in a timer. Each snoozed item's due time is stored, and a periodic `chrome.alarms` check reopens the due ones. Tabs that came due while the laptop was asleep reopen on a later check, once Chrome is running and online.
 > - Every read and write of the snoozed-tab records goes through one promise-chain lock, so a snooze from the popup and a restore from the alarm can't overwrite each other.
 > - A tab is closed only after its snooze has been written.
-> - The snoozed-tab records are validated on every read. A usable store is repaired in place: valid records are kept and damaged ones are taken from matching backup copies where they exist. Only when the store itself is unusable does it fall back to a whole backup, and only if there's no recoverable backup does it start empty.
+> - The snoozed-tab records are validated on every read, with a backup to recover from if they're damaged.
 >
 > Store: https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk
 >
