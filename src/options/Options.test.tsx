@@ -620,8 +620,8 @@ describe('Options', () => {
     currentSnoozedData = {
       version: 2,
       items: {
-        a1: { id: 'a1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' },
-        a2: { id: 'a2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'grp' },
+        a1: { id: 'a1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'constructor' },
+        a2: { id: 'a2', url: 'https://b.example.com', title: 'Beta', creationTime: 1, popTime, groupId: 'constructor' },
         o1: { id: 'o1', url: 'https://c.example.com', title: 'Alpine', creationTime: 1, popTime, groupId: 'other' },
       },
       schedule: { [popTime]: ['a1', 'a2', 'o1'] },
@@ -633,14 +633,15 @@ describe('Options', () => {
     fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'Alp' } });
     await waitFor(() => expect(screen.queryByText('Beta')).not.toBeInTheDocument());
 
-    // Restore opens both tabs of grp, so the header says so
+    // Restore opens both tabs of the group, so the header says so. The group ID is any
+    // string, including one that names an Object.prototype property.
     expect(screen.getByText('1 of 2 tabs')).toBeInTheDocument();
-    const restore = screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, Alpha, / });
-    fireEvent.click(restore);
-    expect(sendMessageSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'restoreWindowGroup', groupId: 'grp' }),
-      expect.any(Function)
-    );
+    expect(screen.getByRole('button', { name: /^Delete Window Group, 2 tabs, Alpha, / })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group, 2 tabs, Alpha, / }));
+    const restores = sendMessageSpy.mock.calls
+      .map(([message]) => message as { action: string; groupId?: string })
+      .filter((message) => message.action === 'restoreWindowGroup');
+    expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor' })]);
   });
 
   it('deletes a group at once and its Undo puts back every tab of the group, even when search hides some', async () => {

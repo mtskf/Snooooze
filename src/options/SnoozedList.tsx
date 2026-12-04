@@ -12,7 +12,7 @@ import type { DayGroup } from "@/utils/selectors";
 interface SnoozedListProps {
   dayGroups?: DayGroup[];
   /** Full size of each window group; dayGroups may hold only a search's matches. */
-  groupSizes?: Record<string, number>;
+  groupSizes?: ReadonlyMap<string, number>;
   onClearTab?: (tab: SnoozedItemV2) => void;
   onClearGroup?: (groupId: string, groupItems: SnoozedItemV2[]) => void;
   onRestoreGroup?: (groupId: string) => void;
@@ -68,7 +68,7 @@ const SnoozedList = React.memo(
                   const { groupId, groupItems } = item;
                   // Under a search groupItems holds only the matches, but Restore and Delete act
                   // on the whole group, so the count is the group's full size.
-                  const size = groupSizes?.[groupId] ?? groupItems.length;
+                  const size = groupSizes?.get(groupId) ?? groupItems.length;
                   const countText =
                     groupItems.length < size ? `${groupItems.length} of ${size} tabs` : `${size} tabs`;
                   // The first tab tells apart groups snoozed for the same time (e.g. two windows

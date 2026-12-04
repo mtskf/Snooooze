@@ -264,11 +264,12 @@ export default function Options() {
   }, [filteredData, timezone]);
 
   // Restore and Delete act on the whole stored group, so the list shows its full size
-  // even when a search hides some of its tabs
+  // even when a search hides some of its tabs. A Map, since a group ID is any string
+  // (an object would read "constructor" off its prototype).
   const groupSizes = useMemo(() => {
-    const sizes: Record<string, number> = {};
+    const sizes = new Map<string, number>();
     for (const item of Object.values(snoozedData.items)) {
-      if (item.groupId) sizes[item.groupId] = (sizes[item.groupId] ?? 0) + 1;
+      if (item.groupId) sizes.set(item.groupId, (sizes.get(item.groupId) ?? 0) + 1);
     }
     return sizes;
   }, [snoozedData]);
