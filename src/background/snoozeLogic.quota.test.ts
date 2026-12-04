@@ -101,6 +101,122 @@ describe('repair that does not fit in storage', () => {
     expect(Object.hasOwn((store.snoooze_v2 as { items: object }).items, uuid(0))).toBe(false);
   });
 
+  it('a repeat cleanup that grows a valid store past the quota still moves the tabs, so each opens once', async () => {
+    // A daily and a weekly (Friday) tab share one due bucket. After the restore they move to
+    // two buckets (today 9:00 and Friday 9:00 UTC), which no longer fits.
+    const items: Record<string, SnoozedItemV2> = {};
+    // Off the hour, so no filler shares a bucket with the next occurrences
+    for (let i = 1; i <= N; i++) items[uuid(i)] = item(i, NOW + i * 3600000 + 1000);
+    const due = NOW - 1000;
+    items[uuid(100)] = { ...item(100, due), repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    items[uuid(101)] = { ...item(101, due), repeat: { days: [5], minute: 540 } };
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = { settings: { timezone: 'UTC' }, snoooze_v2: { version: 2, items, schedule } };
+    limit = bytes(store) + 5;
+
+    for (let n = 0; n < 2; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    expect(chrome.tabs.create).toHaveBeenCalledTimes(2);
+    const stored = (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(stored[uuid(100)].popTime).toBe(Date.UTC(2021, 6, 1, 9, 0));
+    expect(stored[uuid(101)].popTime).toBe(Date.UTC(2021, 6, 2, 9, 0));
+    // Reads rebuild the schedule from the items, so the page and the alarm see the new times
+    const data = await getSnoozedTabsV2();
+    expect(data.schedule[Date.UTC(2021, 6, 1, 9, 0)]).toEqual([uuid(100)]);
+    expect(data.schedule[Date.UTC(2021, 6, 2, 9, 0)]).toEqual([uuid(101)]);
+    expect(storedItemCount()).toBe(N + 2);
+  });
+
+  it('a repeat cleanup whose items themselves grow (popTime 0 to a timestamp) still commits, so each opens once', async () => {
+    // An imported daily and weekly (Friday) tab share a valid "0" bucket; moving them to
+    // 13-digit popTimes makes the items longer, so only dropping the schedule leaves room
+    const items: Record<string, SnoozedItemV2> = {};
+    for (let i = 1; i <= N; i++) items[uuid(i)] = item(i, NOW + i * 3600000 + 1000);
+    items[uuid(100)] = { ...item(100, 0), repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    items[uuid(101)] = { ...item(101, 0), url: 'https://example.com/weekly', repeat: { days: [5], minute: 540 } };
+    const schedule: Record<string, string[]> = {};
+    for (const id of Object.keys(items)) (schedule[String(items[id].popTime)] ??= []).push(id);
+    store = { settings: { timezone: 'UTC' }, snoooze_v2: { version: 2, items, schedule } };
+    limit = bytes(store) + 5;
+
+    for (let n = 0; n < 2; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    const opened = (chrome.tabs.create as ReturnType<typeof vi.fn>).mock.calls.map(([o]) => (o as { url: string }).url);
+    expect(opened.sort()).toEqual([items[uuid(100)].url, 'https://example.com/weekly'].sort());
+    const stored = (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(stored[uuid(100)].popTime).toBe(Date.UTC(2021, 6, 1, 9, 0));
+    expect(stored[uuid(101)].popTime).toBe(Date.UTC(2021, 6, 2, 9, 0));
+    const data = await getSnoozedTabsV2();
+    expect(data.schedule[Date.UTC(2021, 6, 1, 9, 0)]).toEqual([uuid(100)]);
+    expect(data.schedule[Date.UTC(2021, 6, 2, 9, 0)]).toEqual([uuid(101)]);
+    expect(Object.keys(data.items)).toHaveLength(N + 2);
+  });
+
+  it('when even the patched next times do not fit, the opened repeating tabs are removed instead of reopening', async () => {
+    // Short ids sharing popTime 0: dropping the schedule frees less than the two longer popTimes cost
+    const a = { ...item(1, 0), id: 'a', url: 'https://example.com/daily', repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    const b = { ...item(2, 0), id: 'b', url: 'https://example.com/weekly', repeat: { days: [5], minute: 540 } };
+    store = {
+      settings: { timezone: 'UTC' },
+      snoooze_v2: { version: 2, items: { a, b }, schedule: { 0: ['a', 'b'] } },
+      filler: 'x'.repeat(1000),
+    };
+    limit = bytes(store) + 5;
+
+    for (let n = 0; n < 3; n++) {
+      const p = popCheck();
+      await vi.advanceTimersByTimeAsync(1000);
+      await p;
+    }
+
+    const opened = (chrome.tabs.create as ReturnType<typeof vi.fn>).mock.calls.map(([o]) => (o as { url: string }).url);
+    expect(opened.sort()).toEqual(['https://example.com/daily', 'https://example.com/weekly']);
+    expect(storedItemCount()).toBe(0);
+  });
+
+  it('a failure that is not about the quota keeps the series, and the next alarm completes it', async () => {
+    const a = { ...item(1, 0), id: 'a', url: 'https://example.com/daily', repeat: { days: [0, 1, 2, 3, 4, 5, 6], minute: 540 } };
+    const b = { ...item(2, 0), id: 'b', url: 'https://example.com/weekly', repeat: { days: [5], minute: 540 } };
+    store = {
+      settings: { timezone: 'UTC' },
+      snoooze_v2: { version: 2, items: { a, b }, schedule: { 0: ['a', 'b'] } },
+      filler: 'x'.repeat(1000),
+    };
+    limit = bytes(store) + 5;
+    // The full save hits the quota, then the fallback's own read fails for another reason
+    const get = chrome.storage.local.get as ReturnType<typeof vi.fn>;
+    const realGet = get.getMockImplementation() as (key: string | string[] | null) => Promise<Record<string, unknown>>;
+    let failReads = 1;
+    get.mockImplementation((key: string | string[] | null) => {
+      if (key === 'snoooze_v2' && failReads-- > 0) return Promise.reject(new Error('IO error'));
+      return realGet(key);
+    });
+
+    const first = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await first;
+    const items = () => (store.snoooze_v2 as { items: Record<string, SnoozedItemV2> }).items;
+    expect(items().a.repeat).toBeDefined();
+    expect(items().b.repeat).toBeDefined();
+
+    // Storage recovers: the still-due tabs are retried (as before this change) and rescheduled
+    limit = Infinity;
+    const second = popCheck();
+    await vi.advanceTimersByTimeAsync(1000);
+    await second;
+    expect(items().a.popTime).toBe(Date.UTC(2021, 6, 1, 9, 0));
+    expect(items().b.popTime).toBe(Date.UTC(2021, 6, 2, 9, 0));
+  });
+
   it('an unsaved whole-backup recovery does not reopen tabs on every alarm', async () => {
     // Stored items are unusable, so restore cleanup cannot shrink the stored value
     const items: Record<string, SnoozedItemV2> = {};
@@ -143,8 +259,8 @@ describe('repair that does not fit in storage', () => {
     unsavedWholeBackupRecovery();
     (chrome.windows.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 2, tabs: [{}, {}] });
 
-    await expect(restoreWindowGroup('g1')).rejects.toThrow();
-    await expect(restoreWindowGroup('g1')).rejects.toThrow();
+    await expect(restoreWindowGroup('g1', NOW + 3600000)).rejects.toThrow();
+    await expect(restoreWindowGroup('g1', NOW + 3600000)).rejects.toThrow();
 
     // As on main, which reads unusable items as empty
     expect(chrome.windows.create).not.toHaveBeenCalled();

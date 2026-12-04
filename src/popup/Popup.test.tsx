@@ -4,6 +4,7 @@ import Popup from './Popup';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
+import { wallTimeToInstant } from '../utils/timeUtils';
 
 declare const global: typeof globalThis & { chrome: typeof chrome };
 
@@ -843,6 +844,86 @@ describe('Popup', () => {
       );
     });
 
+    const sentSnoozes = () => (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mock.calls
+      .map(([message]) => message as Record<string, unknown>)
+      .filter((message) => message.action === 'snooze');
+
+    async function pickWithRepeat(choice: string | null, day: Date) {
+      if (choice) fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: choice } });
+      calendarState.pick = day;
+      fireEvent.click(screen.getByText('Mock Calendar'));
+      await waitFor(() => expect(sentSnoozes()).toHaveLength(1));
+      return sentSnoozes()[0];
+    }
+
+    describe('with a repeat', () => {
+      beforeEach(() => {
+        vi.spyOn(window, 'close').mockImplementation(() => {});
+        mockStoredSettings({ 'start-day': '8:00 AM', timezone: OTHER_TZ });
+      });
+      // Wednesday 2024-01-10, noon in the settings zone
+      const openWednesday = () => openCalendarAt(new Date(wallTimeToInstant(2024, 1, 10, 720, OTHER_TZ)));
+
+      it('sends no repeat by default', async () => {
+        await openWednesday();
+        const sent = await pickWithRepeat(null, new Date(2024, 0, 11));
+        expect(sent).not.toHaveProperty('repeat');
+        expect(sent.popTime).toBe(wallTimeToInstant(2024, 1, 11, 480, OTHER_TZ));
+      });
+
+      it('"Every weekday" with a Saturday picked starts on the following Monday', async () => {
+        await openWednesday();
+        const sent = await pickWithRepeat('weekdays', new Date(2024, 0, 13));
+        expect(sent.repeat).toEqual({ days: [1, 2, 3, 4, 5], minute: 480 });
+        expect(sent.popTime).toBe(wallTimeToInstant(2024, 1, 15, 480, OTHER_TZ));
+      });
+
+      it('"Every week" repeats on the picked weekday from the picked day', async () => {
+        await openWednesday();
+        const sent = await pickWithRepeat('weekly', new Date(2024, 0, 17));
+        expect(sent.repeat).toEqual({ days: [3], minute: 480 });
+        expect(sent.popTime).toBe(wallTimeToInstant(2024, 1, 17, 480, OTHER_TZ));
+      });
+
+      it('starts at "Don\'t repeat" each time the calendar opens', async () => {
+        await openWednesday();
+        fireEvent.change(screen.getByLabelText('Repeat'), { target: { value: 'daily' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument());
+
+        fireEvent.click(screen.getByText('Pick Date'));
+        await screen.findByText('Mock Calendar');
+        expect(screen.getByLabelText('Repeat')).toHaveValue('none');
+        expect(screen.getByRole('option', { name: "Don't repeat" })).toHaveProperty('selected', true);
+        const sent = await pickWithRepeat(null, new Date(2024, 0, 11));
+        expect(sent).not.toHaveProperty('repeat');
+      });
+
+      it('"Every day" repeats on all seven days', async () => {
+        await openWednesday();
+        const sent = await pickWithRepeat('daily', new Date(2024, 0, 11));
+        expect(sent.repeat).toEqual({ days: [0, 1, 2, 3, 4, 5, 6], minute: 480 });
+        expect(sent.popTime).toBe(wallTimeToInstant(2024, 1, 11, 480, OTHER_TZ));
+      });
+    });
+
+    describe('startDayOn uses the settings zone only', () => {
+      // 2:30 AM does not exist in New York on 2026-03-08 (the clocks jump 2:00 -> 3:00);
+      // the pick time is 3:30 EDT on every host. Now is 3:00 EDT, so the day is still open.
+      const NOW_NY = Date.UTC(2026, 2, 8, 7, 0);
+      beforeEach(() => {
+        vi.spyOn(window, 'close').mockImplementation(() => {});
+        mockStoredSettings({ 'start-day': '2:30 AM', timezone: 'America/New_York' });
+      });
+
+      it.each([[null], ['daily']])('offers March 8 and sends 07:30Z (repeat: %s)', async (choice) => {
+        await openCalendarAt(new Date(NOW_NY));
+        expect(calendarState.disabled!(new Date(2026, 2, 8))).toBe(false);
+        const sent = await pickWithRepeat(choice, new Date(2026, 2, 8));
+        expect(sent.popTime).toBe(Date.UTC(2026, 2, 8, 7, 30));
+      });
+    });
+
     describe('in a timezone other than the system one', () => {
       beforeEach(() => {
         mockStoredSettings({ 'start-day': '8:00 AM', timezone: OTHER_TZ });
@@ -933,7 +1014,7 @@ describe('Popup', () => {
       expect(within(dialog).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
 
       // Focus trap: Tab wraps at both ends instead of reaching the options behind it.
-      const first = within(dialog).getByText('Mock Calendar');
+      const first = within(dialog).getByLabelText('Repeat');
       const last = within(dialog).getByRole('button', { name: 'Cancel' });
       last.focus();
       await user.tab();
@@ -953,6 +1034,23 @@ describe('Popup', () => {
       expect(window.close).not.toHaveBeenCalled();
       // Focus goes back to where it was, so keyboard users don't land on <body>.
       await waitFor(() => expect(pickDate).toHaveFocus());
+    });
+
+    it('reaches the repeat choice with Tab, and Escape there closes only the calendar', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+      render(<Popup />);
+      await screen.findByText('Later today');
+
+      await user.click(screen.getByRole('button', { name: /Pick Date/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Pick a date' });
+      within(dialog).getByRole('button', { name: 'Cancel' }).focus();
+      await user.tab();
+      expect(within(dialog).getByLabelText('Repeat')).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(window.close).not.toHaveBeenCalled();
     });
   });
 });

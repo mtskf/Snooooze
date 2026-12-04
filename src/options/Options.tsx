@@ -31,6 +31,7 @@ import SnoozedList from "./SnoozedList";
 import { VIVID_COLORS, HEATMAP_COLORS } from "@/utils/constants";
 import { getHexFromClass } from "@/utils/colorUtils";
 import { resolveTimezone } from "@/utils/timeUtils";
+import { formatRepeat } from "@/utils/formatUtils";
 import { mergeSettings } from "@/utils/settingsHelper";
 import TimeSettings from "./TimeSettings";
 import GlobalShortcutSettings from "./GlobalShortcutSettings";
@@ -49,7 +50,7 @@ import {
   selectTabCount,
 } from "@/utils/selectors";
 import { useUndoDelete } from "./hooks/useUndoDelete";
-import type { SnoozedTabsResponse, Settings as SettingsType, SnoozedItemV2 } from "@/types";
+import type { Repeat, SnoozedTabsResponse, Settings as SettingsType, SnoozedItemV2 } from "@/types";
 
 interface FailedTab {
   id: string;
@@ -215,14 +216,28 @@ export default function Options() {
     deleteGroup(groupId, Object.values(snoozedData.items).filter(item => item.groupId === groupId));
   };
 
+  // Bound to the occurrence shown: the earliest popTime of every stored member (unfiltered, so a
+  // search can't change it). The service worker opens nothing if an alarm restore moved it since.
   const restoreGroup = async (groupId: string) => {
     try {
-      await sendMessage(MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { groupId });
+      const popTime = Math.min(
+        ...Object.values(snoozedData.items).filter(item => item.groupId === groupId).map(item => item.popTime)
+      );
+      await sendMessage(MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { groupId, popTime });
       // Manual refresh to ensure UI sync
       fetchSnoozedTabs();
     } catch (error) {
       console.error('Failed to restore group:', error);
       toast.error("Couldn't restore window group");
+    }
+  };
+
+  const stopRepeating = async (ids: string[]) => {
+    try {
+      await sendMessage(MESSAGE_ACTIONS.STOP_REPEATING, { ids });
+    } catch (error) {
+      console.error('Failed to stop repeating:', error);
+      toast.error("Couldn't stop repeating");
     }
   };
 
@@ -283,22 +298,32 @@ export default function Options() {
     return selectSnoozedItemsByDay(filteredData, timezone);
   }, [filteredData, timezone]);
 
-  // Restore and Delete act on the whole stored group, so each group gets its full size and
-  // a number from the unfiltered list: a search can't change either, and the number tells
-  // apart groups that look alike (two windows sent to Tomorrow with the same tab). A Map,
-  // since a group ID is any string (an object would read "constructor" off its prototype).
+  // Restore, Delete and Stop repeating act on the whole stored group, so each group gets its
+  // stored ids, repeat label and a number from the unfiltered list: a search can't change
+  // them, and the number tells apart groups that look alike (two windows sent to Tomorrow
+  // with the same tab). A Map, since a group ID is any string (an object would read
+  // "constructor" off its prototype).
   const groups = useMemo(() => {
-    const info = new Map<string, { size: number; number: number }>();
+    const info = new Map<string, { ids: string[]; number: number; repeat: string | null }>();
     for (const day of selectSnoozedItemsByDay(snoozedData, timezone)) {
       for (const item of day.displayItems) {
         if (item.type === "group" && !info.has(item.groupId)) {
-          info.set(item.groupId, { size: 0, number: info.size + 1 });
+          info.set(item.groupId, { ids: [], number: info.size + 1, repeat: null });
         }
       }
     }
     for (const item of Object.values(snoozedData.items)) {
       const group = item.groupId ? info.get(item.groupId) : undefined;
-      if (group) group.size++;
+      if (group) group.ids.push(item.id);
+    }
+    // The rule is per item: a shared rule shows as itself, differing ones (only reachable by import)
+    // as "Some tabs repeat"
+    const ruleKey = (r?: Repeat) => (r ? `${r.days.join()}@${r.minute}` : "");
+    for (const group of info.values()) {
+      const rules = group.ids.map((id) => snoozedData.items[id].repeat);
+      group.repeat = rules.some((r) => ruleKey(r) !== ruleKey(rules[0]))
+        ? "Some tabs repeat"
+        : rules[0] ? formatRepeat(rules[0]) : null;
     }
     return info;
   }, [snoozedData, timezone]);
@@ -481,6 +506,7 @@ export default function Options() {
                 dayGroups={dayGroups}
                 groups={groups}
                 onClearTab={clearTab}
+                onStopRepeating={stopRepeating}
                 onClearGroup={clearGroup}
                 onRestoreGroup={restoreGroup}
                 appearance={settings.appearance || "default"}

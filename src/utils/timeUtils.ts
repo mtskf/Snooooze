@@ -2,6 +2,7 @@ import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { addMonths } from "date-fns";
 import { DEFAULT_SETTINGS } from "./constants";
 import { getSettingsWithDefaults } from "./settingsHelper";
+import type { Repeat } from "../types";
 
 export type TimeName =
   | "later-today"
@@ -129,4 +130,74 @@ export function parseClock(timeStr: unknown): { hour: number; minute: number } |
 export function settingMinutes(timeStr: unknown, key: TimeSettingKey): number {
   const { hour, minute } = parseClock(timeStr) ?? parseClock(DEFAULT_SETTINGS[key])!;
   return hour * 60 + minute;
+}
+
+// Repeat and Pick Date read wall time through Intl with an explicit timeZone and never through
+// host-zone Date fields: date-fns-tz's fromZonedTime resolves DST folds and gaps differently
+// depending on the host zone (ADR-034).
+
+const DAY_MS = 86_400_000;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Wall-clock fields of instant `t` in `timezone`. */
+function wallFields(t: number, timezone: string) {
+  let format = formatters.get(timezone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    formatters.set(timezone, format);
+  }
+  const parts: Record<string, number> = {};
+  for (const { type, value } of format.formatToParts(t)) parts[type] = Number(value);
+  return parts as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
+}
+
+/** UTC offset of `timezone` at instant `t`, in ms (wall clock minus UTC). */
+function offsetAt(t: number, timezone: string): number {
+  const f = wallFields(t, timezone);
+  const wallAsUtc = Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second);
+  return wallAsUtc - (t - (((t % 1000) + 1000) % 1000));
+}
+
+/**
+ * The instant the wall clock in `timezone` reads `minute` past midnight on year-month-day
+ * (month 1-12). A repeated hour (fold) gives the earlier reading; a skipped hour (gap) is
+ * shifted forward by the gap (New York 2026-03-08 02:30 -> 03:30 EDT). Same answer on any host.
+ */
+export function wallTimeToInstant(year: number, month: number, day: number, minute: number, timezone: string): number {
+  const u = Date.UTC(year, month - 1, day, 0, minute);
+  // Offsets lie within -12h..+14h and never change twice within 72h, so these two
+  // probes are the only offsets the true instant can have.
+  const before = offsetAt(u - 1.5 * DAY_MS, timezone);
+  const after = offsetAt(u + 1.5 * DAY_MS, timezone);
+  const valid = [before, after].filter((o) => offsetAt(u - o, timezone) === o);
+  return valid.length > 0 ? Math.min(...valid.map((o) => u - o)) : u - before;
+}
+
+/**
+ * First occurrence of `repeat` strictly after `afterMs`, on a wall date in `timezone` on or
+ * after `fromDate` ("yyyy-MM-dd"; default: the wall date of `afterMs`).
+ */
+export function nextOccurrence(repeat: Repeat, afterMs: number, timezone: string, fromDate?: string): number {
+  const f = wallFields(afterMs, timezone);
+  let start = Date.UTC(f.year, f.month - 1, f.day);
+  if (fromDate) {
+    const [y, m, d] = fromDate.split("-").map(Number);
+    start = Math.max(start, Date.UTC(y, m - 1, d));
+  }
+  for (let k = 0; k <= 8; k++) {
+    const day = new Date(start + k * DAY_MS); // a calendar date, read through UTC fields
+    if (!repeat.days.includes(day.getUTCDay())) continue;
+    const t = wallTimeToInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), repeat.minute, timezone);
+    if (t > afterMs) return t;
+  }
+  throw new Error("No occurrence found"); // unreachable for a valid rule
 }

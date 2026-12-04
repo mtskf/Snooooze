@@ -28,6 +28,18 @@ export interface SnoozedItemV2 {
   groupId?: string | null;
   /** Original tab index */
   index?: number;
+  /** Repeat rule (absent for a one-shot snooze); see ADR-034 */
+  repeat?: Repeat;
+}
+
+/**
+ * Weekly repeat rule, in the settings timezone
+ */
+export interface Repeat {
+  /** Weekdays (0=Sunday ... 6=Saturday), ascending, unique, non-empty */
+  days: number[];
+  /** Time of day, minutes since midnight (0-1439) */
+  minute: number;
 }
 
 /**
@@ -226,6 +238,8 @@ export interface SnoozeRequest {
   popTime: number;
   /** Optional window group UUID */
   groupId?: string;
+  /** Optional repeat rule */
+  repeat?: Repeat;
 }
 
 /**
@@ -253,6 +267,17 @@ export interface RestoreWindowGroupRequest {
   action: 'restoreWindowGroup';
   /** Window group UUID */
   groupId: string;
+  /** Earliest popTime among the group's stored members, as the page showed it */
+  popTime: number;
+}
+
+/**
+ * Request: Stop repeating (keep the next occurrence as a one-shot snooze)
+ */
+export interface StopRepeatingRequest {
+  action: 'stopRepeating';
+  /** Item ids: one tab, or every stored member of a group */
+  ids: string[];
 }
 
 /**
@@ -285,7 +310,8 @@ export type MessageRequest =
   | ClearAllSnoozedTabsRequest
   | ImportTabsRequest
   | ExportTabsRequest
-  | ReinsertSnoozedItemsRequest;
+  | ReinsertSnoozedItemsRequest
+  | StopRepeatingRequest;
 
 /**
  * Standard success response

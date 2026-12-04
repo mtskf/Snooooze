@@ -15,8 +15,9 @@ import type {
   ImportTabsResponse,
   MessageRequest,
   MessageResponse,
+  Repeat,
 } from './types';
-import { isValidPopTime } from './utils/validation';
+import { isValidPopTime, isValidRepeat } from './utils/validation';
 
 // Re-export types for consumers
 export type { StorageV2, Settings, SnoozedItemV2 };
@@ -37,6 +38,7 @@ export const MESSAGE_ACTIONS = {
   IMPORT_TABS: 'importTabs',
   EXPORT_TABS: 'exportTabs',
   REINSERT_SNOOZED_ITEMS: 'reinsertSnoozedItems',
+  STOP_REPEATING: 'stopRepeating',
 } as const;
 
 export type MessageAction = typeof MESSAGE_ACTIONS[keyof typeof MESSAGE_ACTIONS];
@@ -82,6 +84,9 @@ export function validateMessageRequest(request: unknown): ValidationResult {
       if (!isValidPopTime(req.popTime)) {
         errors.push('snooze requires popTime (non-negative integer ms)');
       }
+      if (req.repeat !== undefined && !isValidRepeat(req.repeat)) {
+        errors.push('snooze repeat must be a valid repeat rule');
+      }
       break;
 
     case MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB:
@@ -99,6 +104,15 @@ export function validateMessageRequest(request: unknown): ValidationResult {
     case MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP:
       if (!req.groupId || typeof req.groupId !== 'string') {
         errors.push('restoreWindowGroup requires groupId (string)');
+      }
+      if (!isValidPopTime(req.popTime)) {
+        errors.push('restoreWindowGroup requires popTime (the earliest popTime shown for the group)');
+      }
+      break;
+
+    case MESSAGE_ACTIONS.STOP_REPEATING:
+      if (!Array.isArray(req.ids) || req.ids.length === 0 || !req.ids.every(id => typeof id === 'string')) {
+        errors.push('stopRepeating requires a non-empty ids array of strings');
       }
       break;
 
@@ -157,10 +171,11 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
-  snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null) => Promise<void>;
+  snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
-  restoreWindowGroup: (groupId: string) => Promise<void>;
+  restoreWindowGroup: (groupId: string, popTime: number) => Promise<void>;
+  stopRepeating: (ids: string[]) => Promise<void>;
   importTabs: (data: unknown, options?: { dryRun?: boolean }) => Promise<{ success: boolean; addedCount?: number; dueCount?: number; error?: string }>;
   getExportData: () => Promise<StorageV2>;
   reinsertSnoozedItems: (items: SnoozedItemV2[]) => Promise<void>;
@@ -188,13 +203,13 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   },
 
   [MESSAGE_ACTIONS.SNOOZE]: async (request, { snooze }) => {
-    const req = request as unknown as { tab: SnoozedItemV2 | chrome.tabs.Tab; popTime: number; groupId?: string };
+    const req = request as unknown as { tab: SnoozedItemV2 | chrome.tabs.Tab; popTime: number; groupId?: string; repeat?: Repeat };
     // Ensure tab has a URL (chrome.tabs.Tab.url can be undefined)
     if (!req.tab.url) {
       throw new Error('Cannot snooze a tab without a URL');
     }
     const tabWithUrl = { ...req.tab, url: req.tab.url };
-    await snooze(tabWithUrl, req.popTime, req.groupId);
+    await snooze(tabWithUrl, req.popTime, req.groupId, req.repeat);
     return { success: true };
   },
 
@@ -216,8 +231,14 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   },
 
   [MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP]: async (request, { restoreWindowGroup }) => {
-    const req = request as unknown as { groupId: string };
-    await restoreWindowGroup(req.groupId);
+    const req = request as unknown as { groupId: string; popTime: number };
+    await restoreWindowGroup(req.groupId, req.popTime);
+    return { success: true };
+  },
+
+  [MESSAGE_ACTIONS.STOP_REPEATING]: async (request, { stopRepeating }) => {
+    const req = request as unknown as { ids: string[] };
+    await stopRepeating(req.ids);
     return { success: true };
   },
 

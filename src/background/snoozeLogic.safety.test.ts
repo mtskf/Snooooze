@@ -893,7 +893,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
   describe('restoreWindowGroup', () => {
     it('should not throw if storage is empty/null', async () => {
       (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
-      await expect(restoreWindowGroup('some-group-id')).resolves.not.toThrow();
+      await expect(restoreWindowGroup('some-group-id', 0)).resolves.not.toThrow();
       expect(chrome.windows.create).not.toHaveBeenCalled();
     });
 
@@ -918,7 +918,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         });
 
         // Rejects, so the page can tell the user the group did not open
-        const restore = expect(restoreWindowGroup(groupId)).rejects.toThrow();
+        const restore = expect(restoreWindowGroup(groupId, pastTime)).rejects.toThrow();
         await vi.runAllTimersAsync();
         await restore;
 
@@ -952,7 +952,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
 
       const pop = popCheck();
       await vi.waitFor(() => expect(chrome.windows.create).toHaveBeenCalledTimes(1));
-      const manual = restoreWindowGroup(groupId);
+      const manual = restoreWindowGroup(groupId, pastTime);
       await vi.advanceTimersByTimeAsync(0);
       // The manual restore must not open its own window while popCheck is still opening the group
       expect(chrome.windows.create).toHaveBeenCalledTimes(1);
@@ -978,7 +978,7 @@ describe('snoozeLogic Safety Checks (V2)', () => {
         openWindow = () => resolve({ id: 1, tabs: [{}] });
       }));
 
-      const manual = restoreWindowGroup(groupId);
+      const manual = restoreWindowGroup(groupId, pastTime);
       await vi.waitFor(() => expect(chrome.windows.create).toHaveBeenCalledTimes(1));
       await expect(popCheck()).resolves.toBe(0);
 

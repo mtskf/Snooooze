@@ -3,7 +3,9 @@ import {
   validateTabEntry,
   validateSnoozedTabsV2,
   sanitizeSnoozedTabsV2,
-  isRestorableUrl
+  isRestorableUrl,
+  isValidRepeat,
+  normalizeItem
 } from './validation';
 
 describe('validation', () => {
@@ -333,5 +335,65 @@ describe('validation', () => {
       expect(sanitized.items['uuid-1'].title).toBe('Test');
       expect(sanitized.schedule['1704067200000']).toEqual(['uuid-1']);
     });
+  });
+});
+
+describe('repeat', () => {
+  const base = { id: 'a', url: 'https://example.com', creationTime: 1, popTime: 1704067200000 };
+  const store = (item: Record<string, unknown>) => ({ items: { a: item }, schedule: { '1704067200000': ['a'] } });
+
+  it('isValidRepeat accepts a weekly rule', () => {
+    expect(isValidRepeat({ days: [1, 2, 3, 4, 5], minute: 540 })).toBe(true);
+    expect(isValidRepeat({ days: [0, 1, 2, 3, 4, 5, 6], minute: 0 })).toBe(true);
+    expect(isValidRepeat({ days: [6], minute: 1439 })).toBe(true);
+  });
+
+  it.each([
+    ['empty days', { days: [], minute: 540 }],
+    ['unsorted days', { days: [2, 1], minute: 540 }],
+    ['duplicate days', { days: [1, 1], minute: 540 }],
+    ['day 7', { days: [7], minute: 540 }],
+    ['a negative day', { days: [-1], minute: 540 }],
+    ['a non-integer day', { days: [1.5], minute: 540 }],
+    ['a string day', { days: ['1'], minute: 540 }],
+    ['minute 1440', { days: [1], minute: 1440 }],
+    ['a non-integer minute', { days: [1], minute: 1.5 }],
+    ['missing days', { minute: 540 }],
+    ['missing minute', { days: [1] }],
+    ['an array', [1, 540]],
+    ['null', null],
+    ['a string', 'daily'],
+  ])('isValidRepeat rejects %s', (_label, value) => {
+    expect(isValidRepeat(value)).toBe(false);
+  });
+
+  it('validateSnoozedTabsV2 checks repeat per item', () => {
+    expect(validateSnoozedTabsV2(store({ ...base, repeat: { days: [], minute: 0 } })).valid).toBe(false);
+    expect(validateSnoozedTabsV2(store({ ...base, repeat: { days: [1], minute: 540 } })).valid).toBe(true);
+    expect(validateSnoozedTabsV2(store(base)).valid).toBe(true);
+  });
+
+  it('validateTabEntry ignores repeat', () => {
+    expect(validateTabEntry({ ...base, repeat: { days: [], minute: 0 } }).valid).toBe(true);
+  });
+
+  it('normalizeItem keeps a valid repeat as a fresh copy', () => {
+    const repeat = { days: [1, 3], minute: 540 };
+    const item = normalizeItem({ ...base, repeat });
+    expect(item?.repeat).toEqual(repeat);
+    expect(item?.repeat).not.toBe(repeat);
+    expect(item?.repeat?.days).not.toBe(repeat.days);
+  });
+
+  it('normalizeItem keeps an item whose only fault is a malformed repeat, without it', () => {
+    const item = normalizeItem({ ...base, repeat: { days: [9], minute: 0 } });
+    expect(item).toEqual(base);
+    expect(item).not.toHaveProperty('repeat');
+  });
+
+  it('sanitizeSnoozedTabsV2 keeps an item with a malformed repeat', () => {
+    const { items, schedule } = sanitizeSnoozedTabsV2(store({ ...base, repeat: 'daily' }));
+    expect(items.a).toEqual(base);
+    expect(schedule).toEqual({ '1704067200000': ['a'] });
   });
 });
