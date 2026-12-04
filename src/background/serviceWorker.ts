@@ -51,7 +51,14 @@ async function ensurePopCheckAlarm(): Promise<void> {
   }
 }
 
-chrome.runtime.onInstalled.addListener(onBoot);
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  // First install only: an extension or Chrome update must not show it again.
+  // Not awaited, and a failure only logs: boot must run either way.
+  if (reason === "install") {
+    tabs.create({ url: runtime.getURL(`${OPTIONS_PAGE_PATH}?welcome`) }).catch(() => {});
+  }
+  return onBoot();
+});
 chrome.runtime.onStartup.addListener(onBoot);
 
 chrome.alarms.onAlarm.addListener((alarm: chrome.alarms.Alarm) => {
