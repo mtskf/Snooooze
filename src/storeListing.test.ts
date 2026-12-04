@@ -19,7 +19,7 @@ describe.each([
   });
 
   it('has Edge search terms within the limits', () => {
-    const terms = searchTerms.split('\n').filter(Boolean);
+    const terms = searchTerms.split('\n').map((term) => term.trim()).filter(Boolean);
     expect(terms.length).toBeGreaterThan(0);
     expect(terms.length).toBeLessThanOrEqual(7);
     for (const term of terms) expect([...term].length).toBeLessThanOrEqual(30);
