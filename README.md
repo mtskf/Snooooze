@@ -24,7 +24,7 @@ Snooooze is a Chrome extension. Snooze a tab and it closes, then reopens at the 
 
 Only ordinary web pages (http and https) can be snoozed. Chrome's own pages, such as Settings, stay open.
 
-Snoozed tabs and settings are kept in Chrome's storage on your own computer. There's no server and no tracking. See the [privacy policy](https://mtskf.github.io/Snooooze/privacy.html).
+Snoozed tabs, settings and a count of snoozes (used once, to ask for a store rating) are kept in Chrome's storage on your own computer. There's no server and no tracking. See the [privacy policy](https://mtskf.github.io/Snooooze/privacy.html).
 
 ## Keys
 

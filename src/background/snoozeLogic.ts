@@ -10,6 +10,7 @@ import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeA
 import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, buildSchedule, isPlainObject, validateSettingsPatch, isDisplayableFavicon } from '../utils/validation';
 import { DEFAULT_SETTINGS, NOTIFICATION_ICON_URL, BACKUP_COUNT, BACKUP_DEBOUNCE_MS, BACKUP_PREFIX, WARNING_THRESHOLD, CLEAR_THRESHOLD, THROTTLE_MS } from '../utils/constants';
 import { getSettingsWithDefaults, mergeSettings } from '../utils/settingsHelper';
+import { countSnoozeForReviewPrompt } from '../utils/reviewPrompt';
 import { ensureValidStorage, detectSchemaVersion, runMigrations, CURRENT_SCHEMA_VERSION } from './schemaVersioning';
 
 // Backup configuration
@@ -596,6 +597,8 @@ export async function snooze(tab: TabInput, popTime: number, groupId: string | n
   } catch (e) {
     // Tab likely closed
   }
+
+  await countSnoozeForReviewPrompt();
 }
 
 // Restore lock: popCheck and the manual group restore open windows one at a time, so a group
