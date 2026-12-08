@@ -67,7 +67,7 @@ const Github = createLucideIcon("github", [
   ["path", { d: "M9 18c-4.51 2-5-2-7-2", key: "9comsn" }],
 ]);
 
-const tabs = (n: number) =>`${n} ${n === 1 ? "tab" : "tabs"}`;
+const tabs = (n: number) => `${n} ${n === 1 ? "tab" : "tabs"}`;
 
 interface PendingImport {
   // Dropped when the dialog closes: the counts alone are kept for its exit animation
