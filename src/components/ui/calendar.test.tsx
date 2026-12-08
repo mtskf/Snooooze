@@ -70,15 +70,27 @@ describe('Calendar', () => {
     expect(button).not.toHaveClass('text-accent-foreground');
   });
 
-  // v10 hides outside days beyond startMonth/endMonth; v8 showed them as disabled numbers.
-  it('shows outside days beyond the first month as unpickable numbers', () => {
+  // v10 hides outside days beyond startMonth/endMonth; v8 showed them as disabled days.
+  it.each([
+    ['first', new Date(2026, 0), '2025-12-29', '29'],
+    ['last', new Date(2026, 11), '2027-01-03', '3'],
+  ])('shows outside days beyond the %s month as disabled days', (_, month, iso, text) => {
     const { container } = render(
-      <Calendar mode="single" month={new Date(2026, 0)} startMonth={new Date(2026, 0)} weekStartsOn={1} />
+      <Calendar mode="single" month={month} startMonth={new Date(2026, 0)} endMonth={new Date(2026, 11)} weekStartsOn={1} />
     );
-    const day = cell(container, '2025-12-29');
-    expect(day).toHaveTextContent('29');
-    expect(day.querySelector('button')).toBeNull();
-    expect(day.firstElementChild).toHaveClass('opacity-50', 'text-muted-foreground');
+    const button = cell(container, iso).querySelector('button')!;
+    expect(button).toHaveTextContent(text);
+    expect(button).toBeDisabled();
+    expect(button).toHaveClass('opacity-50', 'text-muted-foreground');
+  });
+
+  it('keeps a day hidden on purpose empty, even beyond the first month', () => {
+    const { container } = render(
+      <Calendar mode="single" month={new Date(2026, 0)} startMonth={new Date(2026, 0)} weekStartsOn={1}
+        hidden={new Date(2025, 11, 29)} />
+    );
+    expect(cell(container, '2025-12-29')).toBeEmptyDOMElement();
+    expect(cell(container, '2025-12-30')).toHaveTextContent('30');
   });
 
   // A failed Pick Date snooze keeps the popup open with the date selected, so it shows on reopening.

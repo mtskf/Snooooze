@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react"
 import {
   DayButton,
   DayPicker,
+  dateMatchModifiers,
   useDayPicker,
   type ChevronProps,
   type DayButtonProps,
@@ -45,10 +46,15 @@ const COMPONENTS: DayPickerProps["components"] = {
       : <Icon className="h-4 w-4" />;
   },
   Day: function Day({ day, modifiers, className, children, ...props }: DayProps) {
-    const { dayPickerProps } = useDayPicker();
-    // Outside days before startMonth or after endMonth: v10 leaves them empty, v8 showed them
-    // like any disabled outside day, so draw that (as text: they cannot be picked).
-    const pastNavEnd = modifiers.hidden && day.outside && dayPickerProps.showOutsideDays;
+    const { dayPickerProps: { showOutsideDays, startMonth, endMonth, hidden } } = useDayPicker();
+    // Outside days before startMonth or after endMonth: v10 hides them, v8 showed them as
+    // disabled days, so draw that again. A day hidden on purpose (the hidden prop) stays empty.
+    const { date } = day;
+    const pastNavEnd =
+      modifiers.hidden && day.outside && showOutsideDays &&
+      ((startMonth && date < new Date(startMonth.getFullYear(), startMonth.getMonth(), 1)) ||
+        (endMonth && date >= new Date(endMonth.getFullYear(), endMonth.getMonth() + 1, 1))) &&
+      !(hidden && dateMatchModifiers(date, hidden));
     return (
       <td
         {...(props as React.TdHTMLAttributes<HTMLTableCellElement>)}
@@ -60,7 +66,11 @@ const COMPONENTS: DayPickerProps["components"] = {
         )}
       >
         {pastNavEnd
-          ? <span className={dayLook({ ...modifiers, disabled: true })}>{day.date.getDate()}</span>
+          ? (
+            <button type="button" disabled tabIndex={-1} className={dayLook({ ...modifiers, disabled: true })}>
+              {date.getDate()}
+            </button>
+          )
           : children}
       </td>
     );
