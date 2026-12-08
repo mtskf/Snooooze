@@ -185,6 +185,8 @@ async function openPage(cdp, baseUrl, path) {
   };
   return {
     errors,
+    // Called by the runner when the scenario ends, after its errors are read.
+    stopListening: stop,
     evaluate,
     // Fails as soon as the page has thrown, instead of waiting out the timeout.
     waitFor: (expression, timeout) => waitFor(() => {
@@ -193,7 +195,7 @@ async function openPage(cdp, baseUrl, path) {
     }, expression, timeout),
     // Idempotent, so a scenario may close a page more than once.
     close() {
-      closing ??= (stop(), cdp.send('Target.closeTarget', { targetId }));
+      closing ??= cdp.send('Target.closeTarget', { targetId });
       return closing;
     },
   };
@@ -285,7 +287,12 @@ async function main() {
         if (errors.length) throw new Error(errors.join('\n'));
       } catch (err) {
         // Any rejection fails, whatever its value (even undefined).
-        const message = err instanceof Error ? err.message : `scenario rejected with ${String(err)}`;
+        let message;
+        try {
+          message = err instanceof Error ? err.message : `scenario rejected with ${String(err)}`;
+        } catch {
+          message = 'scenario rejected with a value that cannot be printed';
+        }
         const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !message.includes(e));
         console.log(`FAIL ${scenario.name}\n  ${[message, ...pageErrors].join('\n').replaceAll('\n', '\n  ')}`);
         const left = scenarios.length - i - 1;
@@ -294,6 +301,7 @@ async function main() {
       } finally {
         limit.clear();
         cleanup?.clear();
+        for (const p of pages) p.stopListening();
       }
       console.log(`PASS ${scenario.name}`);
     }
