@@ -52,4 +52,27 @@ describe('Options shortcut reset', () => {
     expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
     expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(','));
   });
+
+  it('puts the old shortcuts back and offers no Undo when the reset itself fails to save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let rejectReset: (error: Error) => void = () => {};
+    sendMessage.mockImplementation((action: string) => {
+      if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['X'] } });
+      if (action === 'setSettings') return new Promise((_resolve, reject) => { rejectReset = reject; });
+      return Promise.resolve(undefined);
+    });
+    render(<Options />);
+    const keys = await screen.findByLabelText('tomorrow keys');
+    await waitFor(() => expect(keys).toHaveTextContent('X'));
+
+    fireEvent.click(screen.getByText('Reset default'));
+    await waitFor(() => expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(',')));
+    expect(screen.queryByText('Shortcuts reset to default')).not.toBeInTheDocument();
+    await act(async () => { rejectReset(new Error('quota')); });
+
+    expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
+    expect(keys).toHaveTextContent('X');
+    expect(screen.queryByText('Shortcuts reset to default')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
 });

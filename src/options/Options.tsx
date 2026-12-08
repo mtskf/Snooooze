@@ -85,7 +85,8 @@ export default function Options() {
     () => new URLSearchParams(window.location.search).has("welcome")
   );
 
-  // The count is frozen when the dialog opens, so its title doesn't change while it closes after a delete
+  // The title shows the live count while the dialog is open (Delete All removes whatever is stored), then keeps
+  // the last one while it closes, so it doesn't change during the exit animation after a delete
   const [deleteAllCount, setDeleteAllCount] = useState<number | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   // Set by the dry run; the dialog states what the file will do before anything is imported
@@ -208,16 +209,21 @@ export default function Options() {
     window.history.replaceState(null, "", `#${tab}`);
   };
 
-  const updateSetting = (key: keyof SettingsType, value: unknown) => {
+  // Resolves true once saved, false after the rollback and error toast
+  const updateSetting = async (key: keyof SettingsType, value: unknown): Promise<boolean> => {
     const previous = settingsRef.current[key];
     setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
-    sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
+    try {
+      await sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } });
+      return true;
+    } catch (error) {
       console.error('Failed to update settings:', error);
       // Put back only this field, so the screen matches what is stored without undoing later changes
       setSettings(prev => mergeSettings(prev, { [key]: previous }));
       toast.error("Couldn't save setting");
-    });
+      return false;
+    }
   };
 
   const executeDeleteTab = useCallback(
@@ -367,6 +373,7 @@ export default function Options() {
   const tabCount = useMemo(() => selectTabCount(snoozedData), [snoozedData]);
   // A palette with its own delete colour paints Delete All with it; otherwise the theme's destructive style
   const deleteColor = getHexFromClass(getColorScheme(settings.appearance).delete);
+  const shownCount = deleteAllOpen ? tabCount : deleteAllCount;
   const matchCount = useMemo(() => selectTabCount(filteredData), [filteredData]);
   const isSearching = searchQuery.trim() !== "";
 
@@ -519,10 +526,7 @@ export default function Options() {
                           : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       )}
                       style={{ backgroundColor: deleteColor }}
-                      onClick={() => {
-                        setDeleteAllCount(tabCount);
-                        setDeleteAllOpen(true);
-                      }}
+                      onClick={() => setDeleteAllOpen(true)}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />
                       Delete All
@@ -664,8 +668,11 @@ export default function Options() {
       />
       <ConfirmDialog
         open={deleteAllOpen}
-        onOpenChange={setDeleteAllOpen}
-        title={deleteAllCount === 1 ? "Delete 1 snoozed tab?" : `Delete all ${deleteAllCount} snoozed tabs?`}
+        onOpenChange={(open) => {
+          if (!open) setDeleteAllCount(tabCount);
+          setDeleteAllOpen(open);
+        }}
+        title={shownCount === 1 ? "Delete 1 snoozed tab?" : `Delete all ${shownCount} snoozed tabs?`}
         description="This can't be undone."
         confirmLabel="Delete All"
         destructive
@@ -674,10 +681,10 @@ export default function Options() {
           if (!(await clearAllSnoozedTabs())) deletedAllRef.current = false;
         }}
         returnFocus={() => {
-          // After a delete the button goes with the list, so focus search instead
-          const target = deletedAllRef.current ? searchInputRef.current : deleteAllButtonRef.current;
+          // The button goes with the list, after a delete or if the last tab left meanwhile: focus search then
+          const button = deletedAllRef.current ? null : deleteAllButtonRef.current;
           deletedAllRef.current = false;
-          target?.focus();
+          (button ?? searchInputRef.current)?.focus();
         }}
       />
       <ConfirmDialog

@@ -1503,6 +1503,34 @@ describe('Options', () => {
       expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
     });
 
+    it('shows the live count in the Delete All dialog when a tab is added while it is open', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      expect(await screen.findByText('Delete 1 snoozed tab?')).toBeInTheDocument();
+
+      currentSnoozedData = {
+        ...snoozedDataV2,
+        items: { ...snoozedDataV2.items, 'tab-2': { ...snoozedDataV2.items['tab-1'], id: 'tab-2' } },
+        schedule: { '1704100000000': ['tab-1', 'tab-2'] },
+      };
+      await act(async () => { onChangedListener?.({ snoooze_v2: { newValue: {} } }, 'local'); });
+
+      expect(await screen.findByText('Delete all 2 snoozed tabs?')).toBeInTheDocument();
+    });
+
+    it('focuses search on Cancel when the Delete All button left while the dialog was open', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      await screen.findByRole('dialog');
+
+      currentSnoozedData = { version: 2, items: {}, schedule: {} };
+      await act(async () => { onChangedListener?.({ snoooze_v2: { newValue: {} } }, 'local'); });
+      await screen.findByText('Snoozed · 0');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByPlaceholderText('Search tabs...')).toHaveFocus());
+    });
+
     it('puts focus on search after Delete All is confirmed, and on the button after Cancel', async () => {
       render(<Options />);
       const deleteAll = (await screen.findByText('Delete All')).closest('button')!;

@@ -1,5 +1,5 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SnoozeActionSettings from './SnoozeActionSettings';
 import { DEFAULT_SHORTCUTS } from '@/utils/constants';
 import { toast } from 'sonner';
@@ -19,9 +19,11 @@ vi.mock('./ShortcutEditor', () => ({
 }));
 
 describe('SnoozeActionSettings', () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it('renders header and reset button', () => {
     const settings = { shortcuts: {} };
-    const updateSetting = vi.fn();
+    const updateSetting = vi.fn().mockResolvedValue(true);
     render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
 
     expect(screen.getByText('Snooze Actions')).toBeInTheDocument();
@@ -30,25 +32,25 @@ describe('SnoozeActionSettings', () => {
 
   it('renders ShortcutEditor child', () => {
     const settings = { shortcuts: {} };
-    const updateSetting = vi.fn();
+    const updateSetting = vi.fn().mockResolvedValue(true);
     render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
 
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
 
-  it('resets to defaults at once and offers Undo that restores the previous shortcuts', () => {
+  it('resets to defaults at once and offers Undo that restores the previous shortcuts', async () => {
     const settings = { shortcuts: { 'tomorrow': ['custom'] } };
-    const updateSetting = vi.fn();
+    const updateSetting = vi.fn().mockResolvedValue(true);
     render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
 
     fireEvent.click(screen.getByText('Reset default'));
 
     expect(updateSetting).toHaveBeenCalledTimes(1);
     expect(updateSetting).toHaveBeenCalledWith('shortcuts', DEFAULT_SHORTCUTS);
-    expect(toast).toHaveBeenCalledWith(
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(
       'Shortcuts reset to default',
       { action: { label: 'Undo', onClick: expect.any(Function) } }
-    );
+    ));
 
     const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     action.onClick();
@@ -56,9 +58,19 @@ describe('SnoozeActionSettings', () => {
     expect(updateSetting).toHaveBeenLastCalledWith('shortcuts', { ...DEFAULT_SHORTCUTS, tomorrow: ['custom'] });
   });
 
+  it('offers no Undo when the reset could not be saved', async () => {
+    const updateSetting = vi.fn().mockResolvedValue(false);
+    render(<SnoozeActionSettings settings={{ shortcuts: {} }} updateSetting={updateSetting} />);
+
+    fireEvent.click(screen.getByText('Reset default'));
+    await waitFor(() => expect(updateSetting).toHaveBeenCalled());
+
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it('correctly passes updates from ShortcutEditor', () => {
       const settings = { shortcuts: {} };
-      const updateSetting = vi.fn();
+      const updateSetting = vi.fn().mockResolvedValue(true);
       render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
 
       // Trigger the mock button inside ShortcutEditor

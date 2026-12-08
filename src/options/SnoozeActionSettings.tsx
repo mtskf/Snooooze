@@ -8,7 +8,8 @@ import type { Settings } from "@/types";
 
 interface SnoozeActionSettingsProps {
   settings: Partial<Settings>;
-  updateSetting: (key: keyof Settings, value: Record<string, string[]>) => void;
+  // Resolves true once the setting is saved
+  updateSetting: (key: keyof Settings, value: Record<string, string[]>) => Promise<boolean>;
   appearance?: "default" | "vivid" | "heatmap";
 }
 
@@ -32,10 +33,11 @@ export default function SnoozeActionSettings({
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          // Applied at once; Undo puts the previous shortcuts back (a compensating action, not a deferred commit)
-          onClick={() => {
+          // Applied at once; Undo puts the previous shortcuts back (a compensating action, not a deferred commit).
+          // Undo is offered only once the reset is saved: a failed save already put the old shortcuts back.
+          onClick={async () => {
             const previous = shownShortcuts();
-            updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS));
+            if (!(await updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS)))) return;
             toast("Shortcuts reset to default", {
               action: { label: "Undo", onClick: () => updateSetting("shortcuts", previous) },
             });
