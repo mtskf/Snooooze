@@ -5,11 +5,11 @@ import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { getTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
+import { computeTime, getTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
 import { Settings as SettingsIcon, Inbox, Loader2 } from "lucide-react";
 import type { Repeat, Settings } from "@/types";
 
-import { DEFAULT_SHORTCUTS, DEFAULT_SETTINGS, OPTIONS_PAGE_PATH } from "@/utils/constants";
+import { DEFAULT_SHORTCUTS, OPTIONS_PAGE_PATH } from "@/utils/constants";
 import { SNOOZE_OPTIONS, getColorScheme, type Appearance } from "@/utils/snoozeOptions";
 import { useKeyboardNavigation, type Binding } from "./hooks/useKeyboardNavigation";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
@@ -18,6 +18,7 @@ import { SnoozeItem } from "./components/SnoozeItem";
 import { tabs, runtime } from "@/utils/ChromeApi";
 import { getSettingsWithDefaults } from "@/utils/settingsHelper";
 import { isRestorableUrl } from "@/utils/validation";
+import { formatRestoreTime, formatTime } from "@/utils/formatUtils";
 
 // Generous enough for a cold service-worker start under memory pressure.
 const SNOOZE_TIMEOUT_MS = 10_000;
@@ -73,11 +74,13 @@ export default function Popup() {
   // stuck would hang on a resend too, so skipping these loses nothing.
   const unansweredTabIdsRef = useRef(new Set<number>());
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
-  // Minutes since midnight, defaulting to DEFAULT_SETTINGS until settings load.
-  const [startDay, setStartDay] = useState(settingMinutes(DEFAULT_SETTINGS["start-day"], "start-day"));
-  const [endDay, setEndDay] = useState(settingMinutes(DEFAULT_SETTINGS["end-day"], "end-day"));
-  // Labels and calendar days follow the timezone getTime() snoozes in.
-  const [timezone, setTimezone] = useState(() => resolveTimezone(undefined));
+  // Stored settings; null until they load (or if they fail to), when the values below take
+  // their defaults and the rows show no times.
+  const [settings, setSettings] = useState<Settings | null>(null);
+  // Minutes since midnight. Labels and calendar days follow the timezone getTime() snoozes in.
+  const startDay = settingMinutes(settings?.["start-day"], "start-day");
+  const endDay = settingMinutes(settings?.["end-day"], "end-day");
+  const timezone = resolveTimezone(settings?.timezone);
 
   useEffect(() => {
     // Fetch settings and apply shortcuts/colors
@@ -94,10 +97,8 @@ export default function Popup() {
         ));
         setAppearance(settings.appearance || "default");
 
-        // start-day and end-day drive the visibility and labels below
-        setStartDay(settingMinutes(settings["start-day"], "start-day"));
-        setEndDay(settingMinutes(settings["end-day"], "end-day"));
-        setTimezone(resolveTimezone(settings.timezone));
+        // start-day, end-day and timezone drive the visibility, labels and times below
+        setSettings(settings);
       } catch (error) {
         console.error('Failed to load settings:', error);
         // No option keys on error; the Inbox and Settings keys fall back to their defaults
@@ -133,6 +134,14 @@ export default function Popup() {
   const isString = (key: unknown): key is string => typeof key === "string";
   const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isString).filter((key) => key !== "");
   const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isString));
+  // The time each row restores at, from the same computeTime a click snoozes with. Pick Date's
+  // day is the user's, so it shows start-day alone (formatted as that minute past a UTC midnight).
+  const restoreTime = (id: string) => {
+    if (!settings) return undefined;
+    if (id === "pick-date") return `at ${formatTime(startDay * 60_000, "UTC")}`;
+    const time = computeTime(id, settings, now);
+    return time === undefined ? undefined : formatRestoreTime(time, timezone, now);
+  };
   const rows = SNOOZE_OPTIONS
     // This evening is gone once the working day has ended
     .filter((option) => !(option.id === "this-evening" && isPastEndDay))
@@ -144,6 +153,7 @@ export default function Popup() {
         : option.label,
       color: colors[option.id],
       shortcuts: keysOf(option.id),
+      time: restoreTime(option.id),
     }))
     // This morning comes before This evening
     .sort((a, b) => {

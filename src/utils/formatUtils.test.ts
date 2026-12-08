@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fromZonedTime } from "date-fns-tz";
-import { formatDay, formatRepeat, formatTime, getHostname } from "./formatUtils";
+import { formatDay, formatRepeat, formatRestoreTime, formatTime, getHostname } from "./formatUtils";
 import { OTHER_TZ } from "../test/timezones";
 
 // Cases built from system-local dates read them in the system timezone.
@@ -285,5 +285,24 @@ describe("formatRepeat", () => {
     [[0, 6], "Every Sun, Sat"],
   ])("formats %j as %s", (days, text) => {
     expect(formatRepeat({ days, minute: 540 })).toBe(text);
+  });
+});
+
+describe("formatRestoreTime", () => {
+  // Monday 2026-01-05, 10:00 UTC
+  const now = Date.UTC(2026, 0, 5, 10, 0);
+
+  it.each([
+    ["the time alone later today", Date.UTC(2026, 0, 5, 11, 0), /^11:00\sAM$/],
+    ["the weekday within the next six days", Date.UTC(2026, 0, 6, 8, 0), /^Tue 8:00\sAM$/],
+    ["the weekday six days ahead", Date.UTC(2026, 0, 11, 8, 0), /^Sun 8:00\sAM$/],
+    ["the date a week or more ahead, where a weekday would be ambiguous", Date.UTC(2026, 0, 12, 8, 0), /^Jan 12, 8:00\sAM$/],
+  ])("shows %s", (_label, t, text) => {
+    expect(formatRestoreTime(t, "UTC", now)).toMatch(text);
+  });
+
+  it("reads both the day and the time in the given timezone", () => {
+    // 19:00 Monday in Tokyo; 23:30Z is 8:30 Tuesday there
+    expect(formatRestoreTime(Date.UTC(2026, 0, 5, 23, 30), "Asia/Tokyo", now)).toMatch(/^Tue 8:30\sAM$/);
   });
 });

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
 import { wallTimeToInstant } from '../utils/timeUtils';
+import { formatRestoreTime } from '../utils/formatUtils';
 
 declare const global: typeof globalThis & { chrome: typeof chrome };
 
@@ -523,6 +524,38 @@ describe('Popup', () => {
       const { defaultMonth } = calendarState;
       expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([1981, 11]);
     });
+
+    // Monday 2026-01-05 10:00 in Melbourne (UTC+11), on a UTC host
+    const restoreNow = Date.UTC(2026, 0, 4, 23, 0);
+    const restoreSettings = { 'start-day': '8:30 AM', 'end-day': '6:00 PM', timezone: 'Australia/Melbourne' };
+
+    it('shows on each row the time it restores at, in the settings timezone', async () => {
+      await renderAt('UTC', restoreNow, restoreSettings);
+      const row = (name: string) => screen.getByRole('button', { name: new RegExp(name) });
+
+      expect(row('Later today')).toHaveTextContent(/11:00\sAM/);
+      expect(row('This evening')).toHaveTextContent(/6:00\sPM/);
+      expect(row('Tomorrow')).toHaveTextContent(/Tue 8:30\sAM/);
+      expect(row('This weekend')).toHaveTextContent(/Sat 8:30\sAM/);
+      expect(row('Next Monday')).toHaveTextContent(/Jan 12, 8:30\sAM/);
+      expect(row('Pick Date')).toHaveTextContent(/at 8:30\sAM/);
+    });
+
+    it.each(['Later today', 'This evening', 'Tomorrow', 'This weekend', 'Next Monday', 'In a week', 'In a month'])(
+      'restores %s at the time its row shows',
+      async (label) => {
+        await renderAt('UTC', restoreNow, restoreSettings);
+        const row = screen.getByRole('button', { name: new RegExp(label) });
+
+        fireEvent.click(row);
+        await act(async () => {
+          await vi.runAllTimersAsync();
+        });
+
+        const [{ popTime }] = vi.mocked(global.chrome.runtime.sendMessage).mock.calls[0] as unknown as [{ popTime: number }];
+        expect(row).toHaveTextContent(formatRestoreTime(popTime, 'Australia/Melbourne', restoreNow));
+      },
+    );
 
     it('labels and snoozes This weekend from a settings-zone Friday while the host skips to Saturday', async () => {
       await renderAt('Pacific/Apia', Date.UTC(2011, 11, 30, 12, 0), { timezone: 'UTC' });

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
-import { getTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
+import { computeTime, getTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
 import { OTHER_TZ } from '../test/timezones';
 
@@ -280,6 +280,31 @@ describe('timeUtils', () => {
 
       expect((await getTime('tomorrow'))!.getTime()).toBe(Date.UTC(2026, 2, 8, 2, 30));
     });
+  });
+
+  describe('computeTime', () => {
+    const settings = { ...DEFAULT_SETTINGS, timezone: 'UTC' };
+
+    it('works from the settings and clock it is given, without reading storage', () => {
+      // 07:00 UTC on Monday 2026-01-05: start-day 8:00 is still ahead, so Tomorrow is this morning
+      const now = Date.UTC(2026, 0, 5, 7, 0);
+
+      expect(computeTime('tomorrow', settings, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('later-today', settings, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('pick-date', settings, now)).toBeUndefined();
+      expect(getStorageMock()).not.toHaveBeenCalled();
+    });
+
+    it.each(['later-today', 'this-evening', 'tomorrow', 'this-weekend', 'next-monday', 'in-a-week', 'in-a-month'])(
+      'gives getTime its answer for %s',
+      async (name) => {
+        getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '7:15 AM' } });
+        vi.setSystemTime(Date.UTC(2026, 3, 4, 16, 15));
+        const stored = { ...DEFAULT_SETTINGS, timezone: 'Australia/Melbourne', 'start-day': '7:15 AM' };
+
+        expect((await getTime(name))!.getTime()).toBe(computeTime(name, stored, Date.now()));
+      },
+    );
   });
 
   describe('getTime with an unknown option', () => {
