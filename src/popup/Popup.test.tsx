@@ -827,6 +827,18 @@ describe('Popup', () => {
       expect(fireEvent.keyDown(tomorrow, { key: 'Enter', repeat: true })).toBe(false);
     });
 
+    it('keeps a held Enter that opened Pick Date from choosing the day that takes focus', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { timezone: 'UTC' });
+      fireEvent.click(screen.getByText('Pick Date')); // as the first Enter's click would
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const day = screen.getByText('Mock Calendar');
+
+      expect(fireEvent.keyDown(day, { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(day, { key: 'Enter' })).toBe(true);
+    });
+
     it('moves focus to a surviving option when the minute redraw removes the focused one', async () => {
       await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
       act(() => screen.getByRole('button', { name: /This evening/ }).focus());

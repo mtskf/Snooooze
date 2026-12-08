@@ -9,6 +9,40 @@ import { buttonVariants } from "@/components/ui/button";
 
 export type CalendarProps = DayPickerProps;
 
+// At module scope so each has one component identity: defined inline, every render of the
+// calendar (the popup redraws each minute) made new types, and React replaced the month and year
+// selects, dropping focus from one the user was using.
+const COMPONENTS: DayPickerProps["components"] = {
+  IconLeft: () => <ChevronLeft className="h-4 w-4" />,
+  IconRight: () => <ChevronRight className="h-4 w-4" />,
+  Dropdown: ({ value, onChange, children, ...props }) => {
+    const options = React.Children.toArray(children) as React.ReactElement[];
+    const selected = options.find((child) => child.props.value === value);
+    const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+      onChange?.(e);
+    };
+    return (
+      <span className="relative border border-input rounded-md shadow-xs focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]">
+        <select
+          {...props}
+          value={value}
+          onChange={handleChange}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        >
+          {children}
+        </select>
+        <span
+          className="select-none font-medium rounded-md pl-2 pr-1 flex items-center gap-1 text-sm h-8"
+          aria-hidden="true"
+        >
+          {selected?.props?.children}
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        </span>
+      </span>
+    );
+  },
+};
+
 function Calendar({
   className,
   classNames,
@@ -55,36 +89,7 @@ function Calendar({
         caption_dropdowns: "flex gap-1 items-center justify-center",
         ...classNames,
       }}
-      components={{
-        IconLeft: () => <ChevronLeft className="h-4 w-4" />,
-        IconRight: () => <ChevronRight className="h-4 w-4" />,
-        Dropdown: ({ value, onChange, children, ...props }) => {
-          const options = React.Children.toArray(children) as React.ReactElement[];
-          const selected = options.find((child) => child.props.value === value);
-          const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-            onChange?.(e);
-          };
-          return (
-            <span className="relative border border-input rounded-md shadow-xs focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]">
-              <select
-                {...props}
-                value={value}
-                onChange={handleChange}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              >
-                {children}
-              </select>
-              <span
-                className="select-none font-medium rounded-md pl-2 pr-1 flex items-center gap-1 text-sm h-8"
-                aria-hidden="true"
-              >
-                {selected?.props?.children}
-                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-              </span>
-            </span>
-          );
-        },
-      }}
+      components={COMPONENTS}
       {...props}
     />
   );

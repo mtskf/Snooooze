@@ -31,10 +31,6 @@ export const SnoozeItem = React.forwardRef<HTMLButtonElement, SnoozeItemProps>(f
       tabIndex={tabIndex}
       onFocus={onFocus}
       onClick={onClick}
-      // A held Enter clicks once, like a held shortcut key (see useKeyboardNavigation)
-      onKeyDown={(e) => {
-        if (e.repeat && e.key === "Enter") e.preventDefault();
-      }}
     >
       <div className="flex items-center gap-3">
         <item.icon className={cn("h-5 w-5", item.color)} />

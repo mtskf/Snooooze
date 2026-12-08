@@ -48,6 +48,17 @@ export function useKeyboardNavigation({
   handleOneMinuteSnooze,
   isCalendarOpen,
 }: UseKeyboardNavigationProps): void {
+  // A held Enter clicks once, like a held shortcut key: its repeats activate no button anywhere,
+  // including the calendar day that takes focus when Enter opens Pick Date. Capture phase, so
+  // nothing below can stop it first.
+  useEffect(() => {
+    const stopHeldEnter = (e: KeyboardEvent) => {
+      if (e.repeat && e.key === "Enter") e.preventDefault();
+    };
+    window.addEventListener("keydown", stopHeldEnter, true);
+    return () => window.removeEventListener("keydown", stopHeldEnter, true);
+  }, []);
+
   // Hidden command: track consecutive "j" presses
   const jPressRef = useRef({ count: 0, lastTime: 0 });
   useWindowKeyListener("keydown", (e) => {

@@ -282,14 +282,15 @@ describe('useKeyboardNavigation', () => {
     rerender(<Harness rows={[{ id: 'weekend', shortcuts: ['W'] }]} handlers={handlers} />);
     fireEvent.keyDown(window, { key: 'w' });
 
+    // keydown, keyup and the held-Enter guard (keydown, capture), each attached once
     expect(handlers.onActivate).toHaveBeenCalledWith('weekend', 'selected');
-    expect(keyCalls(add)).toBe(2);
+    expect(keyCalls(add)).toBe(3);
     expect(keyCalls(remove)).toBe(0);
 
     unmount();
     fireEvent.keyDown(window, { key: 'w' });
 
-    expect(keyCalls(remove)).toBe(2);
+    expect(keyCalls(remove)).toBe(3);
     expect(handlers.onActivate).toHaveBeenCalledTimes(1);
   });
 
