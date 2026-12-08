@@ -310,6 +310,7 @@ describe('Popup', () => {
       fireEvent.keyDown(window, { key: 'q' });
       fireEvent.keyDown(window, { key: 'z' });
       // Opening the options page starts by looking for an open one
+      await act(async () => {});
       expect(global.chrome.tabs.query).not.toHaveBeenCalled();
 
       fireEvent.keyDown(window, { key: 'i' });
