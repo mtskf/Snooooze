@@ -327,15 +327,21 @@ describe('Popup', () => {
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
-    // A click does not snooze either, and no row shows a time drawn from defaults
+    // A click does not act either (Pick Date would use the default start-day), and no row shows
+    // a time drawn from defaults
     fireEvent.click(screen.getByText('Later today'));
+    fireEvent.click(screen.getByText('Pick Date'));
     await act(async () => {});
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
-    expect(within(screen.getByRole('button', { name: /Later today/ })).queryByText(/\d:\d\d/)).toBeNull();
+    expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
+    for (const name of [/Later today/, /Tomorrow/, /Pick Date/]) {
+      expect(within(screen.getByRole('button', { name })).queryByText(/\d:\d\d/)).toBeNull();
+    }
 
     await act(async () => {
-      resolveStorage({ settings: { shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
+      resolveStorage({ settings: { 'start-day': '8:30 AM', timezone: 'UTC', shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
     });
+    expect(screen.getByRole('button', { name: /Pick Date/ })).toHaveTextContent(/at 8:30\sAM/);
     fireEvent.keyDown(window, { key: 'x' });
 
     expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
@@ -622,6 +628,36 @@ describe('Popup', () => {
         expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
         expect.any(Function)
       );
+    });
+
+    // The rows redraw on a timer; a click that lands after the minute turned but before that
+    // redraw sees the old row, so it redraws instead of sending the old row's promise.
+    it.each([
+      ['This morning', { 'start-day': '8:30 AM', timezone: 'UTC' }, Date.UTC(2026, 0, 5, 8, 29, 30), Date.UTC(2026, 0, 5, 8, 30)],
+      ['This evening', { 'end-day': '5:00 PM', timezone: 'UTC' }, Date.UTC(2026, 0, 5, 16, 59, 30), Date.UTC(2026, 0, 5, 17, 0)],
+    ])('redraws instead of snoozing when %s is clicked after its cutoff, before the redraw', async (label, settings, opened, cutoff) => {
+      await renderAt('UTC', opened, settings);
+      vi.setSystemTime(cutoff); // the clock moves, the redraw timer has not run
+
+      fireEvent.click(screen.getByText(label));
+      await act(async () => {});
+
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    });
+
+    it('keeps the remembered Tab stop when the minute redraw drops a row before it', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
+      const pickDate = screen.getByRole('button', { name: /Pick Date/ });
+      act(() => pickDate.focus());
+      act(() => document.getElementById('scope-selected')!.focus());
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+
+      expect(screen.queryByText('This evening')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Pick Date/ }).tabIndex).toBe(0);
     });
 
     it('labels and snoozes This weekend from a settings-zone Friday while the host skips to Saturday', async () => {

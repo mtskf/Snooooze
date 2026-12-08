@@ -62,7 +62,8 @@ export default function Popup() {
   const scope: Scope = isShiftHeld ? "window" : selectedScope;
   // Roving tabindex: the options are one Tab stop, which stays on the option
   // focused last. Activation follows real DOM focus (see useKeyboardNavigation).
-  const [tabStopIndex, setTabStopIndex] = useState(0);
+  // Kept by id: the minute redraw can drop This evening or move This morning.
+  const [tabStopId, setTabStopId] = useState<string>();
   const optionsRef = useRef<HTMLDivElement>(null);
   const pickDateRef = useRef<HTMLButtonElement>(null);
   const [appearance, setAppearance] = useState<Appearance>("default");
@@ -169,6 +170,9 @@ export default function Popup() {
       return 0;
     });
 
+  // The option focused last, or the first one if it has gone
+  const tabStop = rows.some((row) => row.id === tabStopId) ? tabStopId : rows[0]?.id;
+
   // Before settings load, no key acts
   const keyOrDefault = (id: string, fallback: string) => {
     const [key = fallback] = firstKey(id);
@@ -248,15 +252,24 @@ export default function Popup() {
       openSettings();
       return;
     }
+    // Nothing snoozes until settings load (keys stay unbound until then too): the rows show no
+    // time yet, and Pick Date would use the default start-day.
+    if (!settings) return;
+    // Every row changes only on a minute (start-day, end-day and Later today are whole minutes),
+    // so a click in a later minute than the rows were drawn at may be on a stale row: redraw
+    // instead of snoozing, and let the user act on what the row now shows.
+    const clickNow = Date.now();
+    if (Math.floor(clickNow / MINUTE_MS) !== Math.floor(now / MINUTE_MS)) {
+      setNow(clickNow);
+      return;
+    }
     if (id === "pick-date") {
       setCalendarScope(scope === "window" ? "window" : targetScope);
       setIsCalendarOpen(true);
       return;
     }
-    // The same settings the rows were drawn from, so a click sends the time its row shows. Until
-    // they load the rows show no time and nothing snoozes (keys stay unbound until then too).
-    if (!settings) return;
-    const time = computeTime(id, settings, Date.now());
+    // The same settings and minute the rows were drawn from, so a click sends the time its row shows
+    const time = computeTime(id, settings, clickNow);
     if (time !== undefined) snoozeTabsWithScope(new Date(time), targetScope);
   };
 
@@ -431,13 +444,13 @@ export default function Popup() {
         {/* Sub info */}
 
         <div ref={optionsRef} className="space-y-1">
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <SnoozeItem
               key={row.id}
               ref={row.id === "pick-date" ? pickDateRef : undefined}
               item={row}
-              tabIndex={tabStopIndex === index ? 0 : -1}
-              onFocus={() => setTabStopIndex(index)}
+              tabIndex={row.id === tabStop ? 0 : -1}
+              onFocus={() => setTabStopId(row.id)}
               onClick={() => activate(row.id, scope)}
             />
           ))}
