@@ -3,6 +3,7 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🔧 [S] **ADR-001 と現行のウィンドウ単位表示の食い違いを解消** - `DECISIONS.md` の ADR-001 は options でのウィンドウまとめ表示を取り消したと書くが、コードは `groupId` でまとめている（`selectors.ts:104-139`、`SnoozedList.tsx:98-188`）。対応: 経緯を git log で確認し、ADR を現状に合わせて更新（または新 ADR で supersede）。Done when: DECISIONS.md とコードの記述が一致 (PR #228)
 - [x] 💡 🔧 [S] **dead code・古いコメントの削除** - 未使用の `createTabsInWindow` / `createTab`（`snoozeLogic.ts:771-788`）、ChromeApi の `tabs.update` / `alarms.clear` / `notifications.clear`（`alarms.get` はアラーム再作成で使う）、`Popup.tsx` の `date` state、非推奨の `substr`。`timeUtils.ts:35-45` の「+3 hours」コメントは実態と不一致 (PR #227)
 - [x] 🧪 [S] **実ブラウザ E2E を `pnpm e2e` 1 本にまとめる** - 今日は 3 人の worker が、使い捨ての Chrome for Testing を起動して CDP で操作するスクリプトをその場で書いた。4 人目は `curl` の deny で止まった。対応: `scripts/` に runner を置き、`pnpm e2e` で呼ぶ。中身は次のとおり: 一時ディレクトリへのビルド、Chrome for Testing（headless、`$TMPDIR` の新しいプロファイル、`--load-extension`）、Node 組み込みの fetch/WebSocket による loopback か pipe での CDP、終了コードと確認した head SHA の出力。各タスクはシナリオだけを足す。CLAUDE.md の Browser check にこのコマンドと承認の範囲を書く。範囲は、自分で起動したブラウザだけ、新しいプロファイル、loopback か pipe のみ、拡張のページとその run で立てた fixture だけを開く、確認した SHA を出す、の 5 点（2026-12-08 ユーザー承認 B）。curl・wget・nc の deny は変えない。依存は追加しない。Chrome for Testing が見つからなければ、インストールせずに分かりやすく失敗する (PR #226)
   - Done when: `pnpm e2e` が temp build を読み込んだ Chrome for Testing でポップアップとオプション画面を開き、確認した head SHA を出して exit 0 になる。CLAUDE.md に使い方と承認の範囲がある。runner の起動・接続部分を後で変えるときは、worker が使う前にレビューを通す旨も書いてある
