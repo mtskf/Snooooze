@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 🚨 🖼 [S] **新しいマーキー画像を CWS に上げて提出する** - 上の entry で作った `docs/store/` の 1400×560 画像を CWS のマーキー欄に上げ、提出する。ストアの既存画像を消す前にユーザーへ伝え、提出前に exec summary を出して GO を待つ（ストアの言語設定は変えない） (CWS, 2026-12-09)
+  - Done when: CWS のマーキー欄が新しい画像になり、提出済みである
 - [x] 💡 🧪 [S] **`Popup.test.tsx` の時計依存のテストを固定する** - 2026-12-09 00:16 AEDT に `pnpm exec vitest run` で `src/popup/Popup.test.tsx:462` が落ち、`TZ=UTC`（13:16）では通った。`getByRole('button', { name: /Later today/ })` が深夜にはその行を見つけられない（夜間は行の名前・表示が変わるため、と推測。未検証）。対応: このテストを `vi.useFakeTimers` + `setSystemTime` で昼の時刻に固定する (PR #236)
   - Done when: 該当テストが時刻を固定しており、深夜の時刻（例: 00:30）に設定しても `pnpm exec vitest run src/popup/Popup.test.tsx` が通る
 - [x] 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える (PR #235)
