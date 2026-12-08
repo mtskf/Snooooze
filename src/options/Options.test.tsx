@@ -80,7 +80,7 @@ describe('Options', () => {
     window.history.replaceState(null, '', window.location.pathname);
     currentSnoozedData = snoozedDataV2;
     onChangedListener = undefined;
-    testGlobals.alert = vi.fn();
+    act(() => { toast.dismiss(); }); // toasts would leak into the next test
 
     testGlobals.chrome.storage.local.get.mockImplementation((keys: string | string[] | null, callback?: (items: Record<string, unknown>) => void) => {
       const res: Record<string, unknown> = {};
@@ -189,7 +189,6 @@ describe('Options', () => {
     };
 
     vi.mocked(StorageService.readJsonFile).mockResolvedValue(importedDataV2);
-    testGlobals.confirm = vi.fn().mockReturnValue(true);
 
     // Mock importTabs response
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string; data?: unknown }, callback?: (response: unknown) => void) => {
@@ -217,10 +216,11 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
 
-    // The confirm states the counts from the dry run
-    expect(testGlobals.confirm).toHaveBeenCalledWith(
-      'Add 1 tabs to your snoozed tabs? 1 of them are already due and will open within a minute.'
-    );
+    // The dialog states the counts from the dry run
+    expect(await screen.findByText('Add 1 tab to your snoozed tabs?')).toBeInTheDocument();
+    expect(screen.getByText('1 of them are already due and will open within a minute.')).toBeInTheDocument();
+    expect(fileInput.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
     await waitFor(() => {
       // Should call importTabs message (not setSnoozedTabs)
@@ -230,11 +230,10 @@ describe('Options', () => {
       );
     });
 
-    // Should show success alert
-    expect(testGlobals.alert).toHaveBeenCalledWith('Imported 1 tabs successfully!');
+    expect(await screen.findByText('Imported 1 tab')).toBeInTheDocument();
   });
 
-  it('cancels import and clears file input when confirmation is declined', async () => {
+  it('imports nothing when the import dialog is cancelled', async () => {
     const importedDataV2 = {
       version: 2,
       items: { 'imported-1': { id: 'imported-1', url: 'https://example.com', title: 'Test', popTime: 123 } },
@@ -242,7 +241,6 @@ describe('Options', () => {
     };
 
     vi.mocked(StorageService.readJsonFile).mockResolvedValue(importedDataV2);
-    testGlobals.confirm = vi.fn().mockReturnValue(false);
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
       if (message.action === 'importTabs') {
         if (callback) callback({ success: true, addedCount: 2, dueCount: 0 });
@@ -263,8 +261,11 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
 
-    // No tab is due yet, so the confirm has no "open within a minute" note
-    expect(testGlobals.confirm).toHaveBeenCalledWith('Add 2 tabs to your snoozed tabs?');
+    // No tab is due yet, so the dialog has no "open within a minute" note
+    expect(await screen.findByText('Add 2 tabs to your snoozed tabs?')).toBeInTheDocument();
+    expect(screen.queryByText(/already due/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText('Add 2 tabs to your snoozed tabs?')).not.toBeInTheDocument());
 
     // Only the dry run was sent: nothing is imported
     expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
@@ -276,9 +277,8 @@ describe('Options', () => {
     expect(fileInput.value).toBe('');
   });
 
-  it('says there is nothing to import when the dry run finds no tabs, without confirming', async () => {
+  it('says there is nothing to import when the dry run finds no tabs, without a dialog', async () => {
     vi.mocked(StorageService.readJsonFile).mockResolvedValue({ version: 2, items: {}, schedule: {} });
-    testGlobals.confirm = vi.fn().mockReturnValue(true);
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
       if (message.action === 'importTabs') {
         if (callback) callback({ success: true, addedCount: 0, dueCount: 0 });
@@ -297,8 +297,8 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [new File(['{}'], 'import.json', { type: 'application/json' })] } });
     });
 
-    expect(testGlobals.alert).toHaveBeenCalledWith('No tabs to import.');
-    expect(testGlobals.confirm).not.toHaveBeenCalled();
+    expect(await screen.findByText('No tabs to import.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
       { action: 'importTabs', data: { version: 2, items: {}, schedule: {} } },
       expect.any(Function)
@@ -471,29 +471,41 @@ describe('Options', () => {
     });
   });
 
-  it('clears all tabs only when confirmed', async () => {
-    testGlobals.confirm = vi.fn().mockReturnValue(false);
+  it('clears all tabs only when confirmed in the dialog', async () => {
     render(<Options />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Delete All')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText('Delete All'));
+    fireEvent.click(await screen.findByText('Delete All'));
+    expect(await screen.findByText('Delete 1 snoozed tab?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(testGlobals.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ action: 'clearAllSnoozedTabs' }),
       expect.any(Function)
     );
 
-    testGlobals.confirm.mockReturnValue(true);
     fireEvent.click(screen.getByText('Delete All'));
-    expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete All' }));
+    await waitFor(() => expect(testGlobals.chrome.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'clearAllSnoozedTabs' }),
       expect.any(Function)
-    );
+    ));
   });
 
-  it('alerts on export failure', async () => {
+  it('shows the count in the Delete All dialog', async () => {
+    currentSnoozedData = {
+      ...snoozedDataV2,
+      items: {
+        ...snoozedDataV2.items,
+        'tab-2': { ...snoozedDataV2.items['tab-1'], id: 'tab-2' },
+      },
+      schedule: { '1704100000000': ['tab-1', 'tab-2'] },
+    };
+    render(<Options />);
+
+    fireEvent.click(await screen.findByText('Delete All'));
+    expect(await screen.findByText('Delete all 2 snoozed tabs?')).toBeInTheDocument();
+  });
+
+  it('shows a toast on export failure', async () => {
     // Mock exportTabs message to return data, but downloadAsJson to throw
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string; data?: unknown }, callback?: (response: unknown) => void) => {
       if (message.action === 'getSnoozedTabsV2') {
@@ -525,9 +537,24 @@ describe('Options', () => {
       fireEvent.click(screen.getByText('Export'));
     });
 
-    await waitFor(() => {
-      expect(testGlobals.alert).toHaveBeenCalledWith('Export failed');
+    expect(await screen.findByText('Export failed')).toBeInTheDocument();
+  });
+
+  it('says there is nothing to export when no tabs are stored', async () => {
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'exportTabs') {
+        callback?.({ version: 2, items: {}, schedule: {} });
+        return;
+      }
+      baseImpl(message, callback);
     });
+
+    render(<Options />);
+    fireEvent.click(await screen.findByText('Export'));
+
+    expect(await screen.findByText('No tabs to export.')).toBeInTheDocument();
+    expect(StorageService.downloadAsJson).not.toHaveBeenCalled();
   });
 
   it('shows error when readJsonFile fails to parse', async () => {
@@ -542,9 +569,7 @@ describe('Options', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
 
-    expect(testGlobals.alert).toHaveBeenCalledWith(
-      'Failed to import: Invalid JSON file'
-    );
+    expect(await screen.findByText('Failed to import: Invalid JSON file')).toBeInTheDocument();
   });
 
   it('shows error when background importTabs fails', async () => {
@@ -554,7 +579,6 @@ describe('Options', () => {
       schedule: {},
     };
     vi.mocked(StorageService.readJsonFile).mockResolvedValue(importData);
-    testGlobals.confirm = vi.fn().mockReturnValue(true);
 
     // Mock importTabs to return failure (without top-level 'error' to avoid sendMessage rejection)
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string; data?: unknown }, callback?: (response: unknown) => void) => {
@@ -584,13 +608,9 @@ describe('Options', () => {
     });
 
     // sendMessage sees response.error and rejects, so catch block handles it
-    await waitFor(() => {
-      expect(testGlobals.alert).toHaveBeenCalledWith(
-        'Failed to import: Invalid data structure'
-      );
-    });
+    expect(await screen.findByText('Failed to import: Invalid data structure')).toBeInTheDocument();
     // The rejection comes from the dry run, so nothing is offered for confirmation
-    expect(testGlobals.confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('says when the listed tabs are a recovery that could not be saved', async () => {
@@ -937,7 +957,6 @@ describe('Options', () => {
   it('tells the user when Delete All fails, instead of acting as if it was cancelled', async () => {
     window.location.hash = '';
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    testGlobals.confirm = vi.fn().mockReturnValue(true);
     const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
     testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
       if (message.action === 'clearAllSnoozedTabs') {
@@ -949,8 +968,9 @@ describe('Options', () => {
 
     render(<Options />);
     fireEvent.click(await screen.findByText('Delete All'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete All' }));
 
-    await waitFor(() => expect(testGlobals.alert).toHaveBeenCalledWith("Couldn't delete snoozed tabs: storage locked"));
+    expect(await screen.findByText("Couldn't delete snoozed tabs: storage locked")).toBeInTheDocument();
     consoleError.mockRestore();
   });
 
@@ -1316,7 +1336,6 @@ describe('Options', () => {
   it('keeps Export and Delete All reachable when an item throws while rendering, and recovers after Delete All', async () => {
     // React logs the caught render error
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    testGlobals.confirm = vi.fn().mockReturnValue(true);
     // An untitled item whose url is an object reaches React as a child and makes it throw
     const { title: _omitted, ...untitled } = snoozedDataV2.items['tab-1'];
     currentSnoozedData = {
@@ -1341,6 +1360,8 @@ describe('Options', () => {
     // Once Delete All has removed the damaged item, the page comes back
     currentSnoozedData = { version: 2, items: {}, schedule: {} };
     fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
+    expect(await screen.findByText('Delete all snoozed tabs?')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete All' }));
 
     expect(await screen.findByText(/^Snoozed ·/)).toBeInTheDocument();
     expect(screen.queryByText('Snoozed tabs could not be displayed')).not.toBeInTheDocument();
@@ -1349,5 +1370,260 @@ describe('Options', () => {
       expect.any(Function)
     );
     errorSpy.mockRestore();
+  });
+
+  describe('confirm dialogs', () => {
+    type Reply = (response: unknown) => void;
+    // Routes importTabs to the test; every other message keeps the default mock
+    const mockImport = (onImport: (dryRun: boolean, reply: Reply, data: unknown) => void) => {
+      const base = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+      testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string; dryRun?: boolean; data?: unknown }, callback?: Reply) => {
+        if (message.action === 'importTabs') {
+          onImport(!!message.dryRun, callback!, message.data);
+          return;
+        }
+        base(message, callback);
+      });
+    };
+    const pickFile = async (input: HTMLInputElement, name = 'import.json') => {
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [new File(['{}'], name, { type: 'application/json' })] } });
+      });
+    };
+    const fileInputOf = (container: HTMLElement) => container.querySelector('input[type="file"]') as HTMLInputElement;
+    const importDialogButton = () => within(screen.getByRole('dialog')).getByRole('button', { name: 'Import' });
+
+    beforeEach(() => {
+      vi.mocked(StorageService.readJsonFile).mockResolvedValue({ version: 2, items: {}, schedule: {} });
+    });
+
+    it('sends one import when Import is clicked again while the dialog is closing', async () => {
+      // Keep the closing dialog mounted, as the browser does during its exit animation
+      let animationName = 'none';
+      const realGetComputedStyle = window.getComputedStyle;
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const style = realGetComputedStyle(el, pseudo);
+        return new Proxy(style, {
+          get: (target, key) => {
+            if (key === 'animationName') return animationName;
+            const value = Reflect.get(target, key);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      });
+      const real: unknown[] = [];
+      mockImport((dryRun, reply, data) => {
+        if (!dryRun) real.push(data);
+        reply(dryRun ? { success: true, addedCount: 1, dueCount: 0 } : { success: true, addedCount: 1 });
+      });
+
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container));
+      await screen.findByRole('dialog');
+      const button = importDialogButton();
+      animationName = 'exit';
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      await screen.findByText('Imported 1 tab');
+      expect(real).toHaveLength(1);
+      vi.mocked(window.getComputedStyle).mockRestore();
+    });
+
+    it('imports the last file picked when an earlier preview resolves later', async () => {
+      const readJson = vi.mocked(StorageService.readJsonFile);
+      readJson.mockImplementation(async (file: File) => ({ file: file.name }) as never);
+      const dryRuns: Record<string, Reply> = {};
+      const real: unknown[] = [];
+      mockImport((dryRun, reply, data) => {
+        if (dryRun) dryRuns[(data as { file: string }).file] = reply;
+        else {
+          real.push(data);
+          reply({ success: true, addedCount: 1 });
+        }
+      });
+
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container), 'first.json');
+      await pickFile(fileInputOf(container), 'second.json');
+      // Same counts, so only the payload tells the two apart
+      await act(async () => { dryRuns['second.json']({ success: true, addedCount: 1, dueCount: 0 }); });
+      await act(async () => { dryRuns['first.json']({ success: true, addedCount: 1, dueCount: 0 }); });
+
+      fireEvent.click(importDialogButton());
+      await screen.findByText('Imported 1 tab');
+      expect(real).toEqual([{ file: 'second.json' }]);
+    });
+
+    it('resets the file input once the file is read, so the same file can be picked again', async () => {
+      mockImport((_dryRun, reply) => reply({ success: true, addedCount: 0 }));
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      const input = fileInputOf(container);
+      // fireEvent leaves value empty, so watch for the write itself
+      const setValue = vi.fn();
+      Object.defineProperty(input, 'value', { get: () => '', set: setValue });
+
+      await pickFile(input);
+
+      expect(setValue).toHaveBeenCalledWith('');
+    });
+
+    it('shows the error when the import itself fails after a good preview', async () => {
+      mockImport((dryRun, reply) => reply(dryRun ? { success: true, addedCount: 1, dueCount: 0 } : { error: 'disk full' }));
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container));
+
+      fireEvent.click(importDialogButton());
+
+      expect(await screen.findByText('Failed to import: disk full')).toBeInTheDocument();
+      expect(screen.queryByText(/^Imported/)).not.toBeInTheDocument();
+    });
+
+    it('focuses the selected tab when the import dialog closes after a switch to Settings', async () => {
+      let replyPreview: Reply = () => {};
+      mockImport((_dryRun, reply) => { replyPreview = reply; });
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container));
+      // The preview is still pending while the user moves to Settings, which unmounts the Import button
+      act(() => {
+        // Earlier tests may have replaced window.location, so set the hash on whatever it is now
+        window.location.hash = '#settings';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      await act(async () => { replyPreview({ success: true, addedCount: 1, dueCount: 0 }); });
+      await screen.findByRole('dialog');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveFocus());
+      window.location.hash = ''; // the hash outlives the test when window.location is a stub
+    });
+
+    it('focuses the selected tab when Delete All closes after a switch to Settings', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      await screen.findByRole('dialog');
+      // The popup can switch this page by hash while the dialog is open; button and search unmount
+      act(() => {
+        window.location.hash = '#settings';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveFocus());
+      window.location.hash = '';
+    });
+
+    it('does not take "/" while the Delete All dialog is open', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      await screen.findByRole('dialog');
+
+      expect(fireEvent.keyDown(document.body, { key: '/' })).toBe(true);
+      expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
+    });
+
+    it('does not take "/" while the import dialog is open', async () => {
+      mockImport((_dryRun, reply) => reply({ success: true, addedCount: 1, dueCount: 0 }));
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container));
+      await screen.findByRole('dialog');
+
+      expect(fireEvent.keyDown(document.body, { key: '/' })).toBe(true);
+      expect(screen.getByPlaceholderText('Search tabs...')).not.toHaveFocus();
+    });
+
+    it('shows the live count in the Delete All dialog when a tab is added while it is open', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      expect(await screen.findByText('Delete 1 snoozed tab?')).toBeInTheDocument();
+
+      currentSnoozedData = {
+        ...snoozedDataV2,
+        items: { ...snoozedDataV2.items, 'tab-2': { ...snoozedDataV2.items['tab-1'], id: 'tab-2' } },
+        schedule: { '1704100000000': ['tab-1', 'tab-2'] },
+      };
+      await act(async () => { onChangedListener?.({ snoooze_v2: { newValue: {} } }, 'local'); });
+
+      expect(await screen.findByText('Delete all 2 snoozed tabs?')).toBeInTheDocument();
+    });
+
+    it('focuses search on Cancel when the Delete All button left while the dialog was open', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      await screen.findByRole('dialog');
+
+      currentSnoozedData = { version: 2, items: {}, schedule: {} };
+      await act(async () => { onChangedListener?.({ snoooze_v2: { newValue: {} } }, 'local'); });
+      await screen.findByText('Snoozed · 0');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByPlaceholderText('Search tabs...')).toHaveFocus());
+    });
+
+    it('puts focus on search after Delete All is confirmed, and on the button after Cancel', async () => {
+      render(<Options />);
+      const deleteAll = (await screen.findByText('Delete All')).closest('button')!;
+      fireEvent.click(deleteAll);
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(deleteAll).toHaveFocus());
+
+      currentSnoozedData = { version: 2, items: {}, schedule: {} };
+      fireEvent.click(deleteAll);
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete All' }));
+      await waitFor(() => expect(screen.getByPlaceholderText('Search tabs...')).toHaveFocus());
+    });
+  });
+
+  describe('error fallback', () => {
+    const renderFallback = async () => {
+      // React logs the caught render error
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { title: _omitted, ...untitled } = snoozedDataV2.items['tab-1'];
+      currentSnoozedData = {
+        ...snoozedDataV2,
+        items: { 'tab-1': { ...untitled, url: {} as unknown as string } },
+      };
+      render(
+        <OptionsErrorBoundary>
+          <Options />
+        </OptionsErrorBoundary>
+      );
+      await screen.findByText('Snoozed tabs could not be displayed');
+    };
+
+    it('returns focus to its Delete All button when the dialog is cancelled', async () => {
+      await renderFallback();
+      const deleteAll = screen.getByRole('button', { name: /Delete All/i });
+      fireEvent.click(deleteAll);
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(deleteAll).toHaveFocus());
+    });
+
+    it('reports a failed Delete All in the fallback and stays there', async () => {
+      await renderFallback();
+      const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+      testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+        if (message.action === 'clearAllSnoozedTabs') {
+          callback?.({ error: 'storage locked' });
+          return;
+        }
+        baseImpl(message, callback);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete All' }));
+
+      expect(await screen.findByText("Couldn't delete snoozed tabs: storage locked")).toBeInTheDocument();
+      expect(screen.getByText('Snoozed tabs could not be displayed')).toBeInTheDocument();
+    });
   });
 });

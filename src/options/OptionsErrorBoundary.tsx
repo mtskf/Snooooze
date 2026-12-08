@@ -2,24 +2,28 @@ import React from "react";
 import { Download, Trash2, AlertTriangle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
+import ConfirmDialog from "./ConfirmDialog";
 import { clearAllSnoozedTabs, exportSnoozedTabs } from "./dataActions";
 
 interface State {
   hasError: boolean;
+  confirmOpen: boolean;
 }
 
 // Catches render errors on the Options page (e.g. a corrupted stored item) so the
 // page does not go blank: the user can still export their tabs or delete them all.
 export class OptionsErrorBoundary extends React.Component<React.PropsWithChildren, State> {
-  state: State = { hasError: false };
+  deleteAllRef = React.createRef<HTMLButtonElement>();
+  state: State = { hasError: false, confirmOpen: false };
 
-  static getDerivedStateFromError(): State {
+  static getDerivedStateFromError(): Partial<State> {
     return { hasError: true };
   }
 
   // With the damaged data gone, remount the page instead of leaving the user here
   handleDeleteAll = async () => {
-    if (await clearAllSnoozedTabs()) this.setState({ hasError: false });
+    if (await clearAllSnoozedTabs()) this.setState({ hasError: false, confirmOpen: false });
   };
 
   componentDidCatch(error: Error) {
@@ -44,14 +48,27 @@ export class OptionsErrorBoundary extends React.Component<React.PropsWithChildre
             Export
           </Button>
           <Button
+            ref={this.deleteAllRef}
             size="xs"
             className="h-7 text-[10px] px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={this.handleDeleteAll}
+            onClick={() => this.setState({ confirmOpen: true })}
           >
             <Trash2 className="mr-2 h-3 w-3" />
             Delete All
           </Button>
         </div>
+        <ConfirmDialog
+          open={this.state.confirmOpen}
+          onOpenChange={(confirmOpen) => this.setState({ confirmOpen })}
+          title="Delete all snoozed tabs?"
+          description="This can't be undone."
+          confirmLabel="Delete All"
+          destructive
+          onConfirm={this.handleDeleteAll}
+          returnFocus={() => this.deleteAllRef.current?.focus()}
+        />
+        {/* Options owns the other Toaster and is unmounted while this fallback shows, so only one exists */}
+        <Toaster position="top-center" />
       </div>
     );
   }

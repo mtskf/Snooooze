@@ -229,6 +229,24 @@ export interface SetSettingsRequest {
 }
 
 /**
+ * Request: Reset the shortcuts to the defaults (removes the stored field)
+ * Response: { success: true, token }: a new Undo token if a stored field was removed, else the token
+ * still on offer, or null when there is none (nothing to undo)
+ */
+export interface ResetShortcutsRequest {
+  action: 'resetShortcuts';
+}
+
+/**
+ * Request: Undo the shortcut reset (refused once a shortcut was written, or a later reset removed a field)
+ */
+export interface RestoreShortcutsRequest {
+  action: 'restoreShortcuts';
+  /** The token the latest reset returned */
+  token: string;
+}
+
+/**
  * Request: Snooze a tab
  */
 export interface SnoozeRequest {
@@ -304,6 +322,8 @@ export type MessageRequest =
   | GetSnoozedTabsV2Request
   | GetSettingsRequest
   | SetSettingsRequest
+  | ResetShortcutsRequest
+  | RestoreShortcutsRequest
   | SnoozeRequest
   | RemoveSnoozedTabRequest
   | RemoveWindowGroupRequest
