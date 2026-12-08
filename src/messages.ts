@@ -30,6 +30,8 @@ export const MESSAGE_ACTIONS = {
   GET_SNOOZED_TABS_V2: 'getSnoozedTabsV2',
   GET_SETTINGS: 'getSettings',
   SET_SETTINGS: 'setSettings',
+  RESET_SHORTCUTS: 'resetShortcuts',
+  RESTORE_SHORTCUTS: 'restoreShortcuts',
   SNOOZE: 'snooze',
   REMOVE_SNOOZED_TAB: 'removeSnoozedTab',
   CLEAR_ALL_SNOOZED_TABS: 'clearAllSnoozedTabs',
@@ -74,6 +76,12 @@ export function validateMessageRequest(request: unknown): ValidationResult {
     case MESSAGE_ACTIONS.SET_SETTINGS:
       if (!req.data || typeof req.data !== 'object') {
         errors.push('setSettings requires data object');
+      }
+      break;
+
+    case MESSAGE_ACTIONS.RESTORE_SHORTCUTS:
+      if (typeof req.token !== 'string' || !req.token) {
+        errors.push('restoreShortcuts requires a token');
       }
       break;
 
@@ -171,6 +179,8 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
+  resetShortcuts: () => Promise<string | null>;
+  restoreShortcuts: (token: string) => Promise<void>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
@@ -199,6 +209,16 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   [MESSAGE_ACTIONS.SET_SETTINGS]: async (request, { setSettings }) => {
     const req = request as unknown as { data: Partial<Settings> };
     await setSettings(req.data);
+    return { success: true };
+  },
+
+  [MESSAGE_ACTIONS.RESET_SHORTCUTS]: async (_request, { resetShortcuts }) => {
+    return { success: true, token: await resetShortcuts() };
+  },
+
+  [MESSAGE_ACTIONS.RESTORE_SHORTCUTS]: async (request, { restoreShortcuts }) => {
+    const req = request as unknown as { token: string };
+    await restoreShortcuts(req.token);
     return { success: true };
   },
 

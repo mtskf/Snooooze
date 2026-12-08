@@ -51,7 +51,7 @@ interface Settings {
 }
 ```
 
-Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest.
+Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest. Shortcuts Reset is its own operation: `resetShortcuts` removes the stored `shortcuts` field (absent means the defaults everywhere) and returns a token; the removed field stays in the service worker. Undo (`restoreShortcuts`) sends the token and puts the field back exactly, but only for the token still on offer: a reset that removes a stored field issues a new token and so invalidates the older one, a reset with nothing stored writes nothing and returns the token still on offer (or null: no Undo is shown), and any shortcut write invalidates it, from any Options page. A service worker restart also drops it.
 
 ## Core Flows
 
@@ -131,7 +131,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 - Regenerate UUIDs on collision
 - Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds each kept item from its known fields (`normalizeItem`: unknown fields and wrongly typed optional fields are dropped, title is capped, an invalid `repeat` is dropped and the tab kept as a one-shot), rebuilds the schedule
 - Merge with existing data (no overwrite)
-- Capped at `MAX_IMPORT_ITEMS` (1,000) after sanitizing. The options page first sends `importTabs` with `dryRun: true`, which runs the same checks and returns `addedCount` / `dueCount` without saving, and shows those counts in the confirm before the real import
+- Capped at `MAX_IMPORT_ITEMS` (1,000) after sanitizing. The options page first sends `importTabs` with `dryRun: true`, which runs the same checks and returns `addedCount` / `dueCount` without saving, and shows those counts in a confirmation dialog before the real import
 
 ## Concurrency Control
 

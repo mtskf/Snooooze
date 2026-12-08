@@ -382,6 +382,32 @@ describe('messages', () => {
       expect(result).toEqual({ success: true });
     });
 
+    it('dispatches resetShortcuts and replies with the Undo token', async () => {
+      const mockService = { resetShortcuts: vi.fn().mockResolvedValue('tok') };
+
+      const result = await dispatchMessage({ action: MESSAGE_ACTIONS.RESET_SHORTCUTS } as never, mockService as never);
+
+      expect(result).toEqual({ success: true, token: 'tok' });
+    });
+
+    it('rejects restoreShortcuts without a token', async () => {
+      const restoreShortcuts = vi.fn();
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, token: '' };
+
+      await expect(dispatchMessage(request as never, { restoreShortcuts } as never)).rejects.toThrow(/restoreShortcuts requires a token/);
+      expect(restoreShortcuts).not.toHaveBeenCalled();
+    });
+
+    it('dispatches restoreShortcuts to the handler with the token', async () => {
+      const mockService = { restoreShortcuts: vi.fn().mockResolvedValue(undefined) };
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, token: 'tok' };
+
+      const result = await dispatchMessage(request as never, mockService as never);
+
+      expect(mockService.restoreShortcuts).toHaveBeenCalledWith('tok');
+      expect(result).toEqual({ success: true });
+    });
+
     it('throws error for invalid request', async () => {
       await expect(
         dispatchMessage({ action: 'invalid' } as never, {} as never)
