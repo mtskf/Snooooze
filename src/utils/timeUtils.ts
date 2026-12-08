@@ -36,13 +36,14 @@ const DAY_MS = 86_400_000;
 /**
  * The instant (ms) snooze option `timeName` restores at, given `settings` and the clock `now`;
  * undefined for Pick Date, whose day the user picks. Pure, so the Popup shows each row's time
- * from the same settings a click snoozes with.
+ * from the same settings a click snoozes with. `settings` is null until they load: only Later
+ * today, which needs none, has a time then.
  */
-export function computeTime(timeName: TimeName | string, settings: Settings, now: number): number | undefined {
+export function computeTime(timeName: TimeName | string, settings: Settings | null, now: number): number | undefined {
   // One real hour, from the start of the current minute. Adding to the wall clock
   // instead would give two real hours (or none) across a DST change.
   if (timeName === "later-today") return Math.floor(now / MINUTE_MS) * MINUTE_MS + HOUR_MS;
-  if (timeName === "pick-date") return undefined;
+  if (timeName === "pick-date" || !settings) return undefined;
 
   const timezone = resolveTimezone(settings.timezone);
 

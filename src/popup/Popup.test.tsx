@@ -53,14 +53,15 @@ vi.mock('@/components/ui/calendar', () => ({
 import { snooze } from '../background/snoozeLogic';
 import { computeTime } from '../utils/timeUtils';
 
+// Future instants: a click whose time has already passed redraws instead of snoozing
 const FAKE_TIMES: Record<string, number> = {
-  'later-today': Date.UTC(2024, 0, 1, 10),
-  'this-evening': Date.UTC(2024, 0, 1, 17),
-  tomorrow: Date.UTC(2024, 0, 2, 8),
-  'this-weekend': Date.UTC(2024, 0, 6, 8),
-  'next-monday': Date.UTC(2024, 0, 8, 8),
-  'in-a-week': Date.UTC(2024, 0, 9, 8),
-  'in-a-month': Date.UTC(2024, 1, 2, 8),
+  'later-today': Date.UTC(2099, 0, 1, 10),
+  'this-evening': Date.UTC(2099, 0, 1, 17),
+  tomorrow: Date.UTC(2099, 0, 2, 8),
+  'this-weekend': Date.UTC(2099, 0, 6, 8),
+  'next-monday': Date.UTC(2099, 0, 8, 8),
+  'in-a-week': Date.UTC(2099, 0, 9, 8),
+  'in-a-month': Date.UTC(2099, 1, 2, 8),
 };
 
 const snoozeMessages = () =>
@@ -285,7 +286,7 @@ describe('Popup', () => {
     // The service worker never answers: a cold or swapped-out worker must not delay shortcuts.
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
     mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
-    const tomorrow = new Date('2024-01-02T08:00:00Z');
+    const tomorrow = new Date('2099-01-02T08:00:00Z');
     vi.mocked(computeTime).mockImplementation((key: string) => (key === 'tomorrow' ? tomorrow.getTime() : 0));
 
     render(<Popup />);
@@ -327,12 +328,10 @@ describe('Popup', () => {
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
-    // A click does not act either (Pick Date would use the default start-day), and no row shows
-    // a time drawn from defaults
-    fireEvent.click(screen.getByText('Later today'));
+    // Pick Date does not open on a click either (it would use the default start-day), and no row
+    // shows a time drawn from defaults
     fireEvent.click(screen.getByText('Pick Date'));
     await act(async () => {});
-    expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
     for (const name of [/Later today/, /Tomorrow/, /Pick Date/]) {
       expect(within(screen.getByRole('button', { name })).queryByText(/\d:\d\d/)).toBeNull();
@@ -644,6 +643,82 @@ describe('Popup', () => {
 
       expect(global.chrome.tabs.query).not.toHaveBeenCalled();
       expect(screen.queryByText(label)).not.toBeInTheDocument();
+    });
+
+    it('snoozes an unchanged row clicked after the minute turned, before the redraw', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { 'start-day': '8:30 AM', timezone: 'UTC' });
+      vi.setSystemTime(Date.UTC(2026, 0, 5, 10, 1, 5)); // the redraw timer has not run
+
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText('Mock Calendar')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Tomorrow'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
+        expect.any(Function)
+      );
+    });
+
+    describe('before settings load', () => {
+      let resolveStorage: (value: Record<string, unknown>) => void;
+
+      const renderPending = async (now: number) => {
+        vi.stubEnv('TZ', 'UTC');
+        vi.useFakeTimers();
+        vi.setSystemTime(now);
+        vi.mocked(global.chrome.storage.local.get).mockReturnValue(
+          new Promise((resolve) => { resolveStorage = resolve; }) as never
+        );
+        render(<Popup />);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      };
+
+      it('snoozes Later today from the click clock, since it needs no settings', async () => {
+        await renderPending(Date.UTC(2026, 0, 5, 10, 0, 30));
+        vi.setSystemTime(Date.UTC(2026, 0, 5, 10, 2, 10));
+
+        fireEvent.click(screen.getByText('Later today'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+
+        expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 5, 11, 2) }),
+          expect.any(Function)
+        );
+      });
+
+      it('leaves an option that needs settings until they load, then snoozes it with them', async () => {
+        await renderPending(Date.UTC(2026, 0, 5, 10, 0, 30));
+
+        fireEvent.click(screen.getByText('Tomorrow'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+
+        await act(async () => {
+          resolveStorage({ settings: { 'start-day': '8:30 AM', timezone: 'Australia/Melbourne' } });
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        fireEvent.click(screen.getByText('Tomorrow'));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        // 10:00 UTC is 9:00 PM Monday in Melbourne: Tuesday 8:30 AM there
+        expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 5, 21, 30) }),
+          expect.any(Function)
+        );
+      });
     });
 
     it('keeps the remembered Tab stop when the minute redraw drops a row before it', async () => {

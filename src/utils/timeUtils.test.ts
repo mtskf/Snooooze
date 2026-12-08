@@ -301,6 +301,14 @@ describe('timeUtils', () => {
       expect(computeTime('pick-date', settings, now)).toBeUndefined();
       expect(getStorageMock()).not.toHaveBeenCalled();
     });
+
+    it('gives only Later today, which needs no settings, a time before settings load', () => {
+      const now = Date.UTC(2026, 0, 5, 7, 0, 30);
+
+      expect(computeTime('later-today', null, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('tomorrow', null, now)).toBeUndefined();
+      expect(computeTime('pick-date', null, now)).toBeUndefined();
+    });
   });
 
   describe('getTime with an unknown option', () => {

@@ -252,25 +252,26 @@ export default function Popup() {
       openSettings();
       return;
     }
-    // Nothing snoozes until settings load (keys stay unbound until then too): the rows show no
-    // time yet, and Pick Date would use the default start-day.
-    if (!settings) return;
-    // Every row changes only on a minute (start-day, end-day and Later today are whole minutes),
-    // so a click in a later minute than the rows were drawn at may be on a stale row: redraw
-    // instead of snoozing, and let the user act on what the row now shows.
     const clickNow = Date.now();
-    if (Math.floor(clickNow / MINUTE_MS) !== Math.floor(now / MINUTE_MS)) {
-      setNow(clickNow);
-      return;
-    }
     if (id === "pick-date") {
+      // Not before settings load: the calendar would use the default start-day
+      if (!settings) return;
+      setNow(clickNow); // the calendar's today follows the click
       setCalendarScope(scope === "window" ? "window" : targetScope);
       setIsCalendarOpen(true);
       return;
     }
-    // The same settings and minute the rows were drawn from, so a click sends the time its row shows
+    // From the settings the rows were drawn from (keys stay unbound until they load; before
+    // then only Later today, which needs none, has a time and acts).
     const time = computeTime(id, settings, clickNow);
-    if (time !== undefined) snoozeTabsWithScope(new Date(time), targetScope);
+    if (time === undefined) return;
+    // The rows redraw on a timer, so a click just after a cutoff can land on a row that no longer
+    // holds (This morning is now tomorrow's; This evening has passed): redraw it instead of snoozing.
+    if (settings && (time <= clickNow || time !== computeTime(id, settings, now))) {
+      setNow(clickNow);
+      return;
+    }
+    snoozeTabsWithScope(new Date(time), targetScope);
   };
 
   // A deliberate scope switch makes the last error stale (it was about other
