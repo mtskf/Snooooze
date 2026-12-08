@@ -47,11 +47,7 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
   const settings = await getSettingsWithDefaults();
   const timezone = resolveTimezone(settings.timezone);
 
-  // Wall date and time in `timezone`, never read through host-zone Date fields (ADR-034).
-  // `today` is that calendar date as a UTC midnight, so day arithmetic and weekdays use
-  // UTC fields; wallTimeToInstant turns the chosen date and minute into an instant.
-  const wall = wallFields(now, timezone);
-  const today = Date.UTC(wall.year, wall.month - 1, wall.day);
+  const today = wallToday(now, timezone);
   const weekday = new Date(today).getUTCDay();
   const startDay = settingMinutes(settings["start-day"], "start-day");
   let minute = startDay;
@@ -63,47 +59,43 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
       minute = settingMinutes(settings["end-day"], "end-day");
       break;
     case "tomorrow":
-      // Early morning exception: before today's start-day, "Tomorrow" is this morning.
-      if (wall.hour * 60 + wall.minute >= startDay) date += DAY_MS;
+      // Early morning exception: while today's start-day is still ahead, "Tomorrow" is
+      // this morning. The same test as Pick Date's, so a fold or gap cannot pick the past.
+      if (instantOn(today, startDay, timezone) <= now) date += DAY_MS;
       break;
     case "this-weekend":
-      date += daysToNextDay(weekday, settings["weekend-begin"]) * DAY_MS;
+      date += daysUntil(weekday, weekdaySetting(settings["weekend-begin"])) * DAY_MS;
       break;
     case "next-monday":
-      date += daysToNextDay(weekday, 1) * DAY_MS;
+      date += daysUntil(weekday, 1) * DAY_MS;
       break;
     case "in-a-week":
       date += 7 * DAY_MS;
       break;
     case "in-a-month": {
       // Same day next month, clamped to its last day (Jan 31 -> Feb 28/29).
-      const lastDay = new Date(Date.UTC(wall.year, wall.month + 1, 0)).getUTCDate();
-      date = Date.UTC(wall.year, wall.month, Math.min(wall.day, lastDay));
+      const d = new Date(today);
+      const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0)).getUTCDate();
+      date = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), lastDay));
       break;
     }
     default:
       return new Date(now);
   }
 
-  const d = new Date(date);
-  return new Date(wallTimeToInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), minute, timezone));
+  return new Date(instantOn(date, minute, timezone));
 }
 
-/** Minutes since midnight shown by a Date's local fields. */
-export function minutesOfDay(date: Date): number {
-  return date.getHours() * 60 + date.getMinutes();
+/** Days from weekday `from` to the next `to` (0 = Sunday), 1-7: the same weekday is a week away. */
+function daysUntil(from: number, to: number): number {
+  return ((to - from + 6) % 7) + 1;
 }
 
-function daysToNextDay(currentDay: number, nextDay: number): number {
-  if (currentDay > 6 || currentDay < 0 || nextDay > 6 || nextDay < 0) {
-    return 0;
-  }
-
-  if (nextDay <= currentDay) {
-    return 7 + nextDay - currentDay;
-  } else {
-    return nextDay - currentDay;
-  }
+/** A stored weekday setting, or the default when it is not an integer 0-6 (settings can be corrupt). */
+function weekdaySetting(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6
+    ? value
+    : DEFAULT_SETTINGS["weekend-begin"];
 }
 
 type TimeSettingKey = "start-day" | "end-day";
@@ -179,6 +171,21 @@ export function wallTimeToInstant(year: number, month: number, day: number, minu
   const after = offsetAt(u + 1.5 * DAY_MS, timezone);
   const valid = [before, after].filter((o) => offsetAt(u - o, timezone) === o);
   return valid.length > 0 ? Math.min(...valid.map((o) => u - o)) : u - before;
+}
+
+/**
+ * Today's calendar date on the wall clock in `timezone` at instant `t`, as a UTC midnight:
+ * read it through UTC fields, and step it by whole days.
+ */
+export function wallToday(t: number, timezone: string): number {
+  const f = wallFields(t, timezone);
+  return Date.UTC(f.year, f.month - 1, f.day);
+}
+
+/** The instant `minute` past midnight on calendar date `date` (a UTC midnight) in `timezone`. */
+export function instantOn(date: number, minute: number, timezone: string): number {
+  const d = new Date(date);
+  return wallTimeToInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), minute, timezone);
 }
 
 /**

@@ -442,6 +442,30 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
+  // Same cases as getTime's tests in timeUtils.test.ts, so the label names the day the snooze uses.
+  it.each([
+    ['This morning while start-day is ahead, though the host clock is in its own gap', 'America/New_York', 'UTC', Date.UTC(2026, 2, 8, 2, 15), 'This morning'],
+    ['Tomorrow once start-day has passed, though the wall clock reads earlier in a fold', 'UTC', 'Australia/Melbourne', Date.UTC(2026, 3, 4, 16, 15), 'Tomorrow'],
+  ])('shows %s', async (_label, host, timezone, now, shown) => {
+    vi.stubEnv('TZ', host);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(now);
+      mockStoredSettings({ 'start-day': '2:30 AM', timezone });
+
+      render(<Popup />);
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(screen.getByText(shown)).toBeInTheDocument();
+      expect(screen.queryByText(shown === 'Tomorrow' ? 'This morning' : 'Tomorrow')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([
     ['10:00', true],
     ['17:30', false],
