@@ -193,16 +193,17 @@ export interface ImportTabsRequest {
 }
 
 /**
- * Response: Import result
+ * Response: Import result. A success always carries its count, so it can be shown as is
  */
-export interface ImportTabsResponse {
-  /** Whether import succeeded */
-  success: boolean;
-  /** Number of tabs added */
-  addedCount?: number;
-  /** Error message if failed */
-  error?: string;
-}
+export type ImportTabsResponse =
+  | {
+      success: true;
+      /** Number of tabs added (or, on a dry run, that would be) */
+      addedCount: number;
+      /** Dry run only: items whose popTime has passed, which the next popCheck (within a minute) opens all at once */
+      dueCount?: number;
+    }
+  | { success: false; error: string };
 
 /**
  * Request: Export tabs

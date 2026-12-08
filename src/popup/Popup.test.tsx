@@ -98,7 +98,6 @@ describe('Popup', () => {
     if (!global.chrome.tabs) global.chrome.tabs = {} as typeof chrome.tabs;
     if (!global.chrome.runtime) global.chrome.runtime = {} as typeof chrome.runtime;
 
-    global.chrome.runtime.openOptionsPage = vi.fn();
     global.chrome.runtime.getURL = vi.fn((path: string) => `chrome-extension://test/${path}`);
 
     // Mock tabs.query to support callback
@@ -137,8 +136,38 @@ describe('Popup', () => {
 
     fireEvent.click(settingsButton!);
 
-    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
       url: 'chrome-extension://test/src/options/index.html#settings',
+    }));
+  });
+
+  // Inbox and Settings share one options tab: an open one is brought forward and switched by its
+  // hash (keeping its query), so neither button stacks up a second options page
+  describe('with an options tab already open', () => {
+    beforeEach(() => {
+      const optionsTab = { id: 7, windowId: 3, url: 'chrome-extension://test/src/options/index.html?welcome#snoozed-tabs' };
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, windowId: 1, url: 'https://example.com' },
+        optionsTab,
+      ] as chrome.tabs.Tab[]);
+      global.chrome.tabs.update = vi.fn().mockResolvedValue(optionsTab);
+      global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 3 });
+    });
+
+    it.each([
+      ['Settings', '#settings'],
+      ['Snoozed tabs', '#snoozed-tabs'],
+    ])('the %s button switches that tab to %s and focuses its window', async (name, hash) => {
+      render(<Popup />);
+      await screen.findByText('Later today');
+      fireEvent.click(screen.getByRole('button', { name }));
+
+      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
+        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
+        active: true,
+      }));
+      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     });
   });
 
@@ -242,15 +271,17 @@ describe('Popup', () => {
 
       fireEvent.keyDown(window, { key: 'q' });
       fireEvent.keyDown(window, { key: 'z' });
-      expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
-      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+      // Opening the options page starts by looking for an open one
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
 
       fireEvent.keyDown(window, { key: 'i' });
-      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+      }));
       fireEvent.keyDown(window, { key: ',' });
-      expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
         url: 'chrome-extension://test/src/options/index.html#settings',
-      });
+      }));
     });
 
     it('keeps the popup usable when a stored shortcut value is not iterable', async () => {
@@ -271,11 +302,13 @@ describe('Popup', () => {
     await screen.findByText('L'); // settings have loaded
 
     fireEvent.keyDown(window, { key: 'k' });
-    expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+    }));
     fireEvent.keyDown(window, { key: 'g' });
-    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
       url: 'chrome-extension://test/src/options/index.html#settings',
-    });
+    }));
   });
 
   it('shows no key badge on Pick Date when it has no shortcut', async () => {
@@ -328,7 +361,6 @@ describe('Popup', () => {
     await act(async () => {});
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
     expect(snoozeMessages()).toHaveLength(0);
-    expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
@@ -1612,7 +1644,7 @@ describe('Popup', () => {
       render(<Popup />);
       await screen.findByText('Later today');
       fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
-      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalled());
       expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
 

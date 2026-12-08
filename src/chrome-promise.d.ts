@@ -47,7 +47,6 @@ declare namespace chrome.alarms {
 
 declare namespace chrome.runtime {
   function sendMessage<T = unknown>(message: unknown): Promise<T>;
-  function openOptionsPage(): Promise<void>;
 }
 
 declare namespace chrome.commands {

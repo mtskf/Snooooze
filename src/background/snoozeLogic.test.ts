@@ -977,8 +977,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(importData);
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(1);
+            expect(result).toMatchObject({ success: true, addedCount: 1 });
 
             // Should merge both items
             expect(chromeMock.storage.local.set).toHaveBeenCalledWith(
@@ -1013,8 +1012,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(v1Data);
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(1);
+            expect(result).toMatchObject({ success: true, addedCount: 1 });
 
             // Should save V2 format
             expect(chromeMock.storage.local.set).toHaveBeenCalledWith(
@@ -1053,8 +1051,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(importData);
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(1);
+            expect(result).toMatchObject({ success: true, addedCount: 1 });
 
             // Should have generated new UUID
             expect(generateUUID).toHaveBeenCalled();
@@ -1088,8 +1085,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(importData);
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(1);
+            expect(result).toMatchObject({ success: true, addedCount: 1 });
 
             // Schedule should not contain non-existent item
             const mockCalls = chromeMock.storage.local.set.mock.calls as Array<[Record<string, unknown>]>;
@@ -1120,8 +1116,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(importData);
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(1);
+            expect(result).toMatchObject({ success: true, addedCount: 1 });
             const mockCalls = chromeMock.storage.local.set.mock.calls as Array<[Record<string, unknown>]>;
             const setCall = mockCalls.find((call) => call[0].snoooze_v2);
             expect(setCall).toBeTruthy();
@@ -1137,8 +1132,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs({ version: 2, items: {}, schedule: {} });
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(0);
+            expect(result).toMatchObject({ success: true, addedCount: 0 });
         });
 
         test('dry run counts the tabs and the already-due ones without saving', async () => {
@@ -1172,8 +1166,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs({ version: 2, items, schedule: { 0: Object.keys(items) } });
 
-            expect(result.success).toBe(false);
-            expect(result.error).toContain(`up to ${MAX_IMPORT_ITEMS}`);
+            expect(result).toMatchObject({ success: false, error: expect.stringContaining(`up to ${MAX_IMPORT_ITEMS}`) });
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
 
@@ -1184,8 +1177,7 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(['not', 'an', 'object']);
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBeDefined();
+            expect(result).toMatchObject({ success: false, error: expect.any(String) });
         });
 
         test('rejects future schema version', async () => {
@@ -1202,22 +1194,19 @@ describe('snoozeLogic.js (V2)', () => {
 
             const result = await importTabs(futureData);
 
-            expect(result.success).toBe(false);
-            expect(result.error).toContain('future schema version');
+            expect(result).toMatchObject({ success: false, error: expect.stringContaining('future schema version') });
         });
 
         test('handles null input gracefully', async () => {
             const result = await importTabs(null);
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBe('Invalid data structure');
+            expect(result).toEqual({ success: false, error: 'Invalid data structure' });
         });
 
         test('handles undefined input gracefully', async () => {
             const result = await importTabs(undefined);
 
-            expect(result.success).toBe(false);
-            expect(result.error).toBe('Invalid data structure');
+            expect(result).toEqual({ success: false, error: 'Invalid data structure' });
         });
 
         test('returns success with zero count for null version detection', async () => {
@@ -1228,8 +1217,7 @@ describe('snoozeLogic.js (V2)', () => {
             // Empty object that has no recognizable schema
             const result = await importTabs({});
 
-            expect(result.success).toBe(true);
-            expect(result.addedCount).toBe(0);
+            expect(result).toMatchObject({ success: true, addedCount: 0 });
         });
     });
 

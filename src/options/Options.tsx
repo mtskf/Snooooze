@@ -50,7 +50,7 @@ import {
   selectTabCount,
 } from "@/utils/selectors";
 import { useUndoDelete } from "./hooks/useUndoDelete";
-import type { Repeat, SnoozedTabsResponse, Settings as SettingsType, SnoozedItemV2 } from "@/types";
+import type { ImportTabsResponse, Repeat, SnoozedTabsResponse, Settings as SettingsType, SnoozedItemV2 } from "@/types";
 
 interface FailedTab {
   id: string;
@@ -59,7 +59,7 @@ interface FailedTab {
   favicon?: string;
 }
 
-type ImportResponse = { success: boolean; addedCount?: number; dueCount?: number; error?: string };
+const tabFromHash = () => (window.location.hash === "#settings" ? "settings" : "snoozed-tabs");
 
 export default function Options() {
   const [snoozedData, setSnoozedData] = useState<SnoozedTabsResponse>({ version: 2, items: {}, schedule: {} });
@@ -69,11 +69,8 @@ export default function Options() {
   const [sizeWarningActive, setSizeWarningActive] = useState(false);
   const [failedTabsDialogOpen, setFailedTabsDialogOpen] = useState(false);
   const [failedTabs, setFailedTabs] = useState<FailedTab[]>([]);
-  const [activeTab, setActiveTab] = useState(() => {
-    // Check URL hash for initial tab
-    const hash = window.location.hash.slice(1);
-    return hash === "settings" ? "settings" : "snoozed-tabs";
-  });
+  // The hash names the tab: the popup opens this page, or switches an open one, by hash
+  const [activeTab, setActiveTab] = useState(tabFromHash);
   // The service worker opens this page with ?welcome on a first install
   const [showWelcome, setShowWelcome] = useState(
     () => new URLSearchParams(window.location.search).has("welcome")
@@ -127,6 +124,8 @@ export default function Options() {
       if (document.visibilityState === "visible") loadShortcut();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    const onHashChange = () => setActiveTab(tabFromHash());
+    window.addEventListener("hashchange", onHashChange);
 
     // Listen for changes
     const listener = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
@@ -173,8 +172,16 @@ export default function Options() {
     return () => {
       chrome.storage.onChanged.removeListener(listener);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("hashchange", onHashChange);
     };
   }, [fetchSnoozedTabs]);
+
+  // Kept in the hash so the popup's switch to a tab is a real change even after the user moved
+  // away from it (replaceState fires no hashchange)
+  const selectTab = (tab: string) => {
+    setActiveTab(tab);
+    window.history.replaceState(null, "", `#${tab}`);
+  };
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
     const previous = settings[key];
@@ -251,7 +258,7 @@ export default function Options() {
       const rawData = await StorageService.readJsonFile(file);
 
       // Dry run first: the confirm states what the file will do, including how many tabs open right away
-      const preview = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData, dryRun: true }) as ImportResponse;
+      const preview = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData, dryRun: true }) as ImportTabsResponse;
       if (!preview.success || !preview.addedCount) {
         alert(preview.success ? "No tabs to import." : `Import failed: ${preview.error}`);
         event.target.value = "";
@@ -271,7 +278,7 @@ export default function Options() {
       }
 
       // Send to background for validation, migration, and merge
-      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as ImportResponse;
+      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as ImportTabsResponse;
 
       if (result.success) {
         alert(`Imported ${result.addedCount} tabs successfully!`);
@@ -396,7 +403,7 @@ export default function Options() {
 
       <ReviewPrompt returnFocus={focusSelectedTab} />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={selectTab} className="w-full">
         <TabsList ref={tabListRef} className="mb-4 bg-secondary">
           <TabsTrigger value="snoozed-tabs">
             <Inbox className="h-4 w-4 mr-2" />

@@ -15,7 +15,7 @@ import { useKeyboardNavigation, type Binding } from "./hooks/useKeyboardNavigati
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { ScopeSelector, type Scope } from "./components/ScopeSelector";
 import { SnoozeItem } from "./components/SnoozeItem";
-import { tabs, runtime } from "@/utils/ChromeApi";
+import { tabs, runtime, windows } from "@/utils/ChromeApi";
 import { getSettingsWithDefaults } from "@/utils/settingsHelper";
 import { isRestorableUrl } from "@/utils/validation";
 import { formatRestoreTime, formatTime } from "@/utils/formatUtils";
@@ -203,16 +203,29 @@ export default function Popup() {
     ...rows.filter((row) => row.id !== "pick-date"),
   ];
 
-  const openSnoozedTabs = () =>
-    runtime.openOptionsPage().catch((error) => {
+  // Inbox and Settings share one options tab: an open one is brought forward and switched by its
+  // hash (a same-document change the page follows, keeping its query), else a new one opens
+  const openOptions = async (view: "snoozed-tabs" | "settings") => {
+    try {
+      const page = runtime.getURL(OPTIONS_PAGE_PATH);
+      const open = (await tabs.query({})).find((tab) => tab.url?.startsWith(page));
+      if (open?.id === undefined || !open.url) {
+        await tabs.create({ url: `${page}#${view}` });
+        return;
+      }
+      const url = new URL(open.url);
+      url.hash = view;
+      // Both go out before either settles: once the options tab takes focus, this popup closes
+      await Promise.all([
+        tabs.update(open.id, { url: url.href, active: true }),
+        windows.update(open.windowId, { focused: true }),
+      ]);
+    } catch (error) {
       console.error('Failed to open options page:', error);
-    });
-  const openSettings = () =>
-    tabs.create({
-      url: runtime.getURL(`${OPTIONS_PAGE_PATH}#settings`),
-    }).catch((error) => {
-      console.error('Failed to open settings:', error);
-    });
+    }
+  };
+  const openSnoozedTabs = () => openOptions("snoozed-tabs");
+  const openSettings = () => openOptions("settings");
 
   // A picked date snoozes until start-day on that date. Calendar days are
   // local-midnight Dates standing for wall dates in the user's timezone; the

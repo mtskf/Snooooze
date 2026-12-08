@@ -76,6 +76,8 @@ describe('Options', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Picking a tab writes the hash, so a test that opened Settings would leave the next on it
+    window.history.replaceState(null, '', window.location.pathname);
     currentSnoozedData = snoozedDataV2;
     onChangedListener = undefined;
     testGlobals.alert = vi.fn();
@@ -826,6 +828,26 @@ describe('Options', () => {
       .map(([message]) => message as { action: string; items?: { id: string }[] })
       .find((message) => message.action === 'reinsertSnoozedItems');
     expect(reinsert?.items?.map((item) => item.id).sort()).toEqual(['g1', 'g2']);
+  });
+
+  // The popup reuses an open options tab and switches it by hash, so the page follows later
+  // hash changes and keeps the hash in step with the tab the user picks
+  it('follows hash changes and keeps the hash on the selected tab', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '';
+    render(<Options />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveAttribute('aria-selected', 'true'));
+
+    act(() => {
+      window.location.hash = '#settings';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true'));
+
+    await user.click(screen.getByRole('tab', { name: /Snoozed/ }));
+    expect(window.location.hash).toBe('#snoozed-tabs');
+
+    window.location.hash = '';
   });
 
   it('should use setSettings message API instead of direct chrome.storage.local.set', async () => {
