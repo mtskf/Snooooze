@@ -1,6 +1,8 @@
 // Scenarios for `pnpm e2e` (see run.mjs). Each one gets `manifest` (the built
 // manifest.json) and `open(path)`, which opens an extension page by its path in
-// the build and returns { evaluate(expr), waitFor(expr, timeout?), close() }.
+// the build and returns { evaluate(expr), waitFor(expr, timeout?),
+// screenshot(name), close() }. screenshot() saves only when E2E_SCREENSHOTS
+// names a directory, so two builds can be compared by eye; it asserts nothing.
 // A scenario fails if it throws, or if any page it opened throws an exception
 // or logs console.error; the first failure stops the run. The runner closes the
 // scenario's tabs afterwards; open() stops working once run() returns. Await
@@ -39,48 +41,80 @@ async function withFixture(fn) {
   }
 }
 
+// Opens the options page and a window holding the fixture tab, then a popup
+// moved into that window with "Window" scope on. The popup runs in a tab here
+// and skips its own page, so a snooze covers just the fixture.
+async function popupInFixtureWindow(open, manifest, url) {
+  const fixtureTabs = `chrome.tabs.query({ url: ${JSON.stringify(url)} })`;
+  const options = await open(manifest.options_page);
+  const windowId = await options.evaluate(
+    `chrome.windows.create({ url: ${JSON.stringify(url)} }).then((w) => w.id)`);
+  await options.waitFor(`${fixtureTabs}.then((t) => t[0]?.status === 'complete')`);
+  const popup = await open(manifest.action.default_popup);
+  await popup.waitFor(has('#scope-window'));
+  await popup.evaluate(`chrome.tabs.getCurrent()
+    .then((t) => chrome.tabs.move(t.id, { windowId: ${windowId}, index: -1 }))
+    .then(() => document.getElementById('scope-window').click())`);
+  // Snooze reads the scope React rendered, so wait for the switch to land.
+  await popup.waitFor(has('#scope-window[aria-checked="true"]'));
+  return { options, popup, fixtureTabs };
+}
+
+// Restore in the options list reopens the fixture. A window group restores
+// into a new window, not an existing one.
+async function restoreFixture(options, fixtureTabs) {
+  await options.waitFor(has('button[aria-label^="Restore "]'));
+  const windowsBefore = await options.evaluate(
+    `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
+  await options.evaluate(`document.querySelector('button[aria-label^="Restore "]').click()`);
+  await options.waitFor(`${fixtureTabs}.then((t) => t.length === 1
+    && !${JSON.stringify(windowsBefore)}.includes(t[0].windowId))`);
+  await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
+}
+
+// The calendar's controls, found by role, label and text rather than
+// react-day-picker class names, so the same checks hold across its versions.
+const CAL = `document.querySelector('[role="dialog"]')`;
+const calMonth = `${CAL}.querySelector('select:not(#repeat-choice)').value`;
+const button = (scope, text) => `[...${scope}.querySelectorAll('button')]
+  .find((b) => b.textContent.includes(${JSON.stringify(text)}))`;
+const settingsTab = `[...document.querySelectorAll('[role="tab"]')]
+  .find((t) => t.textContent.includes('Settings'))`;
+
 export default [
   {
     name: 'popup renders',
     async run({ manifest, open }) {
       const page = await open(manifest.action.default_popup);
       await page.waitFor(has('button[aria-label="Snoozed tabs"]'));
+      await page.screenshot('popup');
     },
   },
   {
-    name: 'options page renders',
+    name: 'options page renders, and its tabs switch',
     async run({ manifest, open }) {
       const page = await open(manifest.options_page);
       await page.waitFor(has('[role="tablist"]'));
+      await page.screenshot('options-empty');
+      // Radix tabs switch on focus (automatic activation); a synthetic click
+      // has no mousedown, so it would not.
+      await page.evaluate(`${settingsTab}.focus()`);
+      await page.waitFor(`${settingsTab}.getAttribute('aria-selected') === 'true'`);
+      await page.screenshot('options-settings');
     },
   },
   {
     // The popup snoozes a real tab through the service worker, which closes it;
-    // Restore in the options list reopens it in a new window.
+    // Restore in the options list reopens it.
     name: 'snooze from the popup, then restore',
     async run({ manifest, open }) {
       await withFixture(async (url) => {
-        const fixtureTabs = `chrome.tabs.query({ url: ${JSON.stringify(url)} })`;
-        const options = await open(manifest.options_page);
-        const windowId = await options.evaluate(
-          `chrome.windows.create({ url: ${JSON.stringify(url)} }).then((w) => w.id)`);
-        await options.waitFor(`${fixtureTabs}.then((t) => t[0]?.status === 'complete')`);
-
-        // The popup runs in a tab here; move it into the fixture's window so
-        // "Window" scope covers the fixture (the popup's own page is skipped).
-        const popup = await open(manifest.action.default_popup);
-        await popup.waitFor(has('#scope-window'));
-        await popup.evaluate(`chrome.tabs.getCurrent()
-          .then((t) => chrome.tabs.move(t.id, { windowId: ${windowId}, index: -1 }))
-          .then(() => document.getElementById('scope-window').click())`);
-        // Snooze reads the scope React rendered, so wait for the switch to land.
-        await popup.waitFor(has('#scope-window[aria-checked="true"]'));
+        const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
         // A click after the minute turns but before the popup redraws only
         // redraws the row (Popup.tsx), so press again while the tab stays open.
         const snoozed = `${fixtureTabs}.then((t) => t.length === 0)`;
         for (let attempt = 1; ; attempt++) {
-          await popup.evaluate(`[...document.querySelectorAll('button')]
-            .find((b) => b.textContent.includes('Later today')).click()`);
+          await popup.evaluate(`${button('document', 'Later today')}.click()`);
           try {
             await options.waitFor(snoozed, 5000);
             break;
@@ -88,14 +122,35 @@ export default [
             if (attempt === 3 || !String(err?.message).startsWith('timed out')) throw err;
           }
         }
+        await restoreFixture(options, fixtureTabs);
+      });
+    },
+  },
+  {
+    // Pick Date opens the calendar; next month moves its month dropdown, and
+    // picking a day snoozes the fixture, which then shows in the options list.
+    name: 'pick a date in the popup calendar, then restore',
+    async run({ manifest, open }) {
+      await withFixture(async (url) => {
+        const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
+        await popup.evaluate(`${button('document', 'Pick Date')}.click()`);
+        await popup.waitFor(`${CAL}?.querySelector('table button:not([disabled])') != null`);
+        await popup.screenshot('popup-calendar');
+
+        const month = await popup.evaluate(calMonth);
+        await popup.evaluate(`[...${CAL}.querySelectorAll('button')]
+          .find((b) => /next month/i.test(b.getAttribute('aria-label') ?? '')).click()`);
+        await popup.waitFor(`${calMonth} !== ${JSON.stringify(month)}`);
+
+        // Every day of a later month can be picked; the 15th is never an
+        // outside day, so exactly one button has that text.
+        await popup.evaluate(`[...${CAL}.querySelectorAll('table button:not([disabled])')]
+          .find((b) => b.textContent.trim() === '15').click()`);
+        await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
+        await popup.waitFor(`${CAL} === null`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
-        const windowsBefore = await options.evaluate(
-          `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
-        await options.evaluate(`document.querySelector('button[aria-label^="Restore "]').click()`);
-        // A window group restores into a new window, not an existing one.
-        await options.waitFor(`${fixtureTabs}.then((t) => t.length === 1
-          && !${JSON.stringify(windowsBefore)}.includes(t[0].windowId))`);
-        await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
+        await options.screenshot('options-snoozed');
+        await restoreFixture(options, fixtureTabs);
       });
     },
   },
