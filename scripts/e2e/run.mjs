@@ -24,8 +24,11 @@ const SCENARIO_TIMEOUT_MS = 60_000;
 const BUILD_TIMEOUT_MS = 120_000;
 
 // The tested SHA is part of the result, so a git failure must stop the run.
+// Inherited GIT_* variables (GIT_DIR, GIT_WORK_TREE, ...) are dropped so git
+// reads this checkout's own metadata.
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
 function git(...args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: gitEnv });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr || r.error?.message || '').trim()}`);
   return r.stdout.trim();
 }
@@ -153,6 +156,7 @@ async function openPage(cdp, baseUrl, path) {
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const errors = [];
+  let closing;
   const stop = cdp.onEvent((msg) => {
     if (msg.sessionId !== sessionId) return;
     if (msg.method === 'Runtime.exceptionThrown') {
@@ -180,9 +184,11 @@ async function openPage(cdp, baseUrl, path) {
       if (errors.length) throw new Error(errors.join('\n'));
       return evaluate(expression);
     }, expression, timeout),
-    async close() {
-      stop();
-      await cdp.send('Target.closeTarget', { targetId });
+    // Idempotent: the runner closes every page after the scenario, including
+    // ones the scenario already closed.
+    close() {
+      closing ??= (stop(), cdp.send('Target.closeTarget', { targetId }));
+      return closing;
     },
   };
 }
@@ -241,11 +247,14 @@ async function main() {
       const pages = [];
       const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
       const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
+      // Closing its pages is part of the scenario's result and deadline: a
+      // close that fails or times out fails the scenario.
+      const body = async () => {
+        await scenario.run(ctx);
+        for (const p of pages) await p.close();
+      };
       try {
-        await Promise.race([exited, limit.promise, scenario.run(ctx)]);
-        // Closing is part of the result: a close that fails or times out
-        // (the transport is going) fails the scenario.
-        for (const p of pages) await Promise.race([exited, p.close()]);
+        await Promise.race([exited, limit.promise, body()]);
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
         console.log(`PASS ${scenario.name}`);
@@ -256,6 +265,9 @@ async function main() {
         console.log(`FAIL ${scenario.name}\n  ${detail}`);
       } finally {
         limit.clear();
+        // A failed scenario's tabs must not stay open into the next one. Each
+        // close is bounded by the CDP reply timeout.
+        await Promise.allSettled(pages.map((p) => p.close()));
       }
     }
     return failed === 0;
