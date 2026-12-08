@@ -14,6 +14,7 @@ interface State {
 // Catches render errors on the Options page (e.g. a corrupted stored item) so the
 // page does not go blank: the user can still export their tabs or delete them all.
 export class OptionsErrorBoundary extends React.Component<React.PropsWithChildren, State> {
+  deleteAllRef = React.createRef<HTMLButtonElement>();
   state: State = { hasError: false, confirmOpen: false };
 
   static getDerivedStateFromError(): Partial<State> {
@@ -47,6 +48,7 @@ export class OptionsErrorBoundary extends React.Component<React.PropsWithChildre
             Export
           </Button>
           <Button
+            ref={this.deleteAllRef}
             size="xs"
             className="h-7 text-[10px] px-2 bg-destructive text-destructive-foreground hover:bg-destructive/90"
             onClick={() => this.setState({ confirmOpen: true })}
@@ -63,6 +65,7 @@ export class OptionsErrorBoundary extends React.Component<React.PropsWithChildre
           confirmLabel="Delete All"
           destructive
           onConfirm={this.handleDeleteAll}
+          returnFocus={() => this.deleteAllRef.current?.focus()}
         />
         {/* Options owns the other Toaster and is unmounted while this fallback shows, so only one exists */}
         <Toaster position="top-center" />

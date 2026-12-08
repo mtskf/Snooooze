@@ -85,6 +85,8 @@ export default function Options() {
     () => new URLSearchParams(window.location.search).has("welcome")
   );
 
+  // The count is frozen when the dialog opens, so its title doesn't change while it closes after a delete
+  const [deleteAllCount, setDeleteAllCount] = useState<number | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   // Set by the dry run; the dialog states what the file will do before anything is imported
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
@@ -94,6 +96,13 @@ export default function Options() {
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const importButtonRef = React.useRef<HTMLButtonElement>(null);
   const deleteAllButtonRef = React.useRef<HTMLButtonElement>(null);
+  // Set when Delete All is confirmed: the button is about to go, so focus moves to search on close
+  const deletedAllRef = React.useRef(false);
+  // Each file pick takes a number; a slower earlier pick must not overwrite a later one
+  const importSeqRef = React.useRef(0);
+  // The latest settings, so a rollback goes back to what is stored even from a callback (Undo) made in an older render
+  const settingsRef = React.useRef(settings);
+  settingsRef.current = settings;
   const tabListRef = React.useRef<HTMLDivElement>(null);
 
   // Prompts sit just above the tabs, so when one closes, keyboard focus carries on from the selected tab
@@ -200,7 +209,7 @@ export default function Options() {
   };
 
   const updateSetting = (key: keyof SettingsType, value: unknown) => {
-    const previous = settings[key];
+    const previous = settingsRef.current[key];
     setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
     sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
@@ -270,13 +279,16 @@ export default function Options() {
     // Reset now so picking the same file again fires change; the File stays readable
     event.target.value = "";
     if (!file) return;
+    const seq = ++importSeqRef.current;
 
     try {
       // Read raw JSON (no validation, background handles it)
       const rawData = await StorageService.readJsonFile(file);
+      if (seq !== importSeqRef.current) return;
 
       // Dry run first: the dialog states what the file will do, including how many tabs open right away
       const preview = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData, dryRun: true }) as ImportTabsResponse;
+      if (seq !== importSeqRef.current) return;
       if (!preview.success) {
         toast.error(`Import failed: ${preview.error}`);
       } else if (!preview.addedCount) {
@@ -287,7 +299,9 @@ export default function Options() {
       }
     } catch (error) {
       console.error(error);
-      toast.error(`Failed to import: ${(error as Error).message || "Invalid JSON file."}`);
+      if (seq === importSeqRef.current) {
+        toast.error(`Failed to import: ${(error as Error).message || "Invalid JSON file."}`);
+      }
     }
   };
 
@@ -505,7 +519,10 @@ export default function Options() {
                           : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       )}
                       style={{ backgroundColor: deleteColor }}
-                      onClick={() => setDeleteAllOpen(true)}
+                      onClick={() => {
+                        setDeleteAllCount(tabCount);
+                        setDeleteAllOpen(true);
+                      }}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />
                       Delete All
@@ -648,15 +665,20 @@ export default function Options() {
       <ConfirmDialog
         open={deleteAllOpen}
         onOpenChange={setDeleteAllOpen}
-        title={tabCount === 1 ? "Delete 1 snoozed tab?" : `Delete all ${tabCount} snoozed tabs?`}
+        title={deleteAllCount === 1 ? "Delete 1 snoozed tab?" : `Delete all ${deleteAllCount} snoozed tabs?`}
         description="This can't be undone."
         confirmLabel="Delete All"
         destructive
         onConfirm={async () => {
-          if (await clearAllSnoozedTabs()) searchInputRef.current?.focus();
+          deletedAllRef.current = true;
+          if (!(await clearAllSnoozedTabs())) deletedAllRef.current = false;
         }}
-        // The button is gone once the list is empty
-        returnFocus={() => (deleteAllButtonRef.current ?? searchInputRef.current)?.focus()}
+        returnFocus={() => {
+          // After a delete the button goes with the list, so focus search instead
+          const target = deletedAllRef.current ? searchInputRef.current : deleteAllButtonRef.current;
+          deletedAllRef.current = false;
+          target?.focus();
+        }}
       />
       <ConfirmDialog
         open={importConfirmOpen}

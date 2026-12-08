@@ -17,7 +17,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   destructive?: boolean;
   // Radix returns focus to a Trigger, and these dialogs have none, so focus would drop to <body>
-  returnFocus?: () => void;
+  returnFocus: () => void;
 }
 
 /** Replaces window.confirm: the caller keeps the state that decides when it opens. */
@@ -38,7 +38,6 @@ export default function ConfirmDialog({
         // Radix warns about a missing Description unless aria-describedby is explicitly undefined
         {...(description ? {} : { "aria-describedby": undefined })}
         onCloseAutoFocus={(e) => {
-          if (!returnFocus) return;
           e.preventDefault();
           returnFocus();
         }}
@@ -54,6 +53,8 @@ export default function ConfirmDialog({
           <Button
             variant={destructive ? "destructive" : "default"}
             onClick={() => {
+              // The dialog stays mounted through its close animation, so a second click can still land
+              if (!open) return;
               onOpenChange(false);
               onConfirm();
             }}
