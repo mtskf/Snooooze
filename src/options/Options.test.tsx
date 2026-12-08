@@ -748,6 +748,42 @@ describe('Options', () => {
     expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor', popTime })]);
   });
 
+  it('reloads the list after restoring a group', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: { g1: { id: 'g1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' } },
+      schedule: { [popTime]: ['g1'] },
+    };
+    // Hold the restore reply, so a reload sent before the restore finished would show
+    let finishRestore: (() => void) | undefined;
+    const baseImpl = testGlobals.chrome.runtime.sendMessage.getMockImplementation();
+    testGlobals.chrome.runtime.sendMessage.mockImplementation((message: { action: string }, callback?: (response: unknown) => void) => {
+      if (message.action === 'restoreWindowGroup') {
+        finishRestore = () => callback?.({ success: true });
+        return;
+      }
+      baseImpl(message, callback);
+    });
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+    const actions = () => sendMessageSpy.mock.calls.map(([message]) => (message as { action: string }).action);
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+    sendMessageSpy.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group/ }));
+    await waitFor(() => expect(finishRestore).toBeDefined());
+    await act(async () => {});
+    expect(actions()).toEqual(['restoreWindowGroup']);
+
+    currentSnoozedData = { version: 2, items: {}, schedule: {} };
+    act(() => finishRestore!());
+
+    await waitFor(() => expect(screen.queryByText('Alpha')).not.toBeInTheDocument());
+    expect(actions()).toEqual(['restoreWindowGroup', 'getSnoozedTabsV2']);
+  });
+
   it('restores a group at the earliest stored popTime, whatever the search shows', async () => {
     window.location.hash = '';
     const popTime = 1704100000000;

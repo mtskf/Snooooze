@@ -1127,6 +1127,13 @@ describe('Popup', () => {
     // SPEC: "Shift + P or window scope": a bare key keeps a chosen window scope for the calendar
     it.each([
       ['Shift+P', () => fireEvent.keyDown(window, { key: 'P', shiftKey: true })],
+      // Releasing Shift returns the popup to Selected; the open calendar keeps Window
+      ['Shift+P, then Shift released before the pick', () => {
+        fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
+        fireEvent.keyDown(window, { key: 'P', shiftKey: true });
+        fireEvent.keyUp(window, { key: 'Shift' });
+        expect(document.getElementById('scope-selected')).toHaveAttribute('aria-checked', 'true');
+      }],
       ['P with Window chosen', () => {
         fireEvent.keyDown(window, { key: 'ArrowRight' });
         fireEvent.keyDown(window, { key: 'p' });
