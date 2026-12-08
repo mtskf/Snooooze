@@ -470,6 +470,7 @@ describe('Popup', () => {
     it.each([
       ['This morning while start-day is ahead, though the host clock is in its own gap', 'America/New_York', 'UTC', Date.UTC(2026, 2, 8, 2, 15), 'This morning', Date.UTC(2026, 2, 8, 2, 30)],
       ['Tomorrow once start-day has passed, though the wall clock reads earlier in a fold', 'UTC', 'Australia/Melbourne', Date.UTC(2026, 3, 4, 16, 15), 'Tomorrow', Date.UTC(2026, 3, 5, 16, 30)],
+      ['This morning while start-day, skipped by the settings-zone gap, is still ahead', 'UTC', 'America/New_York', Date.UTC(2026, 2, 8, 7, 15), 'This morning', Date.UTC(2026, 2, 8, 7, 30)],
     ])('shows %s and snoozes for that day', async (_label, host, timezone, now, shown, popTime) => {
       await renderAt(host, now, { 'start-day': '2:30 AM', timezone });
 
