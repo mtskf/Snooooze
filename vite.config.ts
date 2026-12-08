@@ -15,7 +15,7 @@ export default defineConfig({
   },
   base: './',
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         popup: resolve(__dirname, 'src/popup/index.html'),
         options: resolve(__dirname, 'src/options/index.html'),
@@ -25,13 +25,6 @@ export default defineConfig({
         entryFileNames: 'assets/[name].js',
         chunkFileNames: 'assets/[name].js',
         assetFileNames: 'assets/[name].[ext]',
-        // Prevent code splitting for service worker - inline validation into background
-        manualChunks(id) {
-          // Don't create separate chunks for background dependencies
-          if (/(^|[\\/])(validation|snoozeLogic)\.[tj]s$/.test(id)) {
-            return undefined; // inline into the importing entry
-          }
-        }
       }
     },
     outDir: 'dist',
