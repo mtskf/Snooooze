@@ -20,9 +20,13 @@ import scenarios from './scenarios.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TIMEOUT_MS = 30_000;
+const SCENARIO_TIMEOUT_MS = 60_000;
 
+// The tested SHA is part of the result, so a git failure must stop the run.
 function git(...args) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr || r.error?.message || '').trim()}`);
+  return r.stdout.trim();
 }
 
 // Binary path inside one unpacked Chrome for Testing download, per platform.
@@ -110,6 +114,7 @@ function connect(child) {
         pending.set(id, { method, resolve: done(resolve), reject: done(reject) });
       });
     },
+    broken: () => broken,
     onEvent(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -182,8 +187,18 @@ async function openPage(cdp, baseUrl, path) {
   };
 }
 
+// Rejects after `ms`, so a scenario awaiting something that never settles
+// still ends the run.
+function deadline(ms, what) {
+  let timer;
+  const promise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not finish in ${ms} ms`)), ms);
+  });
+  return { promise, clear: () => clearTimeout(timer) };
+}
+
 async function main() {
-  const sha = git('rev-parse', 'HEAD');
+  const sha = git('rev-parse', '--verify', 'HEAD');
   const dirty = git('status', '--porcelain') !== '';
   const work = mkdtempSync(join(tmpdir(), 'snooooze-e2e-'));
   const buildDir = join(work, 'build');
@@ -219,8 +234,9 @@ async function main() {
     for (const scenario of scenarios) {
       const pages = [];
       const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
+      const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
       try {
-        await Promise.race([exited, scenario.run(ctx)]);
+        await Promise.race([exited, limit.promise, scenario.run(ctx)]);
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
         console.log(`PASS ${scenario.name}`);
@@ -230,9 +246,13 @@ async function main() {
         const detail = [err.message, ...pageErrors].join('\n').replaceAll('\n', '\n  ');
         console.log(`FAIL ${scenario.name}\n  ${detail}`);
       } finally {
+        limit.clear();
         for (const p of pages) await p.close().catch(() => {});
       }
     }
+    // A pipe that broke after the last check (e.g. while closing a page) still
+    // means the run did not end cleanly.
+    if (cdp.broken()) throw new Error(cdp.broken());
     return failed === 0;
   } finally {
     if (chrome) {

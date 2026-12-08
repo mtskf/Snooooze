@@ -5,24 +5,23 @@
 // or logs console.error. Open only the extension's own pages (or fixtures you
 // start for the run).
 
-// The page declared in the manifest must be the expected one (by its <title>)
-// and React must have rendered into #root.
-const renders = (title) =>
-  `document.title === ${JSON.stringify(title)} && document.querySelector('#root')?.childElementCount > 0`;
+// The page the manifest declares must render that page's own UI: a control
+// only it has, so loading the other page or bundle fails.
+const has = (selector) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
 export default [
   {
     name: 'popup renders',
     async run({ manifest, open }) {
       const page = await open(manifest.action.default_popup);
-      await page.waitFor(renders('Snooooze Popup'));
+      await page.waitFor(has('button[aria-label="Snoozed tabs"]'));
     },
   },
   {
     name: 'options page renders',
     async run({ manifest, open }) {
       const page = await open(manifest.options_page);
-      await page.waitFor(renders('Snooooze Options'));
+      await page.waitFor(has('[role="tablist"]'));
     },
   },
 ];
