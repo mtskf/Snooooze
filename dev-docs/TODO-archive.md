@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 📦 [S] **date-fns を 4 に上げて react-day-picker との二重同梱をやめる** - react-day-picker 10 は date-fns ^4 に依存し、こちらは date-fns 3.6（`package.json` の `date-fns`）なので、ポップアップのバンドルに 2 版が入っている（React 19 の bump で JS が gzip +28 KB、大半は react-dom 19 本体）。date-fns-tz 3.2 は peer で ^3 || ^4 を許す。移行ガイドの破壊的変更を確かめて上げる (PR #232)
+  - Done when: `pnpm why date-fns` が 4.x の 1 版だけを示し、`pnpm exec vitest run` と `pnpm typecheck` が通り、ビルドした JS の合計が bump 前より小さい
 - [x] 💡 📦 [M] **React 19 に上げる** - react / react-dom 18 → 19、`@types/react` / `@types/react-dom` 19、react-day-picker 8 → 10（`package.json:28`。カレンダーは #178 で `today` prop を使っている。v9 で API が大きく変わったので shadcn の calendar wrapper も書き直しになる見込み）、lucide-react 0.330 → 1.x（`:26`。アイコン名が変わっていないか確かめる）。radix は React 19 に対応した版にする。ビルド・テスト系の major の後に行う (PR #231) REVIEW_EVIDENCE=29f99109-b094-409a-98bd-df5146410827
   - Done when: テストと typecheck が通り、実ブラウザでポップアップ（Pick Date のカレンダーを含む）とオプション画面が今と同じに見えて動く
 - [x] 💡 📦 [M] **ビルド・テスト系の major を上げる（vite 8 / vitest 5）** - 2026-12-03 の `pnpm outdated`: vite 7 → 8、vitest 4 → 5（`@vitest/coverage-v8` も 5）、`@vitejs/plugin-react` 4 → 6、jsdom 27 → 31、`@testing-library/jest-dom` 6 → 8。`@types/node` は最新の 26 でなく、手元の Node 24 に合わせて 24 にする。各 major の移行ガイドを読み、設定（`vite.config.*`、vitest の設定）と破壊的変更に当たる箇所だけ直す。「Dependabot alert をまとめて解消する」entry の後に行う (PR #230)
