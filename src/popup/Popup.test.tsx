@@ -841,6 +841,20 @@ describe('Popup', () => {
       expect(laterToday.tabIndex).toBe(0);
     });
 
+    it('leaves focus alone when the minute redraw removes a row the user had already left', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
+      act(() => screen.getByRole('button', { name: /This evening/ }).focus());
+      act(() => (document.activeElement as HTMLElement).blur());
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+
+      expect(screen.queryByText('This evening')).not.toBeInTheDocument();
+      expect(document.body).toHaveFocus();
+      expect(screen.getByRole('button', { name: /Later today/ }).tabIndex).toBe(0);
+    });
+
     it('keeps the remembered Tab stop when the minute redraw drops a row before it', async () => {
       await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
       const pickDate = screen.getByRole('button', { name: /Pick Date/ });

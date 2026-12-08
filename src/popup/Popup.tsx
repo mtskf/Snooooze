@@ -87,9 +87,25 @@ export default function Popup() {
   // The clock the rows are drawn at, refreshed at each minute so a popup left open never shows a
   // stale time or label (Later today, This morning, This evening). A click reads the clock afresh.
   const [now, setNow] = useState(() => Date.now());
+  // Whether an option held focus just before the last redraw (read before the DOM changes)
+  const optionHadFocusRef = useRef(false);
+  const redraw = (at: number) => {
+    optionHadFocusRef.current = optionsRef.current?.contains(document.activeElement) ?? false;
+    setNow(at);
+  };
   useEffect(() => {
-    const timer = setTimeout(() => setNow(Date.now()), MINUTE_MS - (now % MINUTE_MS));
+    const timer = setTimeout(() => redraw(Date.now()), MINUTE_MS - (now % MINUTE_MS));
     return () => clearTimeout(timer);
+  }, [now]);
+  // A redraw can remove the focused option (This evening at end-day), which drops focus to the
+  // body; hand it to the Tab stop so Enter still acts. Focus the user had moved elsewhere,
+  // or off the page, is left alone.
+  useEffect(() => {
+    if (!optionHadFocusRef.current) return;
+    optionHadFocusRef.current = false;
+    if (document.activeElement === document.body) {
+      optionsRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    }
   }, [now]);
 
   useEffect(() => {
@@ -172,12 +188,6 @@ export default function Popup() {
 
   // The option focused last, or the first one if it has gone
   const tabStop = rows.some((row) => row.id === tabStopId) ? tabStopId : rows[0]?.id;
-  // When the minute redraw removes the focused row (This evening at end-day), focus drops to the
-  // body; hand it to the fallback row so Enter still acts. Focus elsewhere is left alone.
-  useEffect(() => {
-    if (tabStopId === undefined || tabStopId === tabStop || document.activeElement !== document.body) return;
-    optionsRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
-  }, [tabStopId, tabStop]);
 
   // Before settings load, no key acts
   const keyOrDefault = (id: string, fallback: string) => {
@@ -262,7 +272,7 @@ export default function Popup() {
     if (id === "pick-date") {
       // Not before settings load: the calendar would use the default start-day
       if (!settings) return;
-      setNow(clickNow); // the calendar's today follows the click
+      redraw(clickNow); // the calendar's today follows the click
       setCalendarScope(scope === "window" ? "window" : targetScope);
       setIsCalendarOpen(true);
       return;
@@ -274,7 +284,7 @@ export default function Popup() {
     // The rows redraw on a timer, so a click just after a cutoff can land on a row that no longer
     // holds (This morning is now tomorrow's; This evening has passed): redraw it instead of snoozing.
     if (settings && (time <= clickNow || time !== computeTime(id, settings, now))) {
-      setNow(clickNow);
+      redraw(clickNow);
       return;
     }
     snoozeTabsWithScope(new Date(time), targetScope);
