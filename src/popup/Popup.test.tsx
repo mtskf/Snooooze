@@ -593,6 +593,7 @@ describe('Popup', () => {
       expect(row).toHaveTextContent(/Tue 8:30\sAM/);
       // A later read would give another start-day (or fail and fall back to defaults)
       mockStoredSettings({ 'start-day': '7:00 AM', timezone: 'UTC' });
+      const reads = vi.mocked(global.chrome.storage.local.get).mock.calls.length;
 
       fireEvent.click(row);
       await act(async () => {
@@ -603,6 +604,7 @@ describe('Popup', () => {
         expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 5, 21, 30) }),
         expect.any(Function)
       );
+      expect(vi.mocked(global.chrome.storage.local.get).mock.calls.length).toBe(reads);
     });
 
     it('redraws the rows each minute, so an open popup crosses start-day with them', async () => {
@@ -649,16 +651,66 @@ describe('Popup', () => {
       await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { 'start-day': '8:30 AM', timezone: 'UTC' });
       vi.setSystemTime(Date.UTC(2026, 0, 5, 10, 1, 5)); // the redraw timer has not run
 
-      fireEvent.click(screen.getByText('Pick Date'));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(screen.getByText('Mock Calendar')).toBeInTheDocument();
-
       fireEvent.click(screen.getByText('Tomorrow'));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
+        expect.any(Function)
+      );
+    });
+
+    it('redraws Later today instead of snoozing once its minute has moved on, then snoozes at the new time', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { timezone: 'UTC' });
+      const laterToday = () => screen.getByRole('button', { name: /Later today/ });
+      expect(laterToday()).toHaveTextContent(/11:00\sAM/);
+      vi.setSystemTime(Date.UTC(2026, 0, 5, 10, 1, 5)); // the redraw timer has not run
+
+      fireEvent.click(laterToday());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+      expect(laterToday()).toHaveTextContent(/11:01\sAM/);
+
+      fireEvent.click(laterToday());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 5, 11, 1) }),
+        expect.any(Function)
+      );
+    });
+
+    it('opens Pick Date on the day of the click, though the rows were drawn the day before', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 31, 23, 59, 30), { timezone: 'UTC' });
+      vi.setSystemTime(Date.UTC(2026, 1, 1, 0, 0, 10)); // the redraw timer has not run
+
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      const { today, defaultMonth } = calendarState;
+      expect([today?.getFullYear(), today?.getMonth(), today?.getDate()]).toEqual([2026, 1, 1]);
+      expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([2026, 1]);
+    });
+
+    it('keeps the times and settings-dependent clicks when a stored shortcut is malformed', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { 'start-day': '8:30 AM', timezone: 'UTC', shortcuts: { tomorrow: 7 } });
+      const tomorrow = screen.getByRole('button', { name: /Tomorrow/ });
+      expect(tomorrow).toHaveTextContent(/Tue 8:30\sAM/);
+
+      fireEvent.click(tomorrow);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(console.error).toHaveBeenCalledWith('Failed to load settings:', expect.anything());
       expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
         expect.any(Function)
