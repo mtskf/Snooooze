@@ -18,6 +18,7 @@ Package manager is pnpm. There is no lint script.
 | `pnpm exec vitest run` | Run all tests once (`pnpm test` watches in a terminal) |
 | `pnpm typecheck` | Type check |
 | `pnpm build` | Build the extension to `dist/` |
+| `pnpm e2e` | Build to a temp dir and run the browser scenarios in Chrome for Testing |
 
 `pnpm dev` is a plain Vite server and does not produce a loadable extension; load a build.
 
@@ -39,7 +40,9 @@ Unit tests run on mocks, so they can pin a wrong path or API assumption and stay
 
 - Needed when the change touches: `public/manifest.json` or build config, any path resolved at runtime (`runtime.getURL`, `iconUrl`, HTML pages, assets), or behaviour that depends on real `chrome.*` semantics (alarms, notifications, windows/tabs, storage quota, service worker lifecycle).
 - Build check (always, for the cases above): build to a temp dir (`pnpm exec vite build --outDir <tmp> --emptyOutDir`, not the shared `dist/`), then confirm every path in the built `manifest.json` and every extension-local runtime path in `src/` resolves to a file in that output. Match on the path relative to the output root, ignoring any query string or fragment (`src/options/index.html?showFailedTabs=true` and `src/options/index.html#settings` both mean `src/options/index.html`); keep the full URL for the browser check.
-- Browser check: if the change's behaviour needs a real Chrome to prove (e.g. a notification shows, an alarm fires once, a window type is skipped), verify it with whatever browser tooling is available. If it cannot be verified in this session, do not merge: open the PR without merging, write the manual steps and what is still unverified in the PR description, and stop for a human.
+- Browser check: if the change's behaviour needs a real Chrome to prove (e.g. a notification shows, an alarm fires once, a window type is skipped), verify it with `pnpm e2e`. If it cannot be verified in this session, do not merge: open the PR without merging, write the manual steps and what is still unverified in the PR description, and stop for a human.
+- `pnpm e2e` (`scripts/e2e/run.mjs`) builds to a temp dir, loads it into a headless Chrome for Testing and runs `scripts/e2e/scenarios.mjs`; it exits 0 only if every scenario passes and prints the HEAD it tested. Run it on the head that will be reviewed, and again after any later push. Chrome for Testing is taken from `~/.cache/puppeteer/chrome` (newest first) or `CHROME_FOR_TESTING=<binary>`; if none is found it fails, and must not be installed by a worker. Add a task's checks as scenarios; do not write ad-hoc CDP scripts.
+- What the user approved (2026-12-08) for unattended runs, and what the runner keeps to: it drives only a Chrome it launched itself; with a new temp profile; over a pipe or loopback only (it uses `--remote-debugging-pipe`); scenarios open only the extension's own pages and fixtures started for that run; it prints the tested SHA. `curl`, `wget` and `nc` stay denied. A change to the runner's launch or connect code (`run.mjs`) must pass review before any worker relies on it.
 - Record which checks ran, and their results, in the PR description.
 
 <!-- skill-paths
