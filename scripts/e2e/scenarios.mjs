@@ -75,17 +75,19 @@ export default [
           .then(() => document.getElementById('scope-window').click())`);
         // Snooze reads the scope React rendered, so wait for the switch to land.
         await popup.waitFor(has('#scope-window[aria-checked="true"]'));
-        // A click just after the minute turns, before the popup redraws, only
-        // redraws the row (Popup.tsx). Click clear of the turn, checking the
-        // clock and clicking in one evaluate.
-        await popup.waitFor(`(() => {
-          const s = new Date().getSeconds();
-          if (s < 1 || s > 55) return false;
-          [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Later today')).click();
-          return true;
-        })()`);
-
-        await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
+        // A click after the minute turns but before the popup redraws only
+        // redraws the row (Popup.tsx), so press again while the tab stays open.
+        const snoozed = `${fixtureTabs}.then((t) => t.length === 0)`;
+        for (let attempt = 1; ; attempt++) {
+          await popup.evaluate(`[...document.querySelectorAll('button')]
+            .find((b) => b.textContent.includes('Later today')).click()`);
+          try {
+            await options.waitFor(snoozed, 5000);
+            break;
+          } catch (err) {
+            if (attempt === 3 || !String(err?.message).startsWith('timed out')) throw err;
+          }
+        }
         await options.waitFor(has('button[aria-label^="Restore "]'));
         const windowsBefore = await options.evaluate(
           `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
