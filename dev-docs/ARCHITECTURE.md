@@ -187,7 +187,7 @@ src/
 ## Critical Constraints
 
 - **No DOM API** in Service Worker
-- **Minimum Chrome 102** (`minimum_chrome_version` in `public/manifest.json`): `chrome.storage.session` needs 102, `structuredClone` 98, `Object.hasOwn` 93. Raise it when `src` starts using a newer API
+- **Minimum Chrome 111** (`minimum_chrome_version` in `public/manifest.json`): Tailwind 4's CSS needs 111 (`color-mix()` for opacity modifiers such as `bg-primary/90`, the `translate` property), `chrome.storage.session` 102, `structuredClone` 98, `Object.hasOwn` 93. Raise it when `src` starts using a newer API
 - **Storage quota**: 10MB limit, warn at 8MB (80% threshold)
 - **URL validation**: Allowlist `RESTORABLE_PROTOCOLS` (http / https), not a blocklist. `validateTabEntry` checks it too, so stored data saved under the old blocklist fails validation and is repaired on read
 - **Tab close safety**: Always save first

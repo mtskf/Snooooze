@@ -28,7 +28,7 @@ export default function SnoozeActionSettings({
 }: SnoozeActionSettingsProps) {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between mb-2 mt-4">
+      <div className="flex items-center justify-between mt-4">
         <span className="text-xs text-muted-foreground font-medium">
           Snooze Actions
         </span>

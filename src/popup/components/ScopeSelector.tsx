@@ -31,10 +31,10 @@ export function ScopeSelector({ scope, setScope }: ScopeSelectorProps) {
       >
         <div
           className={cn(
-            "rounded-md p-2 text-white shadow-sm transition-colors",
+            "rounded-md p-2 text-white shadow-xs transition-colors",
             scope === "selected"
-              ? "bg-gradient-to-br from-blue-600 to-cyan-500"
-              : "bg-gradient-to-br from-slate-600 to-zinc-500 opacity-50 grayscale"
+              ? "bg-linear-to-br from-blue-600 to-cyan-500"
+              : "bg-linear-to-br from-slate-600 to-zinc-500 opacity-50 grayscale"
           )}
         >
           <Album className="h-5 w-5" />
@@ -58,10 +58,10 @@ export function ScopeSelector({ scope, setScope }: ScopeSelectorProps) {
       >
         <div
           className={cn(
-            "rounded-md p-2 text-white shadow-sm transition-colors",
+            "rounded-md p-2 text-white shadow-xs transition-colors",
             scope === "window"
-              ? "bg-gradient-to-br from-blue-600 to-cyan-500"
-              : "bg-gradient-to-br from-slate-600 to-zinc-500 opacity-50 grayscale"
+              ? "bg-linear-to-br from-blue-600 to-cyan-500"
+              : "bg-linear-to-br from-slate-600 to-zinc-500 opacity-50 grayscale"
           )}
         >
           <AppWindow className="h-5 w-5" />

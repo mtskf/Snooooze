@@ -129,7 +129,7 @@ const SnoozedList = React.memo(
                           onClick={() => onRestoreGroup?.(groupId)}
                           // Right padding keeps the text clear of the buttons on top
                           className={cn(
-                            "flex w-full items-center gap-3 p-3 text-left enabled:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary",
+                            "flex w-full items-center gap-3 p-3 text-left enabled:cursor-pointer focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary",
                             info?.repeat && onStopRepeating ? "pr-44" : "pr-14"
                           )}
                         >
