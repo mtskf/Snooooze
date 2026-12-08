@@ -316,8 +316,11 @@ async function main() {
         } catch {
           message = 'scenario rejected with a value that cannot be printed';
         }
-        const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !message.includes(e));
-        console.log(`FAIL ${scenario.name}\n  ${[message, ...pageErrors].join('\n').replaceAll('\n', '\n  ')}`);
+        // Page errors and failed opens are reported even when something else
+        // (e.g. a teardown timeout) is what ended the scenario.
+        const opened = openErrors.map((e) => (e instanceof Error ? e.message : 'open() failed'));
+        const extra = [...pages.flatMap((p) => p.errors), ...opened].filter((e) => !message.includes(e));
+        console.log(`FAIL ${scenario.name}\n  ${[message, ...extra].join('\n').replaceAll('\n', '\n  ')}`);
         const left = scenarios.length - i - 1;
         if (left) console.log(`Stopped: ${left} later scenario(s) not run`);
         return false;
