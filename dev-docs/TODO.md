@@ -28,7 +28,7 @@
   - Done when: 動画が YouTube で公開され、CWS の掲載に URL が入って提出されている
 - [ ] ⏸ 🚨 🔧 [S] **GitHub Pages を Search Console で確認し、CWS の「公式 URL」を設定する** - v0.3.6 では未確認のため空にしてある。対応: `https://mtskf.github.io/Snooooze/` を Search Console に登録し（HTML ファイルか meta タグを `docs/` に置く方式）、確認後に CWS の「公式 URL」で選ぶ
   - Done when: Search Console で所有権が確認済み、CWS の「公式 URL」が設定されて提出されている
-- [ ] 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える
+- [ ] 🚧 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える (branch: feat/marquee-image)
   - Done when: `docs/store/` に新しい 1400×560 の画像があり、小さいタイルと同じ見た目であることを PR に記録している（CWS への掲載は下の entry）
 
 - [ ] ⏸ 🚨 🖼 [S] **新しいマーキー画像を CWS に上げて提出する** - 上の entry で作った `docs/store/` の 1400×560 画像を CWS のマーキー欄に上げ、提出する。ストアの既存画像を消す前にユーザーへ伝え、提出前に exec summary を出して GO を待つ（ストアの言語設定は変えない）
