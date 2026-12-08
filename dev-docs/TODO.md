@@ -37,6 +37,8 @@
 
 > 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
 
+- [ ] 🧪 [S] **実ブラウザ E2E を `pnpm e2e` 1 本にまとめる** - 今日は 3 人の worker が、使い捨ての Chrome for Testing を起動して CDP で操作するスクリプトをその場で書いた。4 人目は `curl` の deny で止まった。対応: `scripts/` に runner を置き、`pnpm e2e` で呼ぶ。中身は次のとおり: 一時ディレクトリへのビルド、Chrome for Testing（headless、`$TMPDIR` の新しいプロファイル、`--load-extension`）、Node 組み込みの fetch/WebSocket による loopback か pipe での CDP、終了コードと確認した head SHA の出力。各タスクはシナリオだけを足す。CLAUDE.md の Browser check にこのコマンドと承認の範囲を書く。範囲は、自分で起動したブラウザだけ、新しいプロファイル、loopback か pipe のみ、拡張のページとその run で立てた fixture だけを開く、確認した SHA を出す、の 5 点（2026-12-08 ユーザー承認 B）。curl・wget・nc の deny は変えない。依存は追加しない。Chrome for Testing が見つからなければ、インストールせずに分かりやすく失敗する
+  - Done when: `pnpm e2e` が temp build を読み込んだ Chrome for Testing でポップアップとオプション画面を開き、確認した head SHA を出して exit 0 になる。CLAUDE.md に使い方と承認の範囲がある。runner の起動・接続部分を後で変えるときは、worker が使う前にレビューを通す旨も書いてある
 - [ ] ⏸ ⚠️ ✨ [S] **Reddit と Show HN にローンチ投稿を出す** - Product Hunt は投稿済み（ユーザー、2026-12-04 時点）。残りは Reddit（r/chrome_extensions、r/productivity）と Show HN。下書きは `dev-docs/launch-posts.md`。各コミュニティの自己宣伝ルールを先に読み、v0.3.6 のストアページが公開されてから出す。投稿はユーザーのアカウントで行うので、投稿前に文面を見せて GO を待つ
   - Done when: Reddit と Show HN に投稿され、URL が `dev-docs/launch-posts.md` に記録されている
 
