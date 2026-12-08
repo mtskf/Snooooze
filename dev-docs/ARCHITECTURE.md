@@ -51,7 +51,7 @@ interface Settings {
 }
 ```
 
-Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest. The reply carries `previous`, the stored values of the patched keys from that same read. The shortcut reset's Undo sends it to `restoreShortcuts`, which replaces the stored `shortcuts` field exactly (removes it if none was stored) in the same queue, and only if the stored shortcuts still equal what the reset wrote, so it restores what was stored even if the page showed defaults after a failed read, and never overwrites a later edit.
+Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest. Shortcuts Reset is its own operation: `resetShortcuts` removes the stored `shortcuts` field (absent means the defaults everywhere) and returns it; Undo (`restoreShortcuts`) puts it back exactly, but only while the field is still absent, so any shortcut edit since (from any Options page, even back to the defaults) makes Undo refuse instead of overwriting it.
 
 ## Core Flows
 

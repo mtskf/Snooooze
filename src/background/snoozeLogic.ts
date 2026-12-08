@@ -406,18 +406,14 @@ let settingsLock: Promise<unknown> = Promise.resolve();
 /**
  * Merges a validated partial update into the stored settings. Callers send only what changed,
  * so a caller that never loaded the settings cannot wipe the others. A failed read writes nothing.
- * Resolves to the stored values of the patched keys from the same read, so a caller can undo
- * exactly this write (the read for display falls back to defaults on a failure, this one never does).
  */
-export function setSettings(patch: Partial<Settings>): Promise<Partial<Settings>> {
+export function setSettings(patch: Partial<Settings>): Promise<void> {
   const task = settingsLock.then(async () => {
     const { valid, errors } = validateSettingsPatch(patch);
     if (!valid) throw new Error(errors.join('; '));
     const { settings } = await storage.getLocal('settings');
-    const stored: Partial<Settings> = isPlainObject(settings) ? settings : {};
-    await storage.setLocal({ settings: mergeSettings({ ...DEFAULT_SETTINGS, ...stored }, patch) });
-    // Raw stored values, not the default-filled ones: a key that was never stored has no previous value
-    return Object.fromEntries(Object.keys(patch).map((key) => [key, stored[key as keyof Settings]])) as Partial<Settings>;
+    const base: Partial<Settings> = { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}) };
+    await storage.setLocal({ settings: mergeSettings(base, patch) });
   });
   settingsLock = task.catch(() => undefined);
   return task;
@@ -425,30 +421,38 @@ export function setSettings(patch: Partial<Settings>): Promise<Partial<Settings>
 
 type Shortcuts = Record<string, string[]>;
 
-const sameShortcuts = (a: Shortcuts, b: Shortcuts) => {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length
-    && keys.every((k) => Object.hasOwn(b, k) && a[k].length === b[k].length && a[k].every((v, i) => v === b[k][i]));
-};
+/**
+ * Reset of the shortcuts: removes the stored `shortcuts` field (absent means the defaults everywhere)
+ * and resolves to what was removed, or undefined if none was stored. Raw read on the settingsLock
+ * queue, so a failed read writes nothing.
+ */
+export function resetShortcuts(): Promise<Shortcuts | undefined> {
+  const task = settingsLock.then(async () => {
+    const { settings } = await storage.getLocal('settings');
+    const { shortcuts, ...rest } = isPlainObject(settings) ? settings : {} as Partial<Settings>;
+    if (shortcuts === undefined) return undefined;
+    await storage.setLocal({ settings: rest });
+    return shortcuts as Shortcuts;
+  });
+  settingsLock = task.catch(() => undefined);
+  return task;
+}
 
 /**
- * Undo of the shortcut reset: puts the stored `shortcuts` field back exactly as it was (removed when
- * `previous` is undefined), which a merge via setSettings cannot do. Only while the stored shortcuts
- * still equal what the reset wrote (`expected`), so an edit made since, here or in another Options
- * page, is never overwritten. On the settingsLock queue; a failed read or a mismatch writes nothing.
+ * Undo of resetShortcuts: puts the removed field back exactly. Only while no `shortcuts` field is
+ * stored: every edit after the reset writes one, so this refuses after any later edit (even one back
+ * to the defaults, from any Options page) instead of overwriting it. A failed read writes nothing.
  */
-export function restoreShortcuts(previous: Shortcuts | undefined, expected: Shortcuts): Promise<void> {
+export function restoreShortcuts(previous: Shortcuts | undefined): Promise<void> {
   const task = settingsLock.then(async () => {
     if (previous !== undefined) {
       const { valid, errors } = validateSettingsPatch({ shortcuts: previous });
       if (!valid) throw new Error(errors.join('; '));
     }
     const { settings } = await storage.getLocal('settings');
-    const { shortcuts, ...rest } = isPlainObject(settings) ? settings : {} as Partial<Settings>;
-    if (!isPlainObject(shortcuts) || !sameShortcuts(shortcuts as Shortcuts, expected)) {
-      throw new Error('Shortcuts changed since the reset');
-    }
-    await storage.setLocal({ settings: previous === undefined ? rest : { ...rest, shortcuts: previous } });
+    const stored = isPlainObject(settings) ? settings : {};
+    if (stored.shortcuts !== undefined) throw new Error('Shortcuts changed since the reset');
+    if (previous !== undefined) await storage.setLocal({ settings: { ...stored, shortcuts: previous } });
   });
   settingsLock = task.catch(() => undefined);
   return task;

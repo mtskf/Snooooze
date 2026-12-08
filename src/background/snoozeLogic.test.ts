@@ -9,6 +9,7 @@ import {
   removeWindowGroup,
   getSettings,
   setSettings,
+  resetShortcuts,
   restoreShortcuts,
   importTabs,
   MAX_IMPORT_ITEMS,
@@ -322,50 +323,69 @@ describe('snoozeLogic.js (V2)', () => {
         });
     });
 
-    describe('restoreShortcuts', () => {
-        const defaults = { tomorrow: ['T'], 'in-a-week': ['W'] };
+    describe('resetShortcuts and restoreShortcuts', () => {
         // Storage that returns what was last written
         let saved: Record<string, unknown>;
+        const stored = () => saved.settings as Record<string, unknown>;
         beforeEach(() => {
             chromeMock.storage.local.get.mockImplementation(async () => saved);
             chromeMock.storage.local.set.mockImplementation(async (v: Record<string, unknown>) => { saved = { ...saved, ...v }; });
         });
 
-        test('a reset and its undo from a sparse field leave exactly the sparse field', async () => {
-            saved = { settings: { appearance: 'vivid', shortcuts: { tomorrow: ['Y'] } } };
+        test('reset removes the field, keeps the other settings, and resolves to the removed field', async () => {
+            const field = { tomorrow: ['Y'], legacy: ['Q'] };
+            saved = { settings: { appearance: 'vivid', shortcuts: field } };
 
-            const previous = await setSettings({ shortcuts: defaults });
-            await restoreShortcuts(previous.shortcuts, defaults);
+            await expect(resetShortcuts()).resolves.toEqual(field);
 
-            // Only the sparse field is stored again: no default action is pinned
-            expect(saved.settings).toMatchObject({ appearance: 'vivid', shortcuts: { tomorrow: ['Y'] } });
-            expect((saved.settings as { shortcuts: object }).shortcuts).toEqual({ tomorrow: ['Y'] });
+            expect(stored()).toEqual({ appearance: 'vivid' });
         });
 
-        test('removes the field when none was stored', async () => {
-            saved = { settings: { appearance: 'vivid' } };
+        test('restore after reset puts the exact original field back, extra keys included', async () => {
+            const field = { tomorrow: ['Y'], legacy: ['Q'] };
+            saved = { settings: { appearance: 'vivid', shortcuts: field } };
 
-            const previous = await setSettings({ shortcuts: defaults });
-            await restoreShortcuts(previous.shortcuts, defaults);
+            await restoreShortcuts(await resetShortcuts());
 
-            expect(saved.settings).toMatchObject({ appearance: 'vivid' });
-            expect(saved.settings).not.toHaveProperty('shortcuts');
+            expect(stored()).toEqual({ appearance: 'vivid', shortcuts: field });
         });
 
-        test('refuses, writing nothing, when the shortcuts changed since the reset', async () => {
+        test('restore refuses, writing nothing, once the field is stored again by an edit', async () => {
             saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
-            const previous = await setSettings({ shortcuts: defaults });
+            const previous = await resetShortcuts();
             await setSettings({ shortcuts: { 'in-a-week': ['Y'] } });
             chromeMock.storage.local.set.mockClear();
 
-            await expect(restoreShortcuts(previous.shortcuts, defaults)).rejects.toThrow('Shortcuts changed since the reset');
+            await expect(restoreShortcuts(previous)).rejects.toThrow('Shortcuts changed since the reset');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+        });
+
+        test('restore also refuses after an edit back to the defaults', async () => {
+            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
+            const previous = await resetShortcuts();
+            await setSettings({ shortcuts: { tomorrow: ['X'] } });
+            await setSettings({ shortcuts: { tomorrow: ['T'] } });
+            chromeMock.storage.local.set.mockClear();
+
+            await expect(restoreShortcuts(previous)).rejects.toThrow('Shortcuts changed since the reset');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+        });
+
+        test('with no stored field, reset resolves to undefined without writing and restore is a no-op', async () => {
+            saved = { settings: { appearance: 'vivid' } };
+
+            const previous = await resetShortcuts();
+            await restoreShortcuts(previous);
+
+            expect(previous).toBeUndefined();
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
 
         test('a failed read writes nothing', async () => {
             chromeMock.storage.local.get.mockRejectedValue(new Error('read failed'));
 
-            await expect(restoreShortcuts({ tomorrow: ['Y'] }, defaults)).rejects.toThrow('read failed');
+            await expect(resetShortcuts()).rejects.toThrow('read failed');
+            await expect(restoreShortcuts({ tomorrow: ['Y'] })).rejects.toThrow('read failed');
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
     });
@@ -398,23 +418,6 @@ describe('snoozeLogic.js (V2)', () => {
             expect(chromeMock.storage.local.set).toHaveBeenCalledWith({
                 settings: { ...stored, shortcuts: { tomorrow: ['Z'], 'in-a-week': ['Y'] } },
             });
-        });
-
-        test('resolves to the stored values the write replaced', async () => {
-            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
-
-            await expect(setSettings({ shortcuts: { tomorrow: ['Z'] }, appearance: 'vivid' })).resolves.toEqual({
-                shortcuts: { tomorrow: ['X'] },
-                appearance: undefined,
-            });
-        });
-
-        test('does not report a default as the previous value of a key that was never stored', async () => {
-            chromeMock.storage.local.get.mockResolvedValue({ settings: { appearance: 'vivid' } });
-
-            const previous = await setSettings({ 'start-day': '9:00 AM' });
-
-            expect(previous['start-day']).toBeUndefined();
         });
 
         test('two changes sent at once both survive', async () => {

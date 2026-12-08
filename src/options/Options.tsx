@@ -102,9 +102,6 @@ export default function Options() {
   const deletedAllRef = React.useRef(false);
   // Each file pick takes a number; a slower earlier pick must not overwrite a later one
   const importSeqRef = React.useRef(0);
-  // The latest settings, so a rollback goes back to what is stored even from a callback (Undo) made in an older render
-  const settingsRef = React.useRef(settings);
-  settingsRef.current = settings;
   const tabListRef = React.useRef<HTMLDivElement>(null);
 
   // Prompts sit just above the tabs, so when one closes, keyboard focus carries on from the selected tab
@@ -210,27 +207,38 @@ export default function Options() {
     window.history.replaceState(null, "", `#${tab}`);
   };
 
-  // Resolves to the value this write replaced in storage, or null after the rollback and error toast
-  const updateSetting = async (key: keyof SettingsType, value: unknown): Promise<{ previous: unknown } | null> => {
-    const previous = settingsRef.current[key];
+  const updateSetting = (key: keyof SettingsType, value: unknown) => {
+    const previous = settings[key];
     setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
-    try {
-      const result = await sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }) as { previous?: Partial<SettingsType> } | undefined;
-      return { previous: result?.previous?.[key] };
-    } catch (error) {
+    sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }).catch(error => {
       console.error('Failed to update settings:', error);
       // Put back only this field, so the screen matches what is stored without undoing later changes
       setSettings(prev => mergeSettings(prev, { [key]: previous }));
+      toast.error("Couldn't save setting");
+    });
+  };
+
+  // Reset removes the stored shortcuts (absent means defaults). Resolves to the removed field for Undo,
+  // or null after the rollback and error toast
+  const resetShortcuts = async (): Promise<{ previous: Record<string, string[]> | undefined } | null> => {
+    const shortcuts = settings.shortcuts;
+    setSettings(({ shortcuts: _removed, ...rest }) => rest);
+    try {
+      const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as { previous?: Record<string, string[]> };
+      return { previous: result.previous };
+    } catch (error) {
+      console.error('Failed to reset shortcuts:', error);
+      setSettings(prev => ({ ...prev, shortcuts }));
       toast.error("Couldn't save setting");
       return null;
     }
   };
 
-  // Undo of the shortcut reset. Not optimistic: the screen follows storage.onChanged once it is written
-  const restoreShortcuts = async (previous: Record<string, string[]> | undefined, expected: Record<string, string[]>) => {
+  // Not optimistic: the screen follows storage.onChanged once it is written
+  const restoreShortcuts = async (previous: Record<string, string[]> | undefined) => {
     try {
-      await sendMessage(MESSAGE_ACTIONS.RESTORE_SHORTCUTS, { previous, expected });
+      await sendMessage(MESSAGE_ACTIONS.RESTORE_SHORTCUTS, { previous });
     } catch (error) {
       console.error('Failed to restore shortcuts:', error);
       toast.error("Couldn't undo the reset");
@@ -594,6 +602,7 @@ export default function Options() {
                 <SnoozeActionSettings
                   settings={settings}
                   updateSetting={updateSetting}
+                  resetShortcuts={resetShortcuts}
                   restoreShortcuts={restoreShortcuts}
                   appearance={settings.appearance || "default"}
                 />

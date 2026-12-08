@@ -33,12 +33,12 @@ describe('Options shortcut reset', () => {
     });
   });
 
-  it('sends Undo as restoreShortcuts with the stored field and the reset map, and reports a failure', async () => {
+  it('shows the defaults at once, undoes with the removed field, and reports a refused Undo', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const restores: unknown[] = [];
     sendMessage.mockImplementation(async (action: string, payload?: Record<string, unknown>) => {
       if (action === 'getSettings') return { shortcuts: { tomorrow: ['X'] } };
-      if (action === 'setSettings') return { success: true, previous: { shortcuts: { tomorrow: ['X'] } } };
+      if (action === 'resetShortcuts') return { success: true, previous: { tomorrow: ['X'] } };
       if (action === 'restoreShortcuts') {
         restores.push(payload);
         throw new Error('Shortcuts changed since the reset');
@@ -54,8 +54,8 @@ describe('Options shortcut reset', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 
     expect(await screen.findByText("Couldn't undo the reset")).toBeInTheDocument();
-    expect(restores).toEqual([{ previous: { tomorrow: ['X'] }, expected: DEFAULT_SHORTCUTS }]);
-    // Not optimistic: nothing was written, so the defaults stay
+    expect(restores).toEqual([{ previous: { tomorrow: ['X'] } }]);
+    // Not optimistic: the refused Undo wrote nothing, so the defaults stay
     expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(','));
   });
 
@@ -64,7 +64,7 @@ describe('Options shortcut reset', () => {
     let rejectReset: (error: Error) => void = () => {};
     sendMessage.mockImplementation((action: string) => {
       if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['X'] } });
-      if (action === 'setSettings') return new Promise((_resolve, reject) => { rejectReset = reject; });
+      if (action === 'resetShortcuts') return new Promise((_resolve, reject) => { rejectReset = reject; });
       return Promise.resolve(undefined);
     });
     render(<Options />);
@@ -80,24 +80,5 @@ describe('Options shortcut reset', () => {
     expect(keys).toHaveTextContent('X');
     expect(screen.queryByText('Shortcuts reset to default')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
-  });
-
-  it('undoes a reset with the stored field even when the initial read fell back to defaults', async () => {
-    // GET_SETTINGS answers defaults when storage fails to read; the write's own read saw the real value
-    const restores: unknown[] = [];
-    sendMessage.mockImplementation(async (action: string, payload?: Record<string, unknown>) => {
-      if (action === 'getSettings') return {};
-      if (action === 'setSettings') return { success: true, previous: { shortcuts: { tomorrow: ['Y'] } } };
-      if (action === 'restoreShortcuts') restores.push(payload);
-      return undefined;
-    });
-    render(<Options />);
-    await screen.findByLabelText('tomorrow keys');
-
-    fireEvent.click(screen.getByText('Reset default'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-
-    await waitFor(() => expect(restores).toHaveLength(1));
-    expect(restores[0]).toEqual({ previous: { tomorrow: ['Y'] }, expected: DEFAULT_SHORTCUTS });
   });
 });

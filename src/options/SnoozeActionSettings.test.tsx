@@ -24,7 +24,7 @@ describe('SnoozeActionSettings', () => {
   it('renders header and reset button', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} restoreShortcuts={vi.fn()} />);
+    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
     expect(screen.getByText('Snooze Actions')).toBeInTheDocument();
     expect(screen.getByText('Reset default')).toBeInTheDocument();
@@ -33,53 +33,45 @@ describe('SnoozeActionSettings', () => {
   it('renders ShortcutEditor child', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} restoreShortcuts={vi.fn()} />);
+    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
 
-  it('resets to defaults at once and offers Undo that restores the stored field if still unchanged', async () => {
-    const settings = { shortcuts: { 'tomorrow': ['custom'] } };
-    // Storage held a map that differs from what is shown, so Undo must use the stored one
-    const updateSetting = vi.fn().mockResolvedValue({ previous: { tomorrow: ['stored'] } });
+  it('resets, then offers Undo that restores the removed field', async () => {
+    const resetShortcuts = vi.fn().mockResolvedValue({ previous: { tomorrow: ['stored'] } });
     const restoreShortcuts = vi.fn();
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} restoreShortcuts={restoreShortcuts} />);
+    render(<SnoozeActionSettings settings={{ shortcuts: { tomorrow: ['custom'] } }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={restoreShortcuts} />);
 
     fireEvent.click(screen.getByText('Reset default'));
-
-    expect(updateSetting).toHaveBeenCalledTimes(1);
-    expect(updateSetting).toHaveBeenCalledWith('shortcuts', DEFAULT_SHORTCUTS);
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
       'Shortcuts reset to default',
       { action: { label: 'Undo', onClick: expect.any(Function) } }
     ));
-
     const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     action.onClick();
 
-    // The reset wrote the defaults, so that is what the stored shortcuts must still be
-    expect(restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['stored'] }, DEFAULT_SHORTCUTS);
+    expect(restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['stored'] });
   });
 
-  it('asks to remove the field when storage held no shortcuts', async () => {
-    const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
+  it('asks to restore nothing when no shortcuts were stored', async () => {
     const restoreShortcuts = vi.fn();
-    render(<SnoozeActionSettings settings={{}} updateSetting={updateSetting} restoreShortcuts={restoreShortcuts} />);
+    render(<SnoozeActionSettings settings={{}} updateSetting={vi.fn()} resetShortcuts={vi.fn().mockResolvedValue({ previous: undefined })} restoreShortcuts={restoreShortcuts} />);
 
     fireEvent.click(screen.getByText('Reset default'));
     await waitFor(() => expect(toast).toHaveBeenCalled());
     const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     action.onClick();
 
-    expect(restoreShortcuts).toHaveBeenCalledWith(undefined, DEFAULT_SHORTCUTS);
+    expect(restoreShortcuts).toHaveBeenCalledWith(undefined);
   });
 
   it('offers no Undo when the reset could not be saved', async () => {
-    const updateSetting = vi.fn().mockResolvedValue(null);
-    render(<SnoozeActionSettings settings={{ shortcuts: {} }} updateSetting={updateSetting} restoreShortcuts={vi.fn()} />);
+    const resetShortcuts = vi.fn().mockResolvedValue(null);
+    render(<SnoozeActionSettings settings={{ shortcuts: {} }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={vi.fn()} />);
 
     fireEvent.click(screen.getByText('Reset default'));
-    await waitFor(() => expect(updateSetting).toHaveBeenCalled());
+    await waitFor(() => expect(resetShortcuts).toHaveBeenCalled());
 
     expect(toast).not.toHaveBeenCalled();
   });
@@ -87,7 +79,7 @@ describe('SnoozeActionSettings', () => {
   it('correctly passes updates from ShortcutEditor', () => {
       const settings = { shortcuts: {} };
       const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-      render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} restoreShortcuts={vi.fn()} />);
+      render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
       // Trigger the mock button inside ShortcutEditor
       fireEvent.click(screen.getByText('Modify Shortcut'));

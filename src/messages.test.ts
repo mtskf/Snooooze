@@ -370,7 +370,7 @@ describe('messages', () => {
 
     it('dispatches setSettings to the handler with payload', async () => {
       const mockService = {
-        setSettings: vi.fn().mockResolvedValue({ 'start-day': '8:00 AM' }),
+        setSettings: vi.fn().mockResolvedValue(undefined),
       };
 
       const payload = { 'start-day': '9:00 AM', timezone: 'UTC' };
@@ -379,16 +379,24 @@ describe('messages', () => {
       const result = await dispatchMessage(request as never, mockService as never);
 
       expect(mockService.setSettings).toHaveBeenCalledWith(payload);
-      expect(result).toEqual({ success: true, previous: { 'start-day': '8:00 AM' } });
+      expect(result).toEqual({ success: true });
     });
 
-    it('dispatches restoreShortcuts to the handler with previous and expected', async () => {
+    it('dispatches resetShortcuts and replies with the removed field', async () => {
+      const mockService = { resetShortcuts: vi.fn().mockResolvedValue({ tomorrow: ['Y'] }) };
+
+      const result = await dispatchMessage({ action: MESSAGE_ACTIONS.RESET_SHORTCUTS } as never, mockService as never);
+
+      expect(result).toEqual({ success: true, previous: { tomorrow: ['Y'] } });
+    });
+
+    it('dispatches restoreShortcuts to the handler with previous', async () => {
       const mockService = { restoreShortcuts: vi.fn().mockResolvedValue(undefined) };
-      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, previous: { tomorrow: ['Y'] }, expected: { tomorrow: ['T'] } };
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, previous: { tomorrow: ['Y'] } };
 
       const result = await dispatchMessage(request as never, mockService as never);
 
-      expect(mockService.restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['Y'] }, { tomorrow: ['T'] });
+      expect(mockService.restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['Y'] });
       expect(result).toEqual({ success: true });
     });
 
