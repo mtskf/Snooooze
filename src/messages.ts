@@ -176,7 +176,7 @@ export interface MessageServices {
   removeWindowGroup: (groupId: string) => Promise<void>;
   restoreWindowGroup: (groupId: string, popTime: number) => Promise<void>;
   stopRepeating: (ids: string[]) => Promise<void>;
-  importTabs: (data: unknown, options?: { dryRun?: boolean }) => Promise<{ success: boolean; addedCount?: number; dueCount?: number; error?: string }>;
+  importTabs: (data: unknown, options?: { dryRun?: boolean }) => Promise<ImportTabsResponse>;
   getExportData: () => Promise<StorageV2>;
   reinsertSnoozedItems: (items: SnoozedItemV2[]) => Promise<void>;
 }

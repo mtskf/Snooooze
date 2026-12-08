@@ -4,7 +4,7 @@
  * Core business logic for snoozing and restoring tabs.
  */
 
-import type { Repeat, SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
+import type { ImportTabsResponse, Repeat, SnoozedItemV2, StorageV2, SnoozedTabsResponse, Settings } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { storage, tabs, windows, notifications, runtime } from '../utils/ChromeApi';
 import { validateSnoozedTabsV2, normalizeItem, sanitizeSnoozedTabsV2, isRestorableUrl, isValidPopTime, isValidRepeat, buildSchedule, isPlainObject, validateSettingsPatch, isDisplayableFavicon } from '../utils/validation';
@@ -243,14 +243,6 @@ export async function getExportData(): Promise<StorageV2> {
   return withStorageLock(getStorageV2);
 }
 
-interface ImportResult {
-  success: boolean;
-  addedCount?: number;
-  // Dry run only: items whose popTime has passed, which the next popCheck (within a minute) opens all at once
-  dueCount?: number;
-  error?: string;
-}
-
 // An imported file can come from anyone, and every due item opens a tab at once
 export const MAX_IMPORT_ITEMS = 1000;
 
@@ -259,7 +251,7 @@ export const MAX_IMPORT_ITEMS = 1000;
  * dryRun runs the same checks and counts without saving, so the confirm shows what would happen.
  * Uses storageLock to prevent race conditions with other storage operations
  */
-export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?: boolean } = {}): Promise<ImportResult> {
+export async function importTabs(rawData: unknown, { dryRun = false }: { dryRun?: boolean } = {}): Promise<ImportTabsResponse> {
   // Validate input is an object (can be done outside lock)
   if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) {
     return { success: false, error: 'Invalid data structure' };

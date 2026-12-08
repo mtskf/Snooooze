@@ -98,7 +98,6 @@ describe('Popup', () => {
     if (!global.chrome.tabs) global.chrome.tabs = {} as typeof chrome.tabs;
     if (!global.chrome.runtime) global.chrome.runtime = {} as typeof chrome.runtime;
 
-    global.chrome.runtime.openOptionsPage = vi.fn();
     global.chrome.runtime.getURL = vi.fn((path: string) => `chrome-extension://test/${path}`);
 
     // Mock tabs.query to support callback
@@ -137,9 +136,127 @@ describe('Popup', () => {
 
     fireEvent.click(settingsButton!);
 
-    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
       url: 'chrome-extension://test/src/options/index.html#settings',
+    }));
+  });
+
+  // Inbox and Settings share one options tab: an open one is brought forward and switched by its
+  // hash (keeping its query), so neither button stacks up a second options page. Each case starts
+  // on the other view. The tab update and window focus never settle here: both must go out at once,
+  // since the toolbar popup can close as soon as the options tab takes focus.
+  describe('with an options tab already open', () => {
+    const openOn = (hash: string) => {
+      (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: 1, windowId: 1, url: 'https://example.com' },
+        { id: 7, windowId: 3, url: `chrome-extension://test/src/options/index.html?welcome${hash}` },
+      ] as chrome.tabs.Tab[]);
+      global.chrome.tabs.update = vi.fn(() => new Promise<chrome.tabs.Tab>(() => {}));
+      global.chrome.windows.update = vi.fn(() => new Promise<chrome.windows.Window>(() => {}));
+    };
+    const expectSwitchedTo = async (hash: string) => {
+      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
+        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
+        active: true,
+      }));
+      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    };
+
+    it.each([
+      ['Settings', '#snoozed-tabs', '#settings'],
+      ['Snoozed tabs', '#settings', '#snoozed-tabs'],
+    ])('the %s button switches that tab from %s to %s and focuses its window', async (name, from, to) => {
+      openOn(from);
+      render(<Popup />);
+      await screen.findByText('Later today');
+      fireEvent.click(screen.getByRole('button', { name }));
+
+      await expectSwitchedTo(to);
     });
+
+    it.each([
+      [',', '#snoozed-tabs', '#settings'],
+      ['i', '#settings', '#snoozed-tabs'],
+    ])('the %s key switches that tab from %s to %s', async (key, from, to) => {
+      openOn(from);
+      render(<Popup />);
+      await screen.findByText('L'); // settings have loaded
+      fireEvent.keyDown(window, { key });
+
+      await expectSwitchedTo(to);
+    });
+  });
+
+  // From an incognito window Chrome puts the extension page in a regular window, which tabs.create
+  // does not bring forward
+  it('focuses the window a new options tab opened in', async () => {
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 11, windowId: 4 });
+    global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 4 });
+    render(<Popup />);
+    await screen.findByText('Later today');
+    fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+
+    await waitFor(() => expect(global.chrome.windows.update).toHaveBeenCalledWith(4, { focused: true }));
+  });
+
+  it('opens a new options tab rather than reuse a tab whose path only starts like it', async () => {
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 5, windowId: 1, url: 'chrome-extension://test/src/options/index.html.bak#settings' },
+    ] as chrome.tabs.Tab[]);
+    global.chrome.tabs.update = vi.fn();
+    render(<Popup />);
+    await screen.findByText('Later today');
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#settings',
+    }));
+    expect(global.chrome.tabs.update).not.toHaveBeenCalled();
+  });
+
+  it('leaves every tab alone when the options page URL cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 1, windowId: 1, url: 'https://example.com' },
+    ] as chrome.tabs.Tab[]);
+    global.chrome.tabs.update = vi.fn();
+    render(<Popup />);
+    await screen.findByText('Later today');
+    vi.mocked(global.chrome.runtime.getURL).mockImplementation(() => { throw new Error('context invalidated'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    await waitFor(() => expect(console.error).toHaveBeenCalledWith('Failed to open options page:', expect.anything()));
+    expect(global.chrome.tabs.update).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
+  // A double press must not open two options tabs: the second open waits for the first, then
+  // finds the tab it created (still loading, so only its pendingUrl names the page). Like Chrome,
+  // the tab shows up in queries only once tabs.create has resolved.
+  it('opens one options tab when two opens overlap', async () => {
+    const created = { id: 9, windowId: 1, url: '', pendingUrl: 'chrome-extension://test/src/options/index.html#settings' };
+    let exists = false;
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockImplementation(async () => (exists ? [created] : []));
+    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      exists = true;
+      return created;
+    });
+    global.chrome.tabs.update = vi.fn().mockResolvedValue(created);
+    global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 1 });
+    render(<Popup />);
+    await screen.findByText('Later today');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+
+    await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(9, {
+      url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+      active: true,
+    }));
+    expect(global.chrome.tabs.create).toHaveBeenCalledTimes(1);
   });
 
   // The popup reads stored shortcuts without validation (imports are only checked to be string
@@ -242,15 +359,18 @@ describe('Popup', () => {
 
       fireEvent.keyDown(window, { key: 'q' });
       fireEvent.keyDown(window, { key: 'z' });
-      expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
-      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+      // Opening the options page starts by looking for an open one
+      await act(async () => {});
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
 
       fireEvent.keyDown(window, { key: 'i' });
-      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+        url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+      }));
       fireEvent.keyDown(window, { key: ',' });
-      expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
         url: 'chrome-extension://test/src/options/index.html#settings',
-      });
+      }));
     });
 
     it('keeps the popup usable when a stored shortcut value is not iterable', async () => {
@@ -271,11 +391,13 @@ describe('Popup', () => {
     await screen.findByText('L'); // settings have loaded
 
     fireEvent.keyDown(window, { key: 'k' });
-    expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+    }));
     fireEvent.keyDown(window, { key: 'g' });
-    expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
       url: 'chrome-extension://test/src/options/index.html#settings',
-    });
+    }));
   });
 
   it('shows no key badge on Pick Date when it has no shortcut', async () => {
@@ -328,7 +450,6 @@ describe('Popup', () => {
     await act(async () => {});
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
     expect(snoozeMessages()).toHaveLength(0);
-    expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
@@ -1612,7 +1733,7 @@ describe('Popup', () => {
       render(<Popup />);
       await screen.findByText('Later today');
       fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
-      expect(global.chrome.runtime.openOptionsPage).toHaveBeenCalled();
+      await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalled());
       expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
 

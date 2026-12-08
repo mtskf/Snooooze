@@ -76,6 +76,8 @@ describe('Options', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Picking a tab writes the hash, so a test that opened Settings would leave the next on it
+    window.history.replaceState(null, '', window.location.pathname);
     currentSnoozedData = snoozedDataV2;
     onChangedListener = undefined;
     testGlobals.alert = vi.fn();
@@ -828,6 +830,26 @@ describe('Options', () => {
     expect(reinsert?.items?.map((item) => item.id).sort()).toEqual(['g1', 'g2']);
   });
 
+  // The popup reuses an open options tab and switches it by hash, so the page follows later
+  // hash changes and keeps the hash in step with the tab the user picks
+  it('follows hash changes and keeps the hash on the selected tab', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '';
+    render(<Options />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Snoozed/ })).toHaveAttribute('aria-selected', 'true'));
+
+    act(() => {
+      window.location.hash = '#settings';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true'));
+
+    await user.click(screen.getByRole('tab', { name: /Snoozed/ }));
+    expect(window.location.hash).toBe('#snoozed-tabs');
+
+    window.location.hash = '';
+  });
+
   it('should use setSettings message API instead of direct chrome.storage.local.set', async () => {
     const localSetSpy = vi.spyOn(testGlobals.chrome.storage.local, 'set');
     const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
@@ -955,6 +977,16 @@ describe('Options', () => {
 
       const welcome = await screen.findByRole('region', { name: 'Welcome to Snooooze' });
       expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
+    });
+
+    // Like a tab pick, so a later popup switch back to Snoozed is a real hash change
+    it('writes #settings to the hash when Open Settings is clicked', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Settings' }));
+
+      expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true');
+      expect(testGlobals.history.replaceState).toHaveBeenCalledWith(null, '', '#settings');
     });
 
     it('lets Tab reach the welcome buttons first, and Got it hands focus to the selected tab', async () => {

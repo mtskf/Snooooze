@@ -148,6 +148,7 @@ Defined in `snoozeOptions.ts`, with the snooze options themselves (resolved by `
 
 **UI Features:**
 
+- The popup's Inbox and Settings buttons (and keys) share one Options tab: an open one is brought forward and switched to that tab by its hash (`#snoozed-tabs` / `#settings`, keeping any query), otherwise a new one opens there. The page follows hash changes and writes the selected tab back to the hash. A second press before the first open finishes never opens a second tab: inside one popup the opens run in turn, and if the toolbar popup closes after the first open, the second press is dropped
 - Search/filter snoozed items (by title/URL). `/` focuses the search box (unless typing in a field or a dialog is open); `Esc` in it clears the query
 - The list heading shows the total (`Snoozed · 23`), or matches out of the total while searching (`4 of 23`); each day heading shows its tab count, window-group tabs included
 - An empty list says why: "No snoozed tabs." when nothing is snoozed, or `No tabs match "<query>".` with a Clear search button when the search hides everything
