@@ -12,7 +12,7 @@
 // or set CHROME_FOR_TESTING to its binary. It is never installed from here.
 // No dependencies: Node built-ins only.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,8 +36,9 @@ const BINARIES = {
 function findChrome() {
   const override = process.env.CHROME_FOR_TESTING;
   if (override) {
-    if (!existsSync(override)) throw new Error(`CHROME_FOR_TESTING does not exist: ${override}`);
-    return override;
+    const bin = resolve(override);
+    if (!existsSync(bin)) throw new Error(`CHROME_FOR_TESTING does not exist: ${bin}`);
+    return bin;
   }
   const cache = join(homedir(), '.cache/puppeteer/chrome');
   const versionOf = (dir) => (dir.match(/\d+(\.\d+)*$/)?.[0] ?? '0').split('.').map(Number);
@@ -65,8 +66,18 @@ function findChrome() {
 function connect(child) {
   let nextId = 1;
   let buffer = '';
+  let broken = null;
   const pending = new Map();
   const listeners = new Set();
+  // Once the pipe breaks, every waiting and later command fails at once.
+  const breakPipe = (why) => {
+    broken ??= why;
+    for (const call of pending.values()) call.reject(new Error(`${call.method}: ${broken}`));
+    pending.clear();
+  };
+  child.stdio[3].on('error', (err) => breakPipe(`CDP pipe write failed: ${err.message}`));
+  child.stdio[4].on('error', (err) => breakPipe(`CDP pipe read failed: ${err.message}`));
+  child.stdio[4].on('close', () => breakPipe('CDP pipe closed'));
   child.stdio[4].setEncoding('utf8');
   child.stdio[4].on('data', (chunk) => {
     buffer += chunk;
@@ -86,6 +97,7 @@ function connect(child) {
   });
   return {
     send(method, params = {}, sessionId) {
+      if (broken) return Promise.reject(new Error(`${method}: ${broken}`));
       const id = nextId++;
       child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
       // A reply that never comes must fail the run, not hang it.
@@ -103,6 +115,21 @@ function connect(child) {
       return () => listeners.delete(listener);
     },
   };
+}
+
+// Starts Chrome with the CDP pipe on fds 3 and 4. `gone` settles once with the
+// reason, however Chrome goes away: it failed to start, exited, or was killed
+// by a signal. It is set up at launch so no exit can be missed later.
+function launch(chromePath, args) {
+  const child = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
+  child.gone = new Promise((resolve) => {
+    child.once('error', (err) => resolve(`Chrome failed to start: ${err.message}`));
+    child.once('exit', (code, signal) => resolve(`Chrome exited early (${signal ?? `code ${code}`})`));
+  });
+  child.stderrTail = () => stderr;
+  return child;
 }
 
 async function waitFor(check, what, timeout = TIMEOUT_MS) {
@@ -170,16 +197,13 @@ async function main() {
       { cwd: root, stdio: 'inherit' });
     if (build.status !== 0) throw new Error('build failed');
 
-    chrome = spawn(chromePath, [
+    chrome = launch(chromePath, [
       '--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`,
       `--disable-extensions-except=${buildDir}`, `--load-extension=${buildDir}`,
       '--no-first-run', '--no-default-browser-check', '--disable-sync',
       '--disable-background-networking', '--disable-component-update',
-    ], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
-    let stderr = '';
-    chrome.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
-    const exited = new Promise((_, reject) => chrome.on('exit', (code) =>
-      reject(new Error(`Chrome exited early (code ${code}):\n${stderr}`))));
+    ]);
+    const exited = chrome.gone.then((why) => { throw new Error(`${why}:\n${chrome.stderrTail()}`); });
     exited.catch(() => {});
 
     const cdp = connect(chrome);
@@ -189,11 +213,12 @@ async function main() {
     }, 'the extension service worker')]);
     const baseUrl = worker.url.match(/^chrome-extension:\/\/[a-p]{32}/)[0];
     console.log(`Extension: ${baseUrl}`);
+    const manifest = JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8'));
 
     let failed = 0;
     for (const scenario of scenarios) {
       const pages = [];
-      const ctx = { open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
+      const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
       try {
         await Promise.race([exited, scenario.run(ctx)]);
         const errors = pages.flatMap((p) => p.errors);
@@ -210,18 +235,21 @@ async function main() {
     }
     return failed === 0;
   } finally {
-    if (chrome && chrome.exitCode === null) {
-      const gone = new Promise((r) => chrome.once('exit', r));
+    if (chrome) {
+      // kill() is a no-op if Chrome is already gone; `gone` has then settled.
       chrome.kill();
       // A wedged Chrome can ignore SIGTERM; never let cleanup hang the run.
       const force = setTimeout(() => chrome.kill('SIGKILL'), 5000);
-      await gone;
+      await chrome.gone;
       clearTimeout(force);
     }
     rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     console.log(`Tested HEAD ${sha}${dirty ? ' + uncommitted changes (this result does not certify the SHA)' : ''}`);
   }
 }
+
+// Backstop: a run that never settles must not exit 0.
+process.exitCode = 1;
 
 main().then(
   (ok) => {
