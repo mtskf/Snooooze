@@ -748,6 +748,25 @@ describe('Options', () => {
     expect(restores).toEqual([expect.objectContaining({ groupId: 'constructor', popTime })]);
   });
 
+  it('reloads the list after restoring a group', async () => {
+    window.location.hash = '';
+    const popTime = 1704100000000;
+    currentSnoozedData = {
+      version: 2,
+      items: { g1: { id: 'g1', url: 'https://a.example.com', title: 'Alpha', creationTime: 1, popTime, groupId: 'grp' } },
+      schedule: { [popTime]: ['g1'] },
+    };
+    const sendMessageSpy = vi.spyOn(testGlobals.chrome.runtime, 'sendMessage');
+    const actions = () => sendMessageSpy.mock.calls.map(([message]) => (message as { action: string }).action);
+
+    render(<Options />);
+    await waitFor(() => expect(screen.getByText('Alpha')).toBeInTheDocument());
+    sendMessageSpy.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /^Restore Window Group/ }));
+
+    await waitFor(() => expect(actions()).toEqual(['restoreWindowGroup', 'getSnoozedTabsV2']));
+  });
+
   it('restores a group at the earliest stored popTime, whatever the search shows', async () => {
     window.location.hash = '';
     const popTime = 1704100000000;

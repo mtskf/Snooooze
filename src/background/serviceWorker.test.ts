@@ -22,6 +22,7 @@ vi.mock('./snoozeLogic', () => ({
   importTabs: vi.fn(),
   getExportData: vi.fn(),
   reinsertSnoozedItems: vi.fn(),
+  stopRepeating: vi.fn(),
 }));
 
 describe('serviceWorker notification click handler', () => {
@@ -802,5 +803,53 @@ describe('serviceWorker onStartup event', () => {
 
     // Should clear pending flag
     expect(sessionRemoveMock).toHaveBeenCalledWith('pendingRecoveryNotification');
+  });
+});
+
+describe('serviceWorker onMessage listener', () => {
+  type MessageListener = (request: unknown, sender: chrome.runtime.MessageSender, sendResponse: (response?: unknown) => void) => unknown;
+  let messageListener: MessageListener | null;
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    messageListener = null;
+    globalThis.chrome = {
+      runtime: {
+        onInstalled: { addListener: vi.fn() },
+        onStartup: { addListener: vi.fn() },
+        onMessage: { addListener: vi.fn((listener: MessageListener) => { messageListener = listener; }) },
+      },
+      alarms: { onAlarm: { addListener: vi.fn() } },
+      notifications: { onClicked: { addListener: vi.fn() } },
+    } as unknown as typeof chrome;
+  });
+
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  // Returning true keeps the channel open: the reply is sent after the async handler settles
+  it('keeps the channel open and replies with the handler result', async () => {
+    const { getSnoozedTabsV2 } = await import('./snoozeLogic');
+    const data = { version: 2, items: {}, schedule: {} };
+    vi.mocked(getSnoozedTabsV2).mockResolvedValueOnce(data);
+    await import('./serviceWorker');
+    const sendResponse = vi.fn();
+
+    expect(messageListener!({ action: 'getSnoozedTabsV2' }, {}, sendResponse)).toBe(true);
+
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith(data));
+  });
+
+  it('replies with the error message when the handler throws', async () => {
+    const { getSnoozedTabsV2 } = await import('./snoozeLogic');
+    vi.mocked(getSnoozedTabsV2).mockRejectedValueOnce(new Error('storage broken'));
+    await import('./serviceWorker');
+    const sendResponse = vi.fn();
+
+    messageListener!({ action: 'getSnoozedTabsV2' }, {}, sendResponse);
+
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ error: 'storage broken' }));
   });
 });
