@@ -46,8 +46,6 @@
 
 - [ ] ⏸ 💡 📦 [S] **jsdom を 31 に上げる（Node 24.15+ に上げた後）** - jsdom 30 / 31 は engines が `^22.22.2 || ^24.15.0 || >=26.0.0` で、手元の Node 24.12 では範囲外。そのため vite 8 / vitest 5 の bump では engines を満たす最新の jsdom 29 に止めた。Node を 24.15 以上にしてから（ユーザーの環境の更新。worker はしない）jsdom を最新に上げ、移行ガイドの破壊的変更だけ直す
   - Done when: `node -v` が 24.15 以上で、jsdom が最新 stable になり、`pnpm exec vitest run` と `pnpm typecheck` が通ってテスト数が減っていない
-- [ ] 🚧 💡 📦 [M] **React 19 に上げる** - react / react-dom 18 → 19、`@types/react` / `@types/react-dom` 19、react-day-picker 8 → 10（`package.json:28`。カレンダーは #178 で `today` prop を使っている。v9 で API が大きく変わったので shadcn の calendar wrapper も書き直しになる見込み）、lucide-react 0.330 → 1.x（`:26`。アイコン名が変わっていないか確かめる）。radix は React 19 に対応した版にする。ビルド・テスト系の major の後に行う (branch: chore/react-19)
-  - Done when: テストと typecheck が通り、実ブラウザでポップアップ（Pick Date のカレンダーを含む）とオプション画面が今と同じに見えて動く
 - [ ] 💡 📦 [S] **date-fns を 4 に上げて react-day-picker との二重同梱をやめる** - react-day-picker 10 は date-fns ^4 に依存し、こちらは date-fns 3.6（`package.json` の `date-fns`）なので、ポップアップのバンドルに 2 版が入っている（React 19 の bump で JS が gzip +28 KB、大半は react-dom 19 本体）。date-fns-tz 3.2 は peer で ^3 || ^4 を許す。移行ガイドの破壊的変更を確かめて上げる
   - Done when: `pnpm why date-fns` が 4.x の 1 版だけを示し、`pnpm exec vitest run` と `pnpm typecheck` が通り、ビルドした JS の合計が bump 前より小さい
 - [ ] 💡 📦 [M] **Tailwind 4 に上げる** - tailwindcss 3 → 4、tailwind-merge 2 → 3（Tailwind 4 用）。v4 は設定を CSS に書く形になり、`tailwind.config.cjs` / `postcss.config.cjs` の扱いと shadcn のトークンが変わる。公式の upgrade tool と移行ガイドに従う。React 19 の後に行う
