@@ -206,8 +206,17 @@ async function openPage(cdp, baseUrl, path) {
       if (!/^[\w-]+$/.test(name)) throw new Error(`screenshot name must be [A-Za-z0-9_-]: ${name}`);
       await waitFor(() => evaluate(`document.getAnimations().every((a) => a.playState !== 'running')`),
         `animations to finish before screenshot ${name}`);
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }, sessionId);
-      writeFileSync(join(resolve(dir), `${name}.png`), Buffer.from(data, 'base64'));
+      // The viewport is grown to the page's full height for the capture:
+      // captureBeyondViewport sometimes paints the part below it black.
+      const { width, height } = await evaluate(
+        `({ width: innerWidth, height: Math.max(innerHeight, document.documentElement.scrollHeight) })`);
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+      try {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId);
+        writeFileSync(join(resolve(dir), `${name}.png`), Buffer.from(data, 'base64'));
+      } finally {
+        await cdp.send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
+      }
     },
     // Idempotent, so a scenario may close a page more than once.
     close() {
