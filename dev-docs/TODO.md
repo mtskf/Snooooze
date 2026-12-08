@@ -20,22 +20,22 @@
 
 ### 🚨 High
 
-> 2026-12-04 利用者を増やす施策の第 2 弾（ユーザー GO）。外向きの文面は Astra（`ask-codex` の escalation モデル）に相談しながら作る。外部サービスへの登録・公開・送信の前には exec summary を出して GO を待つ。
+> 2026-12-04 利用者を増やす施策の第 2 弾（ユーザー GO）。外向きの文面は Astra（`ask-codex` の escalation モデル）に相談しながら作る。外部サービスへの登録・公開・送信の前には exec summary を出して GO を待つ。 2026-12-08: 外部登録・公開・ユーザーのアカウントでの操作を含むため /next-todo では回さず ⏸ で保留（ユーザー判断）。v0.3.6 の公開後に対話しながら進める。
 
-- [ ] 🚨 ✨ [M] **「Tab Snooze の代替」として見つけてもらう** - 乗り換え先を探す人に届くようにする。対応: (1) GitHub Pages に "Tab Snooze alternative" の比較ページを 1 枚足す（`docs/` 配下、EN。事実だけを書き、相手を貶めない。相手側の現状は公開情報で確かめ、出典を PR に残す）。トップページからリンクする。(2) AlternativeTo に Snooooze を登録する（Tab Snooze などの代替として）
+- [ ] ⏸ 🚨 ✨ [M] **「Tab Snooze の代替」として見つけてもらう** - 乗り換え先を探す人に届くようにする。対応: (1) GitHub Pages に "Tab Snooze alternative" の比較ページを 1 枚足す（`docs/` 配下、EN。事実だけを書き、相手を貶めない。相手側の現状は公開情報で確かめ、出典を PR に残す）。トップページからリンクする。(2) AlternativeTo に Snooooze を登録する（Tab Snooze などの代替として）
   - Done when: 比較ページが公開されトップからたどれる。AlternativeTo に登録の申請が送られている（掲載 URL か申請中の旨を記録）
-- [ ] 🚨 ✨ [M] **30 秒のデモ動画をストアに載せる** - CWS は YouTube の動画を掲載欄の先頭に出せる。内容: スヌーズする → 時間が来てタブが戻る、までを見せる。字幕は EN（音声なしで伝わること）。対応: 実ブラウザを録画して編集し、YouTube に上げ、CWS のプロモ動画欄に URL を入れる（ストアの言語設定は変えない。既定は英語のまま）
+- [ ] ⏸ 🚨 ✨ [M] **30 秒のデモ動画をストアに載せる** - CWS は YouTube の動画を掲載欄の先頭に出せる。内容: スヌーズする → 時間が来てタブが戻る、までを見せる。字幕は EN（音声なしで伝わること）。対応: 実ブラウザを録画して編集し、YouTube に上げ、CWS のプロモ動画欄に URL を入れる（ストアの言語設定は変えない。既定は英語のまま）
   - Done when: 動画が YouTube で公開され、CWS の掲載に URL が入って提出されている
-- [ ] 🚨 🔧 [S] **GitHub Pages を Search Console で確認し、CWS の「公式 URL」を設定する** - v0.3.6 では未確認のため空にしてある。対応: `https://mtskf.github.io/Snooooze/` を Search Console に登録し（HTML ファイルか meta タグを `docs/` に置く方式）、確認後に CWS の「公式 URL」で選ぶ
+- [ ] ⏸ 🚨 🔧 [S] **GitHub Pages を Search Console で確認し、CWS の「公式 URL」を設定する** - v0.3.6 では未確認のため空にしてある。対応: `https://mtskf.github.io/Snooooze/` を Search Console に登録し（HTML ファイルか meta タグを `docs/` に置く方式）、確認後に CWS の「公式 URL」で選ぶ
   - Done when: Search Console で所有権が確認済み、CWS の「公式 URL」が設定されて提出されている
-- [ ] 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える
+- [ ] ⏸ 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える
   - Done when: `docs/store/` に新しい 1400×560 の画像があり、CWS に上がって提出されている
 
 ### ⚠️ Medium
 
 > 2026-12-04 利用者を増やす施策（ユーザー GO）。文面（タイトル・説明・案内文・投稿文）はどれも Astra（`ask-codex` の escalation モデル）に相談しながら作る。
 
-- [ ] ⚠️ ✨ [S] **Reddit と Show HN にローンチ投稿を出す** - Product Hunt は投稿済み（ユーザー、2026-12-04 時点）。残りは Reddit（r/chrome_extensions、r/productivity）と Show HN。下書きは `dev-docs/launch-posts.md`。各コミュニティの自己宣伝ルールを先に読み、v0.3.6 のストアページが公開されてから出す。投稿はユーザーのアカウントで行うので、投稿前に文面を見せて GO を待つ
+- [ ] ⏸ ⚠️ ✨ [S] **Reddit と Show HN にローンチ投稿を出す** - Product Hunt は投稿済み（ユーザー、2026-12-04 時点）。残りは Reddit（r/chrome_extensions、r/productivity）と Show HN。下書きは `dev-docs/launch-posts.md`。各コミュニティの自己宣伝ルールを先に読み、v0.3.6 のストアページが公開されてから出す。投稿はユーザーのアカウントで行うので、投稿前に文面を見せて GO を待つ
   - Done when: Reddit と Show HN に投稿され、URL が `dev-docs/launch-posts.md` に記録されている
 
 - [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
