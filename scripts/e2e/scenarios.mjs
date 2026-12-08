@@ -23,7 +23,14 @@ async function withFixture(fn) {
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end('<!doctype html><title>e2e fixture</title><link rel="icon" href="data:,">');
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  // A failed bind rejects (failing the scenario) instead of an unhandled 'error' event.
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
   try {
     return await fn(`http://127.0.0.1:${server.address().port}/fixture`);
   } finally {
@@ -68,13 +75,24 @@ export default [
           .then(() => document.getElementById('scope-window').click())`);
         // Snooze reads the scope React rendered, so wait for the switch to land.
         await popup.waitFor(has('#scope-window[aria-checked="true"]'));
-        await popup.evaluate(`[...document.querySelectorAll('button')]
-          .find((b) => b.textContent.includes('Later today')).click()`);
+        // A click just after the minute turns, before the popup redraws, only
+        // redraws the row (Popup.tsx). Click clear of the turn, checking the
+        // clock and clicking in one evaluate.
+        await popup.waitFor(`(() => {
+          const s = new Date().getSeconds();
+          if (s < 1 || s > 55) return false;
+          [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Later today')).click();
+          return true;
+        })()`);
 
         await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
+        const windowsBefore = await options.evaluate(
+          `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
         await options.evaluate(`document.querySelector('button[aria-label^="Restore "]').click()`);
-        await options.waitFor(`${fixtureTabs}.then((t) => t.length === 1)`);
+        // A window group restores into a new window, not an existing one.
+        await options.waitFor(`${fixtureTabs}.then((t) => t.length === 1
+          && !${JSON.stringify(windowsBefore)}.includes(t[0].windowId))`);
         await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
       });
     },
