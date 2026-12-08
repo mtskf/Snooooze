@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 🚨 🖼 [S] **マーキー用プロモ画像（1400×560）を新しくする** - 小さいタイル（`docs/store/promo-tile-440x280.png`）とスクリーンショットは v0.3.6 で新しくしたが、マーキーだけ古いまま。Featured の特集枠で使われる。design.md に従い、小さいタイルと同じ見た目で作る。ストアの既存画像を消す前にユーザーへ伝える (PR #235)
+  - Done when: `docs/store/` に新しい 1400×560 の画像があり、小さいタイルと同じ見た目であることを PR に記録している（CWS への掲載は下の entry）
 - [x] 💡 🖼 [S] **OGP 画像のキャッチコピーを今のサイトに合わせ、カードの表示を確かめる** - `docs/assets/ogp.png` の文言は旧コピー「Focus on now. Snooze for later.」のまま。#183 で見出し（`docs/index.html:57` の「Close a tab now. It reopens when you say.」）と `og:title`（:17）を変えたが、画像は作り直していない。`og:image:alt`（:23）は「The Snooooze logo」。デプロイ後に SNS のカードとして正しく出るかも、まだ誰も確かめていない。対応: 画像を 1200×630 で作り直し、文言を見出しに揃える（alt も中身に合わせる）。Done when: 新しい画像が入り、デプロイ後のカード（X / Facebook の debugger 等）でタイトル・説明・画像が今の文言で出ることを確かめ、PR に記録している (PR #234)
   - E2E: ブラウザ確認が要る（公開後のカード表示）
 - [x] 💡 📦 [M] **Tailwind 4 に上げる** - tailwindcss 3 → 4、tailwind-merge 2 → 3（Tailwind 4 用）。v4 は設定を CSS に書く形になり、`tailwind.config.cjs` / `postcss.config.cjs` の扱いと shadcn のトークンが変わる。公式の upgrade tool と移行ガイドに従う。React 19 の後に行う (PR #233) REVIEW_EVIDENCE=310ed495-96d5-4028-8934-4ab45b667ecb
