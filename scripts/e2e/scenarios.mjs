@@ -61,12 +61,15 @@ async function popupInFixtureWindow(open, manifest, url) {
 }
 
 // Restore in the options list reopens the fixture. A window group restores
-// into a new window, not an existing one.
-async function restoreFixture(options, fixtureTabs) {
-  await options.waitFor(has('button[aria-label^="Restore "]'));
+// into a new window, not an existing one. With `parts`, the Restore button's
+// name (which says the day and time it restores at) must contain each of them.
+async function restoreFixture(options, fixtureTabs, parts = []) {
+  const restore = `[...document.querySelectorAll('button[aria-label^="Restore "]')]
+    .find((b) => ${JSON.stringify(parts)}.every((p) => b.getAttribute('aria-label').includes(p)))`;
+  await options.waitFor(`${restore} != null`);
   const windowsBefore = await options.evaluate(
     `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
-  await options.evaluate(`document.querySelector('button[aria-label^="Restore "]').click()`);
+  await options.evaluate(`${restore}.click()`);
   await options.waitFor(`${fixtureTabs}.then((t) => t.length === 1
     && !${JSON.stringify(windowsBefore)}.includes(t[0].windowId))`);
   await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
@@ -158,15 +161,18 @@ export default [
           .find((b) => b.textContent.trim() === '15').click()`);
         await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
         await popup.waitFor(`${CAL} === null`);
+        // The list names the day and time in the page's own locale, as SnoozedList
+        // formats them (formatDay / formatTime); a later month is never Today or Tomorrow.
+        const parts = await options.evaluate(`(() => {
+          const at = new Date(${next[1]}, ${next[0]}, 15, 8);
+          return [
+            at.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
+            at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }),
+          ];
+        })()`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
-        const popTimes = await options.evaluate(`chrome.storage.local.get('snoooze_v2')
-          .then((s) => Object.values(s.snoooze_v2.items).map((i) => i.popTime))`);
-        const expected = new Date(next[1], next[0], 15, 8).getTime();
-        if (popTimes.length !== 1 || popTimes[0] !== expected) {
-          throw new Error(`snoozed until ${popTimes.map((t) => new Date(t).toString())}, expected ${new Date(expected)}`);
-        }
         await options.screenshot('options-snoozed');
-        await restoreFixture(options, fixtureTabs);
+        await restoreFixture(options, fixtureTabs, parts);
       });
     },
   },
