@@ -86,6 +86,25 @@ const button = (scope, text) => `[...${scope}.querySelectorAll('button')]
 const popupReady = `${button('document', 'Pick Date')}?.textContent.includes('at ')`;
 const settingsTab = `[...document.querySelectorAll('[role="tab"]')]
   .find((t) => t.textContent.includes('Settings'))`;
+const listTab = `[...document.querySelectorAll('[role="tab"]')]
+  .find((t) => t.textContent.includes('Snoozed'))`;
+
+// Presses Later today until the fixture closes. A click after the minute turns
+// but before the popup redraws only redraws the row (Popup.tsx), so press
+// again while the tab stays open.
+async function snoozeLaterToday(options, popup, fixtureTabs) {
+  const snoozed = `${fixtureTabs}.then((t) => t.length === 0)`;
+  for (let attempt = 1; ; attempt++) {
+    await popup.evaluate(`${button('document', 'Later today')}.click()`);
+    try {
+      await options.waitFor(snoozed, 5000);
+      return;
+    } catch (err) {
+      if (attempt === 3 || !String(err?.message).startsWith('timed out')) throw err;
+    }
+  }
+}
+
 
 export default [
   {
@@ -117,18 +136,7 @@ export default [
     async run({ manifest, open }) {
       await withFixture(async (url) => {
         const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
-        // A click after the minute turns but before the popup redraws only
-        // redraws the row (Popup.tsx), so press again while the tab stays open.
-        const snoozed = `${fixtureTabs}.then((t) => t.length === 0)`;
-        for (let attempt = 1; ; attempt++) {
-          await popup.evaluate(`${button('document', 'Later today')}.click()`);
-          try {
-            await options.waitFor(snoozed, 5000);
-            break;
-          } catch (err) {
-            if (attempt === 3 || !String(err?.message).startsWith('timed out')) throw err;
-          }
-        }
+        await snoozeLaterToday(options, popup, fixtureTabs);
         await restoreFixture(options, fixtureTabs);
       });
     },
@@ -173,6 +181,36 @@ export default [
         await options.waitFor(has('button[aria-label^="Restore "]'));
         await options.screenshot('options-snoozed');
         await restoreFixture(options, fixtureTabs, parts);
+      });
+    },
+  },
+  {
+    // Screenshots only (E2E_SCREENSHOTS): the popup and both options tabs in
+    // each appearance, with a snoozed tab so the list shows its colours too.
+    // Picking an appearance goes through the Settings tab, as a user would;
+    // the default is picked last so later runs start from it.
+    name: 'each appearance, for screenshots',
+    async run({ manifest, open }) {
+      await withFixture(async (url) => {
+        const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
+        await snoozeLaterToday(options, popup, fixtureTabs);
+        for (const [label, value] of [['Vivid', 'vivid'], ['Warm Heatmap', 'heatmap'], ['Default', 'default']]) {
+          await options.evaluate(`${settingsTab}.focus()`);
+          await options.waitFor(`${settingsTab}.getAttribute('aria-selected') === 'true'`);
+          await options.evaluate(`${button('document', label)}.click()`);
+          await options.waitFor(`chrome.storage.local.get('settings')
+            .then((r) => r.settings?.appearance === ${JSON.stringify(value)})`);
+          await options.waitFor(`${button('document', label)}.className.includes('border-primary')`);
+          await options.screenshot(`options-settings-${value}`);
+          await options.evaluate(`${listTab}.focus()`);
+          await options.waitFor(has('button[aria-label^="Restore "]'));
+          await options.screenshot(`options-list-${value}`);
+          const page = await open(manifest.action.default_popup);
+          await page.waitFor(popupReady);
+          await page.screenshot(`popup-${value}`);
+          await page.close();
+        }
+        await restoreFixture(options, fixtureTabs);
       });
     },
   },
