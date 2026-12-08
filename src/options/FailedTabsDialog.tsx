@@ -50,8 +50,8 @@ export default function FailedTabsDialog({ open, onOpenChange, failedTabs }: Fai
               >
                 <FaviconImage
                   src={tab.favicon}
-                  className="h-4 w-4 flex-shrink-0"
-                  fallbackClassName="h-4 w-4 flex-shrink-0 text-muted-foreground"
+                  className="h-4 w-4 shrink-0"
+                  fallbackClassName="h-4 w-4 shrink-0 text-muted-foreground"
                   FallbackIcon={ExternalLink}
                 />
                 <div className="flex-1 min-w-0">

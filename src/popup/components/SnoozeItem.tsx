@@ -27,7 +27,7 @@ export const SnoozeItem = React.forwardRef<HTMLButtonElement, SnoozeItemProps>(f
   return (
     <button
       ref={ref}
-      className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left focus-visible:outline-none focus-visible:bg-secondary/70 focus-visible:ring-1 focus-visible:ring-primary"
+      className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-secondary/50 transition-colors group text-left focus-visible:outline-hidden focus-visible:bg-secondary/70 focus-visible:ring-1 focus-visible:ring-primary"
       tabIndex={tabIndex}
       onFocus={onFocus}
       onClick={onClick}

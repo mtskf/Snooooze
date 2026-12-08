@@ -6,7 +6,7 @@
   "version_name": "0.3.6",
 
   "description": "__MSG_extDescription__",
-  "minimum_chrome_version": "102",
+  "minimum_chrome_version": "111",
   "icons": {
     "16": "assets/icons/icon16.png",
     "32": "assets/icons/icon32.png",
