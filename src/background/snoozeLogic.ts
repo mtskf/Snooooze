@@ -423,6 +423,37 @@ export function setSettings(patch: Partial<Settings>): Promise<Partial<Settings>
   return task;
 }
 
+type Shortcuts = Record<string, string[]>;
+
+const sameShortcuts = (a: Shortcuts, b: Shortcuts) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length
+    && keys.every((k) => Object.hasOwn(b, k) && a[k].length === b[k].length && a[k].every((v, i) => v === b[k][i]));
+};
+
+/**
+ * Undo of the shortcut reset: puts the stored `shortcuts` field back exactly as it was (removed when
+ * `previous` is undefined), which a merge via setSettings cannot do. Only while the stored shortcuts
+ * still equal what the reset wrote (`expected`), so an edit made since, here or in another Options
+ * page, is never overwritten. On the settingsLock queue; a failed read or a mismatch writes nothing.
+ */
+export function restoreShortcuts(previous: Shortcuts | undefined, expected: Shortcuts): Promise<void> {
+  const task = settingsLock.then(async () => {
+    if (previous !== undefined) {
+      const { valid, errors } = validateSettingsPatch({ shortcuts: previous });
+      if (!valid) throw new Error(errors.join('; '));
+    }
+    const { settings } = await storage.getLocal('settings');
+    const { shortcuts, ...rest } = isPlainObject(settings) ? settings : {} as Partial<Settings>;
+    if (!isPlainObject(shortcuts) || !sameShortcuts(shortcuts as Shortcuts, expected)) {
+      throw new Error('Shortcuts changed since the reset');
+    }
+    await storage.setLocal({ settings: previous === undefined ? rest : { ...rest, shortcuts: previous } });
+  });
+  settingsLock = task.catch(() => undefined);
+  return task;
+}
+
 // --- Initialization ---
 
 export async function initStorage(): Promise<void> {

@@ -17,6 +17,7 @@ vi.mock('./snoozeLogic', () => ({
   clearAllSnoozedTabs: vi.fn(),
   getSettings: vi.fn(),
   setSettings: vi.fn(),
+  restoreShortcuts: vi.fn(),
   importTabs: vi.fn(),
   getExportData: vi.fn(),
   reinsertSnoozedItems: vi.fn(),

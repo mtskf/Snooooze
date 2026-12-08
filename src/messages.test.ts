@@ -382,6 +382,16 @@ describe('messages', () => {
       expect(result).toEqual({ success: true, previous: { 'start-day': '8:00 AM' } });
     });
 
+    it('dispatches restoreShortcuts to the handler with previous and expected', async () => {
+      const mockService = { restoreShortcuts: vi.fn().mockResolvedValue(undefined) };
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, previous: { tomorrow: ['Y'] }, expected: { tomorrow: ['T'] } };
+
+      const result = await dispatchMessage(request as never, mockService as never);
+
+      expect(mockService.restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['Y'] }, { tomorrow: ['T'] });
+      expect(result).toEqual({ success: true });
+    });
+
     it('throws error for invalid request', async () => {
       await expect(
         dispatchMessage({ action: 'invalid' } as never, {} as never)

@@ -229,6 +229,17 @@ export interface SetSettingsRequest {
 }
 
 /**
+ * Request: Undo the shortcut reset (only if the shortcuts still equal `expected`)
+ */
+export interface RestoreShortcutsRequest {
+  action: 'restoreShortcuts';
+  /** The stored shortcuts field to put back; absent means it was not stored */
+  previous?: Record<string, string[]>;
+  /** What the reset wrote */
+  expected: Record<string, string[]>;
+}
+
+/**
  * Request: Snooze a tab
  */
 export interface SnoozeRequest {
@@ -304,6 +315,7 @@ export type MessageRequest =
   | GetSnoozedTabsV2Request
   | GetSettingsRequest
   | SetSettingsRequest
+  | RestoreShortcutsRequest
   | SnoozeRequest
   | RemoveSnoozedTabRequest
   | RemoveWindowGroupRequest

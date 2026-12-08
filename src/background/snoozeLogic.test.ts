@@ -9,6 +9,7 @@ import {
   removeWindowGroup,
   getSettings,
   setSettings,
+  restoreShortcuts,
   importTabs,
   MAX_IMPORT_ITEMS,
   getExportData,
@@ -318,6 +319,54 @@ describe('snoozeLogic.js (V2)', () => {
             expect(settings.timezone).toBe('Mock/Zone');
 
 
+        });
+    });
+
+    describe('restoreShortcuts', () => {
+        const defaults = { tomorrow: ['T'], 'in-a-week': ['W'] };
+        // Storage that returns what was last written
+        let saved: Record<string, unknown>;
+        beforeEach(() => {
+            chromeMock.storage.local.get.mockImplementation(async () => saved);
+            chromeMock.storage.local.set.mockImplementation(async (v: Record<string, unknown>) => { saved = { ...saved, ...v }; });
+        });
+
+        test('a reset and its undo from a sparse field leave exactly the sparse field', async () => {
+            saved = { settings: { appearance: 'vivid', shortcuts: { tomorrow: ['Y'] } } };
+
+            const previous = await setSettings({ shortcuts: defaults });
+            await restoreShortcuts(previous.shortcuts, defaults);
+
+            // Only the sparse field is stored again: no default action is pinned
+            expect(saved.settings).toMatchObject({ appearance: 'vivid', shortcuts: { tomorrow: ['Y'] } });
+            expect((saved.settings as { shortcuts: object }).shortcuts).toEqual({ tomorrow: ['Y'] });
+        });
+
+        test('removes the field when none was stored', async () => {
+            saved = { settings: { appearance: 'vivid' } };
+
+            const previous = await setSettings({ shortcuts: defaults });
+            await restoreShortcuts(previous.shortcuts, defaults);
+
+            expect(saved.settings).toMatchObject({ appearance: 'vivid' });
+            expect(saved.settings).not.toHaveProperty('shortcuts');
+        });
+
+        test('refuses, writing nothing, when the shortcuts changed since the reset', async () => {
+            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
+            const previous = await setSettings({ shortcuts: defaults });
+            await setSettings({ shortcuts: { 'in-a-week': ['Y'] } });
+            chromeMock.storage.local.set.mockClear();
+
+            await expect(restoreShortcuts(previous.shortcuts, defaults)).rejects.toThrow('Shortcuts changed since the reset');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+        });
+
+        test('a failed read writes nothing', async () => {
+            chromeMock.storage.local.get.mockRejectedValue(new Error('read failed'));
+
+            await expect(restoreShortcuts({ tomorrow: ['Y'] }, defaults)).rejects.toThrow('read failed');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
     });
 

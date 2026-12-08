@@ -30,6 +30,7 @@ export const MESSAGE_ACTIONS = {
   GET_SNOOZED_TABS_V2: 'getSnoozedTabsV2',
   GET_SETTINGS: 'getSettings',
   SET_SETTINGS: 'setSettings',
+  RESTORE_SHORTCUTS: 'restoreShortcuts',
   SNOOZE: 'snooze',
   REMOVE_SNOOZED_TAB: 'removeSnoozedTab',
   CLEAR_ALL_SNOOZED_TABS: 'clearAllSnoozedTabs',
@@ -74,6 +75,12 @@ export function validateMessageRequest(request: unknown): ValidationResult {
     case MESSAGE_ACTIONS.SET_SETTINGS:
       if (!req.data || typeof req.data !== 'object') {
         errors.push('setSettings requires data object');
+      }
+      break;
+
+    case MESSAGE_ACTIONS.RESTORE_SHORTCUTS:
+      if (!req.expected || typeof req.expected !== 'object') {
+        errors.push('restoreShortcuts requires expected object');
       }
       break;
 
@@ -171,6 +178,7 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<Partial<Settings>>;
+  restoreShortcuts: (previous: Record<string, string[]> | undefined, expected: Record<string, string[]>) => Promise<void>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
@@ -200,6 +208,12 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
     const req = request as unknown as { data: Partial<Settings> };
     // previous: the stored values this write replaced, for an Undo
     return { success: true, previous: await setSettings(req.data) };
+  },
+
+  [MESSAGE_ACTIONS.RESTORE_SHORTCUTS]: async (request, { restoreShortcuts }) => {
+    const req = request as unknown as { previous?: Record<string, string[]>; expected: Record<string, string[]> };
+    await restoreShortcuts(req.previous, req.expected);
+    return { success: true };
   },
 
   [MESSAGE_ACTIONS.SNOOZE]: async (request, { snooze }) => {

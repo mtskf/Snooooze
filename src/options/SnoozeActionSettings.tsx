@@ -10,12 +10,14 @@ interface SnoozeActionSettingsProps {
   settings: Partial<Settings>;
   // Resolves to the stored value the write replaced (undefined if none), or null if saving failed
   updateSetting: (key: keyof Settings, value: Record<string, string[]>) => Promise<{ previous: unknown } | null>;
+  restoreShortcuts: (previous: Record<string, string[]> | undefined, expected: Record<string, string[]>) => Promise<void>;
   appearance?: "default" | "vivid" | "heatmap";
 }
 
 export default function SnoozeActionSettings({
   settings,
   updateSetting,
+  restoreShortcuts,
   appearance = "default",
 }: SnoozeActionSettingsProps) {
   // Readonly defaults copied to mutable arrays, merged under the user's own
@@ -33,15 +35,16 @@ export default function SnoozeActionSettings({
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          // Applied at once; Undo writes back what storage held (a compensating action, not a deferred commit).
-          // Undo is offered only once the reset is saved: a failed save already put the old shortcuts back.
+          // Applied at once. Undo restores the stored field exactly, and only if nothing changed it since
+          // (restoreShortcuts): a merge would pin every default, and could clash with a later edit.
+          // Offered only once the reset is saved: a failed save already put the old shortcuts back.
           onClick={async () => {
-            const saved = await updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS));
+            const defaults = toMutable(DEFAULT_SHORTCUTS);
+            const saved = await updateSetting("shortcuts", defaults);
             if (!saved) return;
-            // Nothing stored means the defaults were in effect
-            const previous = (saved.previous ?? toMutable(DEFAULT_SHORTCUTS)) as Record<string, string[]>;
+            const previous = saved.previous as Record<string, string[]> | undefined;
             toast("Shortcuts reset to default", {
-              action: { label: "Undo", onClick: () => updateSetting("shortcuts", previous) },
+              action: { label: "Undo", onClick: () => restoreShortcuts(previous, defaults) },
             });
           }}
         >

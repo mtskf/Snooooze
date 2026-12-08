@@ -227,6 +227,16 @@ export default function Options() {
     }
   };
 
+  // Undo of the shortcut reset. Not optimistic: the screen follows storage.onChanged once it is written
+  const restoreShortcuts = async (previous: Record<string, string[]> | undefined, expected: Record<string, string[]>) => {
+    try {
+      await sendMessage(MESSAGE_ACTIONS.RESTORE_SHORTCUTS, { previous, expected });
+    } catch (error) {
+      console.error('Failed to restore shortcuts:', error);
+      toast.error("Couldn't undo the reset");
+    }
+  };
+
   const executeDeleteTab = useCallback(
     (tab: SnoozedItemV2) => sendMessage(MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, { tab }),
     []
@@ -584,6 +594,7 @@ export default function Options() {
                 <SnoozeActionSettings
                   settings={settings}
                   updateSetting={updateSetting}
+                  restoreShortcuts={restoreShortcuts}
                   appearance={settings.appearance || "default"}
                 />
               </div>
