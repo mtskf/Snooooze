@@ -271,8 +271,9 @@ describe('timeUtils', () => {
       }
     });
 
-    it('keeps Tomorrow on today while start-day is still ahead, even when the host clock is in a gap', async () => {
-      // Host New York reads 2026-03-08 02:15Z as 03:15 EDT (its own gap); UTC still reads 02:15.
+    it('keeps Tomorrow on today while start-day is still ahead, even when the settings wall time is absent on the host', async () => {
+      // UTC reads 2026-03-08 02:15 at that instant. As a host-local New York Date that wall time
+      // falls in the host's gap and becomes 03:15, past start-day.
       vi.stubEnv('TZ', 'America/New_York');
       getStorageMock().mockResolvedValue({ settings: { timezone: 'UTC', 'start-day': '2:30 AM' } });
       vi.setSystemTime(Date.UTC(2026, 2, 8, 2, 15));
