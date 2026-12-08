@@ -444,7 +444,7 @@ export default function Popup() {
     <div className="w-[350px] bg-background text-foreground min-h-[500px] flex flex-col relative">
       {/* Loading Overlay */}
       {isSnoozing && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm">
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-xs">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <span className="mt-2 text-sm text-muted-foreground">Snoozing...</span>
         </div>
@@ -521,8 +521,8 @@ export default function Popup() {
           // No exit animation: while it ran, Radix kept the calendar mounted, so Enter on
           // the still-focused day could snooze after Escape, a second Escape was eaten, and
           // the fading backdrop swallowed clicks.
-          overlayClassName="data-[state=closed]:!animate-none"
-          className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:!animate-none"
+          overlayClassName="data-[state=closed]:animate-none!"
+          className="w-auto max-w-none gap-0 p-0 bg-popover rounded-lg border-border data-[state=closed]:animate-none!"
         >
           <DialogTitle className="sr-only">Pick a date</DialogTitle>
           {/* Native select: a Radix Select would open a second layer inside the dialog and
@@ -535,7 +535,7 @@ export default function Popup() {
               id="repeat-choice"
               value={repeatChoice}
               onChange={(e) => setRepeatChoice(e.target.value as RepeatChoice)}
-              className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
             >
               {REPEAT_CHOICES.map(({ value, label }) => (
                 <option key={value} value={value}>{label}</option>
