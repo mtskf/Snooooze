@@ -193,6 +193,131 @@ describe('timeUtils', () => {
     });
   });
 
+  // Node re-reads TZ when it is assigned, so one test can play several hosts.
+  describe('getTime on hosts in other timezones', () => {
+    const HOSTS = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Australia/Melbourne', 'Asia/Kolkata'];
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    // Settings zone New York; "Tomorrow" lands on a DST change day. Expected = what Pick Date
+    // gives for that date (wallTimeToInstant), whose rule is pinned literally below.
+    it.each([
+      ['a fold (01:30 repeats)', '1:30 AM', Date.UTC(2026, 9, 31, 14, 0), [2026, 11, 1, 90], Date.UTC(2026, 10, 1, 5, 30)],
+      ['a gap (02:30 is skipped)', '2:30 AM', Date.UTC(2026, 2, 7, 15, 0), [2026, 3, 8, 150], Date.UTC(2026, 2, 8, 7, 30)],
+    ] as const)('gives Tomorrow the Pick Date instant across %s', async (_label, startDay, now, [y, m, d, minute], expected) => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'America/New_York', 'start-day': startDay } });
+      vi.setSystemTime(now);
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        const result = await getTime('tomorrow');
+        expect({ host, at: result!.getTime() }).toEqual({ host, at: expected });
+        expect(result!.getTime()).toBe(wallTimeToInstant(y, m, d, minute, 'America/New_York'));
+      }
+    });
+
+    // Each preset landing on a DST change day, with a literal instant. Wall times that fall in
+    // the New York gap (2026-03-08 02:30) are shifted forward to 03:30 EDT (07:30Z).
+    it.each([
+      ['this-evening', {}, Date.UTC(2026, 2, 8, 5, 30), Date.UTC(2026, 2, 8, 7, 30)],
+      ['this-weekend', { 'weekend-begin': 0 }, Date.UTC(2026, 2, 7, 15, 0), Date.UTC(2026, 2, 8, 7, 30)],
+      ['next-monday', {}, Date.UTC(2026, 2, 5, 15, 0), Date.UTC(2026, 2, 9, 6, 30)],
+      ['in-a-week', {}, Date.UTC(2026, 2, 1, 15, 0), Date.UTC(2026, 2, 8, 7, 30)],
+      ['in-a-month', {}, Date.UTC(2026, 1, 8, 15, 0), Date.UTC(2026, 2, 8, 7, 30)],
+    ] as const)('gives %s the same literal instant on any host', async (preset, extra, now, expected) => {
+      getStorageMock().mockResolvedValue({
+        settings: { timezone: 'America/New_York', 'start-day': '2:30 AM', 'end-day': '2:30 AM', ...extra },
+      });
+      vi.setSystemTime(now);
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        expect({ host, at: (await getTime(preset))!.getTime() }).toEqual({ host, at: expected });
+      }
+    });
+
+    it('gives next-monday the same literal instant on any host across a Monday gap', async () => {
+      // Tehran skipped 00:00-00:59 on Monday 2021-03-22: 00:30 is shifted to 01:30 +0430 (21:00Z).
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Asia/Tehran', 'start-day': '12:30 AM' } });
+      vi.setSystemTime(Date.UTC(2021, 2, 19, 8, 0)); // Friday
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        expect({ host, at: (await getTime('next-monday'))!.getTime() }).toEqual({ host, at: Date.UTC(2021, 2, 21, 21, 0) });
+      }
+    });
+
+    it('takes the earlier reading when a preset lands in a fold', async () => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '2:30 AM' } });
+      vi.setSystemTime(Date.UTC(2026, 2, 29, 3, 0)); // Sun 2026-03-29; 02:30 repeats on 04-05
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        expect({ host, at: (await getTime('in-a-week'))!.getTime() }).toEqual({ host, at: Date.UTC(2026, 3, 4, 15, 30) });
+      }
+    });
+
+    it('moves Tomorrow to the next day once today\'s start-day instant has passed, even inside a fold', async () => {
+      // 02:15 AEST, the second pass through the repeated hour: the wall clock is before 02:30,
+      // but 02:30 (earlier reading, 15:30Z) is already 45 minutes past.
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '2:30 AM' } });
+      vi.setSystemTime(Date.UTC(2026, 3, 4, 16, 15));
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        expect({ host, at: (await getTime('tomorrow'))!.getTime() }).toEqual({ host, at: Date.UTC(2026, 3, 5, 16, 30) });
+      }
+    });
+
+    it('keeps Tomorrow on today while start-day is still ahead, even when the settings wall time is absent on the host', async () => {
+      // UTC reads 2026-03-08 02:15 at that instant. As a host-local New York Date that wall time
+      // falls in the host's gap and becomes 03:15, past start-day.
+      vi.stubEnv('TZ', 'America/New_York');
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'UTC', 'start-day': '2:30 AM' } });
+      vi.setSystemTime(Date.UTC(2026, 2, 8, 2, 15));
+
+      expect((await getTime('tomorrow'))!.getTime()).toBe(Date.UTC(2026, 2, 8, 2, 30));
+    });
+  });
+
+  describe('getTime with an unknown option', () => {
+    it('returns now, even inside a fold', async () => {
+      // 01:30 EST, the second pass through New York's repeated hour
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'America/New_York' } });
+      vi.stubEnv('TZ', 'UTC');
+      vi.setSystemTime(Date.UTC(2026, 10, 1, 6, 30));
+
+      const result = await getTime('not-an-option');
+      vi.unstubAllEnvs();
+
+      expect(result!.getTime()).toBe(Date.UTC(2026, 10, 1, 6, 30));
+    });
+  });
+
+  describe('getTime in-a-month', () => {
+    it.each([
+      ['a non-leap February', Date.UTC(2026, 0, 31, 10), Date.UTC(2026, 1, 28, 8)],
+      ['a leap February', Date.UTC(2024, 0, 31, 10), Date.UTC(2024, 1, 29, 8)],
+      ['the next year', Date.UTC(2026, 11, 31, 10), Date.UTC(2027, 0, 31, 8)],
+    ])('clamps to the last day of the month (%s)', async (_label, now, expected) => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'UTC' } });
+      vi.setSystemTime(now);
+
+      expect((await getTime('in-a-month'))!.getTime()).toBe(expected);
+    });
+  });
+
+  describe('getTime with a corrupt weekend-begin', () => {
+    it.each(['garbage', 2.5, 7, -1, null])('uses the default Saturday for %s', async (value) => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'UTC', 'weekend-begin': value } });
+      vi.setSystemTime(Date.UTC(2026, 2, 4, 10)); // Wednesday
+
+      expect((await getTime('this-weekend'))!.getTime()).toBe(Date.UTC(2026, 2, 7, 8));
+    });
+  });
+
   describe('resolveTimezone', () => {
     const systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

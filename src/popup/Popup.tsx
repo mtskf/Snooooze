@@ -5,8 +5,7 @@ import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { getTime, minutesOfDay, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant } from "@/utils/timeUtils";
-import { toZonedTime } from "date-fns-tz";
+import { getTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
 import { Settings as SettingsIcon, Inbox, Loader2 } from "lucide-react";
 import type { Repeat, Settings } from "@/types";
 
@@ -117,13 +116,14 @@ export default function Popup() {
 
 
   // Compute display items with visibility and dynamic labels.
-  // Wall-clock fields of zonedNow are the current time in the user's timezone.
-  const zonedNow = toZonedTime(Date.now(), timezone);
-  // Compare hours and minutes: with start-day at 8:30, 8:15 is still early morning.
-  const nowMinutes = minutesOfDay(zonedNow);
-  const isEarlyMorning = nowMinutes < startDay;
-  const isPastEndDay = nowMinutes >= endDay;
-  const currentDay = zonedNow.getDay();
+  // Today's wall date in the user's timezone (a UTC midnight), and the same tests getTime
+  // uses, so a label never promises a day the snooze won't use: early morning lasts while
+  // today's start-day is still ahead (with start-day at 8:30, 8:15 still counts).
+  const now = Date.now();
+  const wallDate = wallToday(now, timezone);
+  const isEarlyMorning = instantOn(wallDate, startDay, timezone) > now;
+  const isPastEndDay = instantOn(wallDate, endDay, timezone) <= now;
+  const currentDay = new Date(wallDate).getUTCDay();
   const isWeekend = currentDay === 0 || currentDay === 6; // Sunday (0) or Saturday (6)
 
   const colors = getColorScheme(appearance);
@@ -192,7 +192,8 @@ export default function Popup() {
   const isPastPick = (day: Date) => startDayOn(day) <= Date.now();
 
   // Today's wall date in the user's timezone, in the calendar's local-midnight form.
-  const today = new Date(zonedNow.getFullYear(), zonedNow.getMonth(), zonedNow.getDate());
+  const wallDay = new Date(wallDate);
+  const today = new Date(wallDay.getUTCFullYear(), wallDay.getUTCMonth(), wallDay.getUTCDate());
 
   // Open the calendar on the month holding the first pickable day. On the last
   // day of a month after start-day, the current month has none, and the
