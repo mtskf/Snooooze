@@ -1,0 +1,34 @@
+<!doctype html>
+<!--
+  Chrome Web Store marquee promo tile (docs/store/marquee-1400x560.png, 1400x560).
+  It is the small promo tile (#promo in slides.html) at twice the size, so keep the
+  two in step. Rebuild from the repo root with chrome-headless-shell (full Chrome's
+  --screenshot crops the viewport and hangs):
+
+    "$HEADLESS_SHELL" --hide-scrollbars --force-device-scale-factor=1 \
+      --window-size=1400,560 --screenshot=docs/store/marquee-1400x560.png \
+      "file://$PWD/scripts/store-assets/marquee.html"
+
+  Colours follow the site (docs/landing.css) and slides.html.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1400px; height: 560px; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px;
+    background: radial-gradient(2400px 1400px at 85% 10%, #0f2333 0%, #090c11 60%);
+    color: #eef1f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  img { width: 600px; }
+  p { font-size: 44px; color: #98a2b3; letter-spacing: 0.01em; }
+</style>
+</head>
+<body>
+  <img src="../../docs/assets/logo.svg" alt="Snooooze">
+  <p>Snooze tabs. Reopen later.</p>
+</body>
+</html>

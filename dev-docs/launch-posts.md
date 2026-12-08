@@ -44,6 +44,7 @@ All from `docs/store/`, the same files as the store listing.
 | `screenshot-4-settings.png` | Settings: times and keys |
 | `screenshot-5-themes.png` | The three colour themes |
 | `promo-tile-440x280.png` | Promo tile |
+| `marquee-1400x560.png` | Marquee promo tile (the promo tile at twice the size) |
 
 ## Before posting
 
