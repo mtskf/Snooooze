@@ -1,5 +1,3 @@
-import { toZonedTime, fromZonedTime } from "date-fns-tz";
-import { addMonths } from "date-fns";
 import { DEFAULT_SETTINGS } from "./constants";
 import { getSettingsWithDefaults } from "./settingsHelper";
 import type { Repeat } from "../types";
@@ -34,6 +32,7 @@ export function resolveTimezone(timezone: unknown): string {
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 
 export async function getTime(timeName: TimeName | string): Promise<Date | undefined> {
   const now = Date.now();
@@ -48,50 +47,51 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
   const settings = await getSettingsWithDefaults();
   const timezone = resolveTimezone(settings.timezone);
 
-  // A Date whose local fields read the wall clock in `timezone`. The day arithmetic
-  // below works on those fields; fromZonedTime turns the result back into an instant.
-  const zonedNow = toZonedTime(now, timezone);
+  // Wall date and time in `timezone`, never read through host-zone Date fields (ADR-034).
+  // `today` is that calendar date as a UTC midnight, so day arithmetic and weekdays use
+  // UTC fields; wallTimeToInstant turns the chosen date and minute into an instant.
+  const wall = wallFields(now, timezone);
+  const today = Date.UTC(wall.year, wall.month - 1, wall.day);
+  const weekday = new Date(today).getUTCDay();
   const startDay = settingMinutes(settings["start-day"], "start-day");
-  let result = atMinutes(zonedNow, startDay);
+  let minute = startDay;
+  let date = today;
 
   switch (timeName) {
     case "this-evening":
       // Visibility is the Popup's job: it hides this option once end-day has passed.
-      result = atMinutes(zonedNow, settingMinutes(settings["end-day"], "end-day"));
+      minute = settingMinutes(settings["end-day"], "end-day");
       break;
     case "tomorrow":
       // Early morning exception: before today's start-day, "Tomorrow" is this morning.
-      if (minutesOfDay(zonedNow) >= startDay) result.setDate(result.getDate() + 1);
+      if (wall.hour * 60 + wall.minute >= startDay) date += DAY_MS;
       break;
     case "this-weekend":
-      result.setDate(result.getDate() + daysToNextDay(result.getDay(), settings["weekend-begin"]));
+      date += daysToNextDay(weekday, settings["weekend-begin"]) * DAY_MS;
       break;
     case "next-monday":
-      result.setDate(result.getDate() + daysToNextDay(result.getDay(), 1));
+      date += daysToNextDay(weekday, 1) * DAY_MS;
       break;
     case "in-a-week":
-      result.setDate(result.getDate() + 7);
+      date += 7 * DAY_MS;
       break;
-    case "in-a-month":
-      result = addMonths(result, 1);
+    case "in-a-month": {
+      // Same day next month, clamped to its last day (Jan 31 -> Feb 28/29).
+      const lastDay = new Date(Date.UTC(wall.year, wall.month + 1, 0)).getUTCDate();
+      date = Date.UTC(wall.year, wall.month, Math.min(wall.day, lastDay));
       break;
+    }
     default:
-      result = zonedNow;
+      return new Date(now);
   }
 
-  return fromZonedTime(result, timezone);
+  const d = new Date(date);
+  return new Date(wallTimeToInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), minute, timezone));
 }
 
 /** Minutes since midnight shown by a Date's local fields. */
 export function minutesOfDay(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
-}
-
-/** A copy of `date` on the same local day, at `minutes` since midnight. */
-function atMinutes(date: Date, minutes: number): Date {
-  const result = new Date(date);
-  result.setHours(0, minutes, 0, 0);
-  return result;
 }
 
 function daysToNextDay(currentDay: number, nextDay: number): number {
@@ -132,11 +132,10 @@ export function settingMinutes(timeStr: unknown, key: TimeSettingKey): number {
   return hour * 60 + minute;
 }
 
-// Repeat and Pick Date read wall time through Intl with an explicit timeZone and never through
-// host-zone Date fields: date-fns-tz's fromZonedTime resolves DST folds and gaps differently
+// Presets, Repeat and Pick Date read wall time through Intl with an explicit timeZone and never
+// through host-zone Date fields: date-fns-tz's fromZonedTime resolves DST folds and gaps differently
 // depending on the host zone (ADR-034).
 
-const DAY_MS = 86_400_000;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 /** Wall-clock fields of instant `t` in `timezone`. */

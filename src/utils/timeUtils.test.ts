@@ -193,6 +193,48 @@ describe('timeUtils', () => {
     });
   });
 
+  // Node re-reads TZ when it is assigned, so one test can play several hosts.
+  describe('getTime on hosts in other timezones', () => {
+    const HOSTS = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Australia/Melbourne', 'Asia/Kolkata'];
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    // Settings zone New York; "Tomorrow" lands on a DST change day. Expected = what Pick Date
+    // gives for that date (wallTimeToInstant), whose rule is pinned literally below.
+    it.each([
+      ['a fold (01:30 repeats)', '1:30 AM', Date.UTC(2026, 9, 31, 14, 0), [2026, 11, 1, 90], Date.UTC(2026, 10, 1, 5, 30)],
+      ['a gap (02:30 is skipped)', '2:30 AM', Date.UTC(2026, 2, 7, 15, 0), [2026, 3, 8, 150], Date.UTC(2026, 2, 8, 7, 30)],
+    ] as const)('gives Tomorrow the Pick Date instant across %s', async (_label, startDay, now, [y, m, d, minute], expected) => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'America/New_York', 'start-day': startDay } });
+      vi.setSystemTime(now);
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        const result = await getTime('tomorrow');
+        expect({ host, at: result!.getTime() }).toEqual({ host, at: expected });
+        expect(result!.getTime()).toBe(wallTimeToInstant(y, m, d, minute, 'America/New_York'));
+      }
+    });
+
+    it('computes every preset the same on any host', async () => {
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '2:30 AM' } });
+      vi.setSystemTime(Date.UTC(2026, 2, 29, 3, 0)); // Sun 2026-03-29 14:00 AEDT; 02:30 repeats on 04-05
+      const presets = ['this-evening', 'tomorrow', 'this-weekend', 'next-monday', 'in-a-week', 'in-a-month'];
+
+      vi.stubEnv('TZ', 'UTC');
+      const reference = await Promise.all(presets.map(async (p) => (await getTime(p))!.getTime()));
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        const results = await Promise.all(presets.map(async (p) => (await getTime(p))!.getTime()));
+        expect({ host, results }).toEqual({ host, results: reference });
+      }
+      // In a week lands in the fold: the earlier reading, 02:30 AEDT
+      expect(reference[4]).toBe(Date.UTC(2026, 3, 4, 15, 30));
+    });
+  });
+
   describe('resolveTimezone', () => {
     const systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
