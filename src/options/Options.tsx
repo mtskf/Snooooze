@@ -41,6 +41,7 @@ import { StorageService } from "@/utils/StorageService";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
 import { storage, commands } from "@/utils/ChromeApi";
 import FailedTabsDialog from "./FailedTabsDialog";
+import ConfirmDialog from "./ConfirmDialog";
 import ReviewPrompt from "./ReviewPrompt";
 import WelcomeCard from "./WelcomeCard";
 import { clearAllSnoozedTabs, exportSnoozedTabs } from "./dataActions";
@@ -57,6 +58,14 @@ interface FailedTab {
   url: string;
   title?: string;
   favicon?: string;
+}
+
+const tabs = (n: number) => `${n} ${n === 1 ? "tab" : "tabs"}`;
+
+interface PendingImport {
+  rawData: unknown;
+  addedCount: number;
+  dueCount: number;
 }
 
 const tabFromHash = () => (window.location.hash === "#settings" ? "settings" : "snoozed-tabs");
@@ -76,8 +85,15 @@ export default function Options() {
     () => new URLSearchParams(window.location.search).has("welcome")
   );
 
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  // Set by the dry run; the dialog states what the file will do before anything is imported
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const [importConfirmOpen, setImportConfirmOpen] = useState(false);
+
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const importButtonRef = React.useRef<HTMLButtonElement>(null);
+  const deleteAllButtonRef = React.useRef<HTMLButtonElement>(null);
   const tabListRef = React.useRef<HTMLDivElement>(null);
 
   // Prompts sit just above the tabs, so when one closes, keyboard focus carries on from the selected tab
@@ -251,45 +267,44 @@ export default function Options() {
   // Import from JSON (V1/V2 format, merged with existing data via background)
   const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    // Reset now so picking the same file again fires change; the File stays readable
+    event.target.value = "";
     if (!file) return;
 
     try {
       // Read raw JSON (no validation, background handles it)
       const rawData = await StorageService.readJsonFile(file);
 
-      // Dry run first: the confirm states what the file will do, including how many tabs open right away
+      // Dry run first: the dialog states what the file will do, including how many tabs open right away
       const preview = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData, dryRun: true }) as ImportTabsResponse;
-      if (!preview.success || !preview.addedCount) {
-        alert(preview.success ? "No tabs to import." : `Import failed: ${preview.error}`);
-        event.target.value = "";
-        return;
-      }
-
-      const dueNote = preview.dueCount
-        ? ` ${preview.dueCount} of them are already due and will open within a minute.`
-        : "";
-      const confirmed = confirm(
-        `Add ${preview.addedCount} tabs to your snoozed tabs?${dueNote}`
-      );
-
-      if (!confirmed) {
-        event.target.value = ""; // Clear file input on cancel
-        return;
-      }
-
-      // Send to background for validation, migration, and merge
-      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as ImportTabsResponse;
-
-      if (result.success) {
-        alert(`Imported ${result.addedCount} tabs successfully!`);
+      if (!preview.success) {
+        toast.error(`Import failed: ${preview.error}`);
+      } else if (!preview.addedCount) {
+        toast("No tabs to import.");
       } else {
-        alert(`Import failed: ${result.error}`);
+        setPendingImport({ rawData, addedCount: preview.addedCount, dueCount: preview.dueCount ?? 0 });
+        setImportConfirmOpen(true);
       }
     } catch (error) {
       console.error(error);
-      alert(`Failed to import: ${(error as Error).message || "Invalid JSON file."}`);
+      toast.error(`Failed to import: ${(error as Error).message || "Invalid JSON file."}`);
     }
-    event.target.value = ""; // Reset file input
+  };
+
+  const confirmImport = async () => {
+    if (!pendingImport) return;
+    try {
+      // Send to background for validation, migration, and merge
+      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: pendingImport.rawData }) as ImportTabsResponse;
+      if (result.success) {
+        toast.success(`Imported ${tabs(result.addedCount)}`);
+      } else {
+        toast.error(`Import failed: ${result.error}`);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error(`Failed to import: ${(error as Error).message || "Invalid JSON file."}`);
+    }
   };
 
   // Filter V2 data using selector
@@ -355,7 +370,7 @@ export default function Options() {
 
   // "/" jumps to search, unless the user is typing somewhere or a dialog is open
   useEffect(() => {
-    if (activeTab !== "snoozed-tabs" || failedTabsDialogOpen) return;
+    if (activeTab !== "snoozed-tabs" || failedTabsDialogOpen || deleteAllOpen || importConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -365,7 +380,7 @@ export default function Options() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, failedTabsDialogOpen]);
+  }, [activeTab, failedTabsDialogOpen, deleteAllOpen, importConfirmOpen]);
 
   return (
     <div className="w-[672px] mx-auto py-8">
@@ -463,6 +478,7 @@ export default function Options() {
                     Export
                   </Button>
                   <Button
+                    ref={importButtonRef}
                     variant="secondary"
                     size="xs"
                     className="h-7 text-[10px]"
@@ -481,6 +497,7 @@ export default function Options() {
 
                   {tabCount > 0 && (
                     <Button
+                      ref={deleteAllButtonRef}
                       className={cn(
                         "h-7 text-[10px] px-2",
                         deleteColor
@@ -488,7 +505,7 @@ export default function Options() {
                           : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       )}
                       style={{ backgroundColor: deleteColor }}
-                      onClick={clearAllSnoozedTabs}
+                      onClick={() => setDeleteAllOpen(true)}
                     >
                       <Trash2 className="mr-2 h-3 w-3" />
                       Delete All
@@ -627,6 +644,32 @@ export default function Options() {
         open={failedTabsDialogOpen}
         onOpenChange={setFailedTabsDialogOpen}
         failedTabs={failedTabs}
+      />
+      <ConfirmDialog
+        open={deleteAllOpen}
+        onOpenChange={setDeleteAllOpen}
+        title={tabCount === 1 ? "Delete 1 snoozed tab?" : `Delete all ${tabCount} snoozed tabs?`}
+        description="This can't be undone."
+        confirmLabel="Delete All"
+        destructive
+        onConfirm={async () => {
+          if (await clearAllSnoozedTabs()) searchInputRef.current?.focus();
+        }}
+        // The button is gone once the list is empty
+        returnFocus={() => (deleteAllButtonRef.current ?? searchInputRef.current)?.focus()}
+      />
+      <ConfirmDialog
+        open={importConfirmOpen}
+        onOpenChange={setImportConfirmOpen}
+        title={`Add ${tabs(pendingImport?.addedCount ?? 0)} to your snoozed tabs?`}
+        description={
+          pendingImport?.dueCount
+            ? `${pendingImport.dueCount} of them are already due and will open within a minute.`
+            : undefined
+        }
+        confirmLabel="Import"
+        onConfirm={confirmImport}
+        returnFocus={() => importButtonRef.current?.focus()}
       />
       <Toaster position="top-center" />
     </div>

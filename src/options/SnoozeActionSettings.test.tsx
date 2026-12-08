@@ -2,10 +2,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import SnoozeActionSettings from './SnoozeActionSettings';
 import { DEFAULT_SHORTCUTS } from '@/utils/constants';
+import { toast } from 'sonner';
 
-declare const global: typeof globalThis & {
-  confirm: ReturnType<typeof vi.fn>;
-};
+vi.mock('sonner', () => ({ toast: vi.fn() }));
 
 // Mock ShortcutEditor since it's a complex child component
 vi.mock('./ShortcutEditor', () => ({
@@ -37,29 +36,24 @@ describe('SnoozeActionSettings', () => {
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
 
-  it('calls updateSetting with defaults when reset is confirmed', () => {
-    const settings = { shortcuts: { 'test': ['custom'] } };
+  it('resets to defaults at once and offers Undo that restores the previous shortcuts', () => {
+    const settings = { shortcuts: { 'tomorrow': ['custom'] } };
     const updateSetting = vi.fn();
-    global.confirm = vi.fn(() => true);
-
     render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
 
     fireEvent.click(screen.getByText('Reset default'));
 
-    expect(global.confirm).toHaveBeenCalled();
+    expect(updateSetting).toHaveBeenCalledTimes(1);
     expect(updateSetting).toHaveBeenCalledWith('shortcuts', DEFAULT_SHORTCUTS);
-  });
+    expect(toast).toHaveBeenCalledWith(
+      'Shortcuts reset to default',
+      { action: { label: 'Undo', onClick: expect.any(Function) } }
+    );
 
-  it('does not call updateSetting when reset is cancelled', () => {
-    const settings = { shortcuts: {} };
-    const updateSetting = vi.fn();
-    global.confirm = vi.fn(() => false);
+    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    action.onClick();
 
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
-
-    fireEvent.click(screen.getByText('Reset default'));
-
-    expect(updateSetting).not.toHaveBeenCalled();
+    expect(updateSetting).toHaveBeenLastCalledWith('shortcuts', { ...DEFAULT_SHORTCUTS, tomorrow: ['custom'] });
   });
 
   it('correctly passes updates from ShortcutEditor', () => {

@@ -131,7 +131,7 @@ Saving: the options page sends only the changed field (`setSettings`), and for s
 - Regenerate UUIDs on collision
 - Always sanitized (`sanitizeSnoozedTabsV2`): drops invalid items and non-restorable URLs, rebuilds each kept item from its known fields (`normalizeItem`: unknown fields and wrongly typed optional fields are dropped, title is capped, an invalid `repeat` is dropped and the tab kept as a one-shot), rebuilds the schedule
 - Merge with existing data (no overwrite)
-- Capped at `MAX_IMPORT_ITEMS` (1,000) after sanitizing. The options page first sends `importTabs` with `dryRun: true`, which runs the same checks and returns `addedCount` / `dueCount` without saving, and shows those counts in the confirm before the real import
+- Capped at `MAX_IMPORT_ITEMS` (1,000) after sanitizing. The options page first sends `importTabs` with `dryRun: true`, which runs the same checks and returns `addedCount` / `dueCount` without saving, and shows those counts in a confirmation dialog before the real import
 
 ## Concurrency Control
 

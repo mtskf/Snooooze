@@ -1,6 +1,7 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { RotateCcw } from "lucide-react";
+import { toast } from "sonner";
 import ShortcutEditor from "./ShortcutEditor";
 import { DEFAULT_SHORTCUTS } from "@/utils/constants";
 import type { Settings } from "@/types";
@@ -16,6 +17,11 @@ export default function SnoozeActionSettings({
   updateSetting,
   appearance = "default",
 }: SnoozeActionSettingsProps) {
+  // Readonly defaults copied to mutable arrays, merged under the user's own
+  const toMutable = (shortcuts: Record<string, readonly string[]>): Record<string, string[]> =>
+    Object.fromEntries(Object.entries(shortcuts).map(([k, v]) => [k, [...v]]));
+  const shownShortcuts = () => toMutable({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts });
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between mb-2 mt-4">
@@ -26,14 +32,13 @@ export default function SnoozeActionSettings({
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+          // Applied at once; Undo puts the previous shortcuts back (a compensating action, not a deferred commit)
           onClick={() => {
-            if (confirm("Reset all shortcuts to default?")) {
-              // Convert readonly arrays to mutable
-              const mutableShortcuts: Record<string, string[]> = Object.fromEntries(
-                Object.entries(DEFAULT_SHORTCUTS).map(([k, v]) => [k, [...v]])
-              );
-              updateSetting("shortcuts", mutableShortcuts);
-            }
+            const previous = shownShortcuts();
+            updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS));
+            toast("Shortcuts reset to default", {
+              action: { label: "Undo", onClick: () => updateSetting("shortcuts", previous) },
+            });
           }}
         >
           <RotateCcw className="mr-1.5 h-3 w-3" />
@@ -42,9 +47,7 @@ export default function SnoozeActionSettings({
       </div>
 
       <ShortcutEditor
-        shortcuts={Object.fromEntries(
-          Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [k, [...v]])
-        )}
+        shortcuts={shownShortcuts()}
         onUpdate={(newShortcuts) => updateSetting("shortcuts", newShortcuts)}
         appearance={appearance}
       />
