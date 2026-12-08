@@ -128,7 +128,9 @@ export function useKeyboardNavigation({
     }
 
     const binding = bindings.find((b) => holds(b, b.typedKeyOnly ? typed : key));
-    if (binding) {
+    // A held key acts once: after a press that only redrew a stale row, snoozing at the new
+    // time takes a fresh press (SPEC: Restore time on each row)
+    if (binding && !e.repeat) {
       // Use e.shiftKey directly for immediate scope detection
       onActivate(binding.id, e.shiftKey ? "window" : "selected");
     }

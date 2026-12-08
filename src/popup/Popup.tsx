@@ -172,6 +172,12 @@ export default function Popup() {
 
   // The option focused last, or the first one if it has gone
   const tabStop = rows.some((row) => row.id === tabStopId) ? tabStopId : rows[0]?.id;
+  // When the minute redraw removes the focused row (This evening at end-day), focus drops to the
+  // body; hand it to the fallback row so Enter still acts. Focus elsewhere is left alone.
+  useEffect(() => {
+    if (tabStopId === undefined || tabStopId === tabStop || document.activeElement !== document.body) return;
+    optionsRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+  }, [tabStopId, tabStop]);
 
   // Before settings load, no key acts
   const keyOrDefault = (id: string, fallback: string) => {

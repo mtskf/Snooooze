@@ -795,6 +795,52 @@ describe('Popup', () => {
       });
     });
 
+    it('needs a fresh press to snooze after a press that only redrew a stale row', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 8, 29, 30), { 'start-day': '8:30 AM', timezone: 'UTC' });
+      vi.setSystemTime(Date.UTC(2026, 0, 5, 8, 30)); // This morning has passed; no redraw yet
+
+      fireEvent.keyDown(window, { key: 't' }); // redraws: This morning becomes Tomorrow
+      fireEvent.keyDown(window, { key: 't', repeat: true }); // the key is still held
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+      expect(screen.getByText('Tomorrow')).toBeInTheDocument();
+
+      fireEvent.keyUp(window, { key: 't' });
+      fireEvent.keyDown(window, { key: 't' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
+        expect.any(Function)
+      );
+    });
+
+    it('lets a held Enter click an option only once', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 10, 0, 30), { timezone: 'UTC' });
+      const tomorrow = screen.getByRole('button', { name: /Tomorrow/ });
+
+      // fireEvent returns false when the default action (the button's click) was prevented
+      expect(fireEvent.keyDown(tomorrow, { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(tomorrow, { key: 'Enter', repeat: true })).toBe(false);
+    });
+
+    it('moves focus to a surviving option when the minute redraw removes the focused one', async () => {
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
+      act(() => screen.getByRole('button', { name: /This evening/ }).focus());
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+
+      expect(screen.queryByText('This evening')).not.toBeInTheDocument();
+      const laterToday = screen.getByRole('button', { name: /Later today/ });
+      expect(laterToday).toHaveFocus();
+      expect(laterToday.tabIndex).toBe(0);
+    });
+
     it('keeps the remembered Tab stop when the minute redraw drops a row before it', async () => {
       await renderAt('UTC', Date.UTC(2026, 0, 5, 16, 59, 30), { 'end-day': '5:00 PM', timezone: 'UTC' });
       const pickDate = screen.getByRole('button', { name: /Pick Date/ });
