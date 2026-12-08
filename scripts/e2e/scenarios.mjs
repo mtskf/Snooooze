@@ -75,9 +75,12 @@ async function restoreFixture(options, fixtureTabs) {
 // The calendar's controls, found by role, label and text rather than
 // react-day-picker class names, so the same checks hold across its versions.
 const CAL = `document.querySelector('[role="dialog"]')`;
-const calMonth = `${CAL}.querySelector('select:not(#repeat-choice)').value`;
+const calMonthYear = `[...${CAL}.querySelectorAll('select:not(#repeat-choice)')].map((s) => s.value)`;
 const button = (scope, text) => `[...${scope}.querySelectorAll('button')]
   .find((b) => b.textContent.includes(${JSON.stringify(text)}))`;
+// Pick Date shows "at <start-day>" only once settings have loaded; until then the popup
+// ignores a click on it.
+const popupReady = `${button('document', 'Pick Date')}?.textContent.includes('at ')`;
 const settingsTab = `[...document.querySelectorAll('[role="tab"]')]
   .find((t) => t.textContent.includes('Settings'))`;
 
@@ -87,6 +90,7 @@ export default [
     async run({ manifest, open }) {
       const page = await open(manifest.action.default_popup);
       await page.waitFor(has('button[aria-label="Snoozed tabs"]'));
+      await page.waitFor(popupReady);
       await page.screenshot('popup');
     },
   },
@@ -127,12 +131,14 @@ export default [
     },
   },
   {
-    // Pick Date opens the calendar; next month moves its month dropdown, and
-    // picking a day snoozes the fixture, which then shows in the options list.
+    // Pick Date opens the calendar; next month moves both dropdowns one month on,
+    // and picking the 15th snoozes the fixture until start-day (8:00, the
+    // default, in the default system timezone) that day, listed in the options page.
     name: 'pick a date in the popup calendar, then restore',
     async run({ manifest, open }) {
       await withFixture(async (url) => {
         const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
+        await popup.waitFor(popupReady);
         await popup.evaluate(`${button('document', 'Pick Date')}.click()`);
         await popup.waitFor(`${CAL}?.querySelector('table button:not([disabled])') != null`);
         // The calendar takes focus on a day, so arrow keys move through the month at once.
@@ -140,10 +146,11 @@ export default [
           && ${CAL}.contains(document.activeElement)`);
         await popup.screenshot('popup-calendar');
 
-        const month = await popup.evaluate(calMonth);
+        const [month, year] = (await popup.evaluate(calMonthYear)).map(Number);
+        const next = month === 11 ? [0, year + 1] : [month + 1, year];
         await popup.evaluate(`[...${CAL}.querySelectorAll('button')]
           .find((b) => /next month/i.test(b.getAttribute('aria-label') ?? '')).click()`);
-        await popup.waitFor(`${calMonth} !== ${JSON.stringify(month)}`);
+        await popup.waitFor(`${calMonthYear}.join() === ${JSON.stringify(next.join())}`);
 
         // Every day of a later month can be picked; the 15th is never an
         // outside day, so exactly one button has that text.
@@ -152,6 +159,12 @@ export default [
         await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
         await popup.waitFor(`${CAL} === null`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
+        const popTimes = await options.evaluate(`chrome.storage.local.get('snoooze_v2')
+          .then((s) => Object.values(s.snoooze_v2.items).map((i) => i.popTime))`);
+        const expected = new Date(next[1], next[0], 15, 8).getTime();
+        if (popTimes.length !== 1 || popTimes[0] !== expected) {
+          throw new Error(`snoozed until ${popTimes.map((t) => new Date(t).toString())}, expected ${new Date(expected)}`);
+        }
         await options.screenshot('options-snoozed');
         await restoreFixture(options, fixtureTabs);
       });
