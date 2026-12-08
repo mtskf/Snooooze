@@ -348,7 +348,7 @@ export default function Popup() {
       // We use a simple timestamp + random suffix for unique ID
       const groupId =
         targetScope === "window"
-          ? `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+          ? `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
           : null;
 
       // Use allSettled to handle partial failures gracefully
