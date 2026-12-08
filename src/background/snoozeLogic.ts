@@ -967,25 +967,6 @@ async function handleFailedTabs(failedTabs: SnoozedItemV2[]): Promise<void> {
 }
 
 
-async function createTabsInWindow(tabList: SnoozedItemV2[], w: chrome.windows.Window): Promise<{ success: boolean }[]> {
-  const promises = tabList.map((tab) => createTab(tab, w));
-  return Promise.all(promises);
-}
-
-async function createTab(tab: SnoozedItemV2, w: chrome.windows.Window): Promise<{ success: boolean }> {
-  try {
-    await tabs.create({
-      windowId: w.id,
-      url: tab.url,
-      active: false,
-    });
-    return { success: true };
-  } catch (e) {
-    console.error("Tab creation failed:", tab.url, e);
-    return { success: false };
-  }
-}
-
 // Helpers for manual restore
 function getTabsByGroupIdV2(v2Data: StorageV2, groupId: string): SnoozedItemV2[] {
   // Scan items (O(N) but safer than maintaining another index for now)

@@ -33,11 +33,9 @@ describe('ChromeApi', () => {
       },
       notifications: {
         create: vi.fn(),
-        clear: vi.fn(),
       },
       alarms: {
         create: vi.fn(),
-        clear: vi.fn(),
         get: vi.fn(),
       },
       runtime: {
@@ -308,25 +306,6 @@ describe('ChromeApi', () => {
       (chrome.notifications.create as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Notification error'));
 
       await expect(notifications.create('id', { type: 'basic', title: '', message: '', iconUrl: '' })).rejects.toThrow('Failed to create notification');
-    });
-  });
-
-  describe('notifications.clear', () => {
-    it('calls chrome.notifications.clear', async () => {
-      (chrome.notifications.clear as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-
-      const result = await notifications.clear('notification-id');
-
-      expect(chrome.notifications.clear).toHaveBeenCalledWith('notification-id');
-      expect(result).toBe(true);
-    });
-
-    it('returns false on error', async () => {
-      (chrome.notifications.clear as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Clear error'));
-
-      const result = await notifications.clear('id');
-
-      expect(result).toBe(false);
     });
   });
 

@@ -234,18 +234,6 @@ export const notifications = {
       throw new Error(`Failed to create notification: ${(error as Error).message}`);
     }
   },
-
-  /**
-   * Clears a notification
-   */
-  async clear(notificationId: string): Promise<boolean> {
-    try {
-      return await chrome.notifications.clear(notificationId);
-    } catch (error) {
-      console.warn('Notifications.clear failed:', error);
-      return false;
-    }
-  },
 };
 
 /**
@@ -261,18 +249,6 @@ export const alarms = {
     } catch (error) {
       console.error('Alarms.create failed:', error);
       throw new Error(`Failed to create alarm: ${(error as Error).message}`);
-    }
-  },
-
-  /**
-   * Clears an alarm
-   */
-  async clear(name?: string): Promise<boolean> {
-    try {
-      return await chrome.alarms.clear(name);
-    } catch (error) {
-      console.warn('Alarms.clear failed:', error);
-      return false;
     }
   },
 
