@@ -22,6 +22,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TIMEOUT_MS = 30_000;
 const SCENARIO_TIMEOUT_MS = 60_000;
 const BUILD_TIMEOUT_MS = 120_000;
+const TEARDOWN_TIMEOUT_MS = 30_000;
 
 // The tested SHA is part of the result, so a git failure must stop the run.
 // Inherited GIT_* variables (GIT_DIR, GIT_WORK_TREE, ...) are dropped so git
@@ -208,19 +209,19 @@ function deadline(ms, what) {
   return { promise, clear: () => clearTimeout(timer) };
 }
 
-// Runner-owned teardown after each scenario: closes every tab except the ones
-// the browser started with, found through CDP rather than the scenario's page
-// objects, so a half-opened or replaced page cannot slip through. Each call is
-// bounded by the reply timeout; if this fails the run stops.
+// Runner-owned teardown after a passing scenario: closes every tab except the
+// ones the browser started with, found through CDP rather than the scenario's
+// page objects, so a replaced page.close cannot get in the way.
 async function closeScenarioTabs(cdp, keep) {
+  const listed = async (id) => (await cdp.send('Target.getTargets')).targetInfos.some((t) => t.targetId === id);
   const { targetInfos } = await cdp.send('Target.getTargets');
   for (const t of targetInfos) {
     if (t.type !== 'page' || keep.has(t.targetId)) continue;
-    // A tab the scenario just closed can still be listed; if closing fails,
-    // it only counts as closed when Chrome no longer lists it.
+    // A tab the scenario just closed can still be listed for a moment, and
+    // closing it again fails; it counts as closed once Chrome stops listing it.
     await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(async (err) => {
-      const { targetInfos: now } = await cdp.send('Target.getTargets');
-      if (now.some((x) => x.targetId === t.targetId)) throw err;
+      const gone = await waitFor(async () => !(await listed(t.targetId)), 'a closed tab to go', 2000).catch(() => false);
+      if (!gone) throw err;
     });
   }
 }
@@ -266,32 +267,37 @@ async function main() {
     console.log(`Extension: ${baseUrl}`);
     const manifest = JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8'));
 
-    let failed = 0;
-    for (const scenario of scenarios) {
+    // The first failing scenario stops the run: whatever it left behind (tabs,
+    // a still-running body, a dead browser) cannot affect a later scenario,
+    // because none runs, and the browser is shut down below.
+    for (const [i, scenario] of scenarios.entries()) {
       const pages = [];
       const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
       const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
-      let error = null;
+      let cleanup;
       try {
         await Promise.race([exited, cdp.lost, limit.promise, scenario.run(ctx)]);
+        limit.clear();
+        cleanup = deadline(TEARDOWN_TIMEOUT_MS, 'closing the scenario\'s tabs');
+        await Promise.race([exited, cdp.lost, cleanup.promise, closeScenarioTabs(cdp, startTabs)]);
+        // Checked after teardown, so errors raised while closing count too.
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
       } catch (err) {
-        error = err;
+        // Any rejection fails, whatever its value (even undefined).
+        const message = err instanceof Error ? err.message : `scenario rejected with ${String(err)}`;
+        const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !message.includes(e));
+        console.log(`FAIL ${scenario.name}\n  ${[message, ...pageErrors].join('\n').replaceAll('\n', '\n  ')}`);
+        const left = scenarios.length - i - 1;
+        if (left) console.log(`Stopped: ${left} later scenario(s) not run`);
+        return false;
       } finally {
         limit.clear();
+        cleanup?.clear();
       }
-      await Promise.race([exited, cdp.lost, closeScenarioTabs(cdp, startTabs)]);
-      if (!error) {
-        console.log(`PASS ${scenario.name}`);
-        continue;
-      }
-      failed++;
-      const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !error.message.includes(e));
-      const detail = [error.message, ...pageErrors].join('\n').replaceAll('\n', '\n  ');
-      console.log(`FAIL ${scenario.name}\n  ${detail}`);
+      console.log(`PASS ${scenario.name}`);
     }
-    return failed === 0;
+    return true;
   } finally {
     if (chrome) {
       // kill() is a no-op if Chrome is already gone; `gone` has then settled.
