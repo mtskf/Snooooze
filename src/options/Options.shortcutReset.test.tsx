@@ -33,13 +33,17 @@ describe('Options shortcut reset', () => {
     });
   });
 
-  it('keeps the defaults on screen when the Undo save fails, since they are what is stored', async () => {
+  it('shows the Undo at once and goes back to the defaults when its save fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     let saves = 0;
-    sendMessage.mockImplementation(async (action: string) => {
-      if (action === 'getSettings') return { shortcuts: { tomorrow: ['X'] } };
-      if (action === 'setSettings' && ++saves === 2) throw new Error('quota');
-      return undefined;
+    let rejectUndo: (error: Error) => void = () => {};
+    sendMessage.mockImplementation((action: string) => {
+      if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['X'] } });
+      if (action === 'setSettings') {
+        if (++saves === 1) return Promise.resolve({ success: true, previous: { shortcuts: { ...DEFAULT_SHORTCUTS, tomorrow: ['X'] } } });
+        return new Promise((_resolve, reject) => { rejectUndo = reject; });
+      }
+      return Promise.resolve(undefined);
     });
     render(<Options />);
     const keys = await screen.findByLabelText('tomorrow keys');
@@ -48,6 +52,9 @@ describe('Options shortcut reset', () => {
     fireEvent.click(screen.getByText('Reset default'));
     await waitFor(() => expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(',')));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    // The Undo write is still pending: X is shown optimistically
+    await waitFor(() => expect(keys).toHaveTextContent('X'));
+    await act(async () => { rejectUndo(new Error('quota')); });
 
     expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
     expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(','));

@@ -414,9 +414,10 @@ export function setSettings(patch: Partial<Settings>): Promise<Partial<Settings>
     const { valid, errors } = validateSettingsPatch(patch);
     if (!valid) throw new Error(errors.join('; '));
     const { settings } = await storage.getLocal('settings');
-    const base: Partial<Settings> = { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}) };
-    await storage.setLocal({ settings: mergeSettings(base, patch) });
-    return Object.fromEntries(Object.keys(patch).map((key) => [key, base[key as keyof Settings]])) as Partial<Settings>;
+    const stored: Partial<Settings> = isPlainObject(settings) ? settings : {};
+    await storage.setLocal({ settings: mergeSettings({ ...DEFAULT_SETTINGS, ...stored }, patch) });
+    // Raw stored values, not the default-filled ones: a key that was never stored has no previous value
+    return Object.fromEntries(Object.keys(patch).map((key) => [key, stored[key as keyof Settings]])) as Partial<Settings>;
   });
   settingsLock = task.catch(() => undefined);
   return task;

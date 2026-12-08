@@ -360,6 +360,14 @@ describe('snoozeLogic.js (V2)', () => {
             });
         });
 
+        test('does not report a default as the previous value of a key that was never stored', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({ settings: { appearance: 'vivid' } });
+
+            const previous = await setSettings({ 'start-day': '9:00 AM' });
+
+            expect(previous['start-day']).toBeUndefined();
+        });
+
         test('two changes sent at once both survive', async () => {
             // Storage that returns what was last written, so an unqueued second read would miss the first write
             let saved: Record<string, unknown> = { settings: stored };
