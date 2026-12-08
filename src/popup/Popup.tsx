@@ -212,7 +212,7 @@ export default function Popup() {
   };
   const openOptionsNow = async (view: "snoozed-tabs" | "settings") => {
     try {
-      // getURL returns "" on failure, which would match every tab
+      // getURL returns "" on failure: give up rather than open or match a URL built from it
       const page = runtime.getURL(OPTIONS_PAGE_PATH);
       if (!page) throw new Error("Options page URL unavailable");
       // The page itself, whatever its query or hash; a tab still loading names it only in pendingUrl
@@ -220,7 +220,9 @@ export default function Popup() {
       const open = (await tabs.query({})).find((tab) => isOptionsPage(tab.pendingUrl || tab.url));
       const openUrl = open && (open.pendingUrl || open.url);
       if (open?.id === undefined || !openUrl) {
-        await tabs.create({ url: `${page}#${view}` });
+        // From an incognito window the page opens in a regular window, which needs bringing forward
+        const created = await tabs.create({ url: `${page}#${view}` });
+        await windows.update(created.windowId, { focused: true });
         return;
       }
       const url = new URL(openUrl);

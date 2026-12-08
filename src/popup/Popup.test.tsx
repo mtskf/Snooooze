@@ -187,6 +187,19 @@ describe('Popup', () => {
     });
   });
 
+  // From an incognito window Chrome puts the extension page in a regular window, which tabs.create
+  // does not bring forward
+  it('focuses the window a new options tab opened in', async () => {
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 11, windowId: 4 });
+    global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 4 });
+    render(<Popup />);
+    await screen.findByText('Later today');
+    fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+
+    await waitFor(() => expect(global.chrome.windows.update).toHaveBeenCalledWith(4, { focused: true }));
+  });
+
   it('opens a new options tab rather than reuse a tab whose path only starts like it', async () => {
     (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: 5, windowId: 1, url: 'chrome-extension://test/src/options/index.html.bak#settings' },
