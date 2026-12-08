@@ -10,8 +10,8 @@ describe('Calendar', () => {
         mode="single"
         month={new Date(2024, 0, 1)}
         captionLayout="dropdown"
-        fromYear={2024}
-        toYear={2025}
+        startMonth={new Date(2024, 0)}
+        endMonth={new Date(2025, 11)}
         onMonthChange={onMonthChange}
         className="test-calendar"
         classNames={{ nav: 'custom-nav' }}
@@ -37,7 +37,7 @@ describe('Calendar', () => {
   // The popup redraws each minute, re-rendering an open calendar
   it('keeps a focused month select, node and focus, across a re-render', () => {
     const calendar = () => (
-      <Calendar mode="single" captionLayout="dropdown-buttons" fromYear={2026} toYear={2030} defaultMonth={new Date(2026, 0, 1)} />
+      <Calendar mode="single" captionLayout="dropdown" startMonth={new Date(2026, 0)} endMonth={new Date(2030, 11)} defaultMonth={new Date(2026, 0, 1)} />
     );
     const { container, rerender } = render(calendar());
     const select = container.querySelector('select')!;
