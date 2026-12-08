@@ -24,7 +24,7 @@ describe('SnoozeActionSettings', () => {
   it('renders header and reset button', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue(true);
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
+    render(<SnoozeActionSettings settingsLoaded settings={settings} updateSetting={updateSetting} />);
 
     expect(screen.getByText('Snooze Actions')).toBeInTheDocument();
     expect(screen.getByText('Reset default')).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe('SnoozeActionSettings', () => {
   it('renders ShortcutEditor child', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue(true);
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
+    render(<SnoozeActionSettings settingsLoaded settings={settings} updateSetting={updateSetting} />);
 
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
@@ -41,7 +41,7 @@ describe('SnoozeActionSettings', () => {
   it('resets to defaults at once and offers Undo that restores the previous shortcuts', async () => {
     const settings = { shortcuts: { 'tomorrow': ['custom'] } };
     const updateSetting = vi.fn().mockResolvedValue(true);
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
+    render(<SnoozeActionSettings settingsLoaded settings={settings} updateSetting={updateSetting} />);
 
     fireEvent.click(screen.getByText('Reset default'));
 
@@ -58,9 +58,15 @@ describe('SnoozeActionSettings', () => {
     expect(updateSetting).toHaveBeenLastCalledWith('shortcuts', { ...DEFAULT_SHORTCUTS, tomorrow: ['custom'] });
   });
 
+  it('disables Reset until the stored settings are loaded', () => {
+    render(<SnoozeActionSettings settingsLoaded={false} settings={{}} updateSetting={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /Reset default/ })).toBeDisabled();
+  });
+
   it('offers no Undo when the reset could not be saved', async () => {
     const updateSetting = vi.fn().mockResolvedValue(false);
-    render(<SnoozeActionSettings settings={{ shortcuts: {} }} updateSetting={updateSetting} />);
+    render(<SnoozeActionSettings settingsLoaded settings={{ shortcuts: {} }} updateSetting={updateSetting} />);
 
     fireEvent.click(screen.getByText('Reset default'));
     await waitFor(() => expect(updateSetting).toHaveBeenCalled());
@@ -71,7 +77,7 @@ describe('SnoozeActionSettings', () => {
   it('correctly passes updates from ShortcutEditor', () => {
       const settings = { shortcuts: {} };
       const updateSetting = vi.fn().mockResolvedValue(true);
-      render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} />);
+      render(<SnoozeActionSettings settingsLoaded settings={settings} updateSetting={updateSetting} />);
 
       // Trigger the mock button inside ShortcutEditor
       fireEvent.click(screen.getByText('Modify Shortcut'));

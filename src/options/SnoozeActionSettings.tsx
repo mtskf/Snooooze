@@ -8,6 +8,8 @@ import type { Settings } from "@/types";
 
 interface SnoozeActionSettingsProps {
   settings: Partial<Settings>;
+  // Reset waits for the stored shortcuts, so Undo can put the real ones back
+  settingsLoaded: boolean;
   // Resolves true once the setting is saved
   updateSetting: (key: keyof Settings, value: Record<string, string[]>) => Promise<boolean>;
   appearance?: "default" | "vivid" | "heatmap";
@@ -15,6 +17,7 @@ interface SnoozeActionSettingsProps {
 
 export default function SnoozeActionSettings({
   settings,
+  settingsLoaded,
   updateSetting,
   appearance = "default",
 }: SnoozeActionSettingsProps) {
@@ -32,6 +35,7 @@ export default function SnoozeActionSettings({
         <Button
           variant="ghost"
           size="sm"
+          disabled={!settingsLoaded}
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
           // Applied at once; Undo puts the previous shortcuts back (a compensating action, not a deferred commit).
           // Undo is offered only once the reset is saved: a failed save already put the old shortcuts back.

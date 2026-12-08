@@ -63,6 +63,7 @@ interface FailedTab {
 const tabs = (n: number) => `${n} ${n === 1 ? "tab" : "tabs"}`;
 
 interface PendingImport {
+  // Dropped when the dialog closes: the counts alone are kept for its exit animation
   rawData: unknown;
   addedCount: number;
   dueCount: number;
@@ -74,6 +75,8 @@ export default function Options() {
   const [snoozedData, setSnoozedData] = useState<SnoozedTabsResponse>({ version: 2, items: {}, schedule: {} });
   const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<Partial<SettingsType>>({});
+  // False until stored settings are read (a failed read stays false): Reset's Undo needs the stored shortcuts
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [extensionShortcut, setExtensionShortcut] = useState<string | null>(null);
   const [sizeWarningActive, setSizeWarningActive] = useState(false);
   const [failedTabsDialogOpen, setFailedTabsDialogOpen] = useState(false);
@@ -126,6 +129,7 @@ export default function Options() {
       try {
         const response = await sendMessage(MESSAGE_ACTIONS.GET_SETTINGS) as SettingsType | null;
         setSettings(response || {});
+        setSettingsLoaded(true);
       } catch (error) {
         console.error('Failed to load settings:', error);
         setSettings({});
@@ -160,7 +164,10 @@ export default function Options() {
           fetchSnoozedTabs();
         }
         // setSettings stores the merged object, so newValue is complete
-        if (changes.settings) setSettings(changes.settings.newValue || {});
+        if (changes.settings) {
+          setSettings(changes.settings.newValue || {});
+          setSettingsLoaded(true);
+        }
         if (changes.sizeWarningActive !== undefined)
           setSizeWarningActive(Boolean(changes.sizeWarningActive.newValue));
       }
@@ -311,11 +318,11 @@ export default function Options() {
     }
   };
 
-  const confirmImport = async () => {
-    if (!pendingImport) return;
+  // Takes the payload from the click's render: closing the dialog has already dropped it from state
+  const confirmImport = async (rawData: unknown) => {
     try {
       // Send to background for validation, migration, and merge
-      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: pendingImport.rawData }) as ImportTabsResponse;
+      const result = await sendMessage(MESSAGE_ACTIONS.IMPORT_TABS, { data: rawData }) as ImportTabsResponse;
       if (result.success) {
         toast.success(`Imported ${tabs(result.addedCount)}`);
       } else {
@@ -582,6 +589,7 @@ export default function Options() {
 
                 <SnoozeActionSettings
                   settings={settings}
+                  settingsLoaded={settingsLoaded}
                   updateSetting={updateSetting}
                   appearance={settings.appearance || "default"}
                 />
@@ -689,7 +697,10 @@ export default function Options() {
       />
       <ConfirmDialog
         open={importConfirmOpen}
-        onOpenChange={setImportConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setPendingImport((pending) => pending && { ...pending, rawData: undefined });
+          setImportConfirmOpen(open);
+        }}
         title={`Add ${tabs(pendingImport?.addedCount ?? 0)} to your snoozed tabs?`}
         description={
           pendingImport?.dueCount
@@ -697,7 +708,7 @@ export default function Options() {
             : undefined
         }
         confirmLabel="Import"
-        onConfirm={confirmImport}
+        onConfirm={() => confirmImport(pendingImport?.rawData)}
         returnFocus={() => importButtonRef.current?.focus()}
       />
       <Toaster position="top-center" />
