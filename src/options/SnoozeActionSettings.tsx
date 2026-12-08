@@ -11,7 +11,8 @@ interface SnoozeActionSettingsProps {
   updateSetting: (key: keyof Settings, value: Record<string, string[]>) => void;
   // The reset is in flight (kept by the page, so it survives a tab switch)
   resetting: boolean;
-  // Resolves to the Undo token (null when nothing was stored, so nothing to undo), or null if saving failed
+  // Resolves to { token } on success: a new or still-valid Undo token, or token null when no Undo is available
+  // (nothing was stored). Resolves to null when saving failed.
   resetShortcuts: () => Promise<{ token: string | null } | null>;
   restoreShortcuts: (token: string) => Promise<void>;
   appearance?: "default" | "vivid" | "heatmap";

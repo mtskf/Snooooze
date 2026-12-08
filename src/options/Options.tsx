@@ -225,8 +225,9 @@ export default function Options() {
     });
   };
 
-  // Reset removes the stored shortcuts (absent means defaults). Resolves to the Undo token,
-  // or null after the rollback and error toast
+  // Reset removes the stored shortcuts (absent means defaults). Resolves to { token } on success: a new or
+  // still-valid Undo token, or token null when no Undo is available (nothing was stored). Resolves to null
+  // after the rollback and error toast.
   const resetShortcuts = async (): Promise<{ token: string | null } | null> => {
     // One reset in flight, across tab switches: a second would capture the optimistic state for its rollback
     setResetting(true);

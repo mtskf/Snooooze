@@ -385,8 +385,8 @@ describe('snoozeLogic.js (V2)', () => {
             const field = { tomorrow: ['Y'] };
             saved = { settings: { shortcuts: field } };
             const first = (await resetShortcuts())!;
-            const second = await resetShortcuts();
             chromeMock.storage.local.set.mockClear();
+            const second = await resetShortcuts();
 
             expect(second).toBe(first);
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
