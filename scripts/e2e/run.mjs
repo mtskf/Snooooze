@@ -77,9 +77,14 @@ function connect(child) {
   let broken = null;
   const pending = new Map();
   const listeners = new Set();
-  // Once the pipe breaks, every waiting and later command fails at once.
+  // `lost` rejects when the pipe breaks, so waits on anything (not only CDP
+  // replies) end at once. Every pending and later command fails too.
+  let rejectLost;
+  const lost = new Promise((_, reject) => { rejectLost = reject; });
+  lost.catch(() => {});
   const breakPipe = (why) => {
     broken ??= why;
+    rejectLost(new Error(broken));
     for (const call of pending.values()) call.reject(new Error(`${call.method}: ${broken}`));
     pending.clear();
   };
@@ -104,6 +109,7 @@ function connect(child) {
     }
   });
   return {
+    lost,
     send(method, params = {}, sessionId) {
       if (broken) return Promise.reject(new Error(`${method}: ${broken}`));
       const id = nextId++;
@@ -184,8 +190,7 @@ async function openPage(cdp, baseUrl, path) {
       if (errors.length) throw new Error(errors.join('\n'));
       return evaluate(expression);
     }, expression, timeout),
-    // Idempotent: the runner closes every page after the scenario, including
-    // ones the scenario already closed.
+    // Idempotent, so a scenario may close a page more than once.
     close() {
       closing ??= (stop(), cdp.send('Target.closeTarget', { targetId }));
       return closing;
@@ -201,6 +206,23 @@ function deadline(ms, what) {
     timer = setTimeout(() => reject(new Error(`${what} did not finish in ${ms} ms`)), ms);
   });
   return { promise, clear: () => clearTimeout(timer) };
+}
+
+// Runner-owned teardown after each scenario: closes every tab except the ones
+// the browser started with, found through CDP rather than the scenario's page
+// objects, so a half-opened or replaced page cannot slip through. Each call is
+// bounded by the reply timeout; if this fails the run stops.
+async function closeScenarioTabs(cdp, keep) {
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  for (const t of targetInfos) {
+    if (t.type !== 'page' || keep.has(t.targetId)) continue;
+    // A tab the scenario just closed can still be listed; if closing fails,
+    // it only counts as closed when Chrome no longer lists it.
+    await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(async (err) => {
+      const { targetInfos: now } = await cdp.send('Target.getTargets');
+      if (now.some((x) => x.targetId === t.targetId)) throw err;
+    });
+  }
 }
 
 async function main() {
@@ -234,8 +256,10 @@ async function main() {
     exited.catch(() => {});
 
     const cdp = connect(chrome);
-    const worker = await Promise.race([exited, waitFor(async () => {
+    let startTabs = new Set();
+    const worker = await Promise.race([exited, cdp.lost, waitFor(async () => {
       const { targetInfos } = await cdp.send('Target.getTargets');
+      startTabs = new Set(targetInfos.filter((t) => t.type === 'page').map((t) => t.targetId));
       return targetInfos.find((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'));
     }, 'the extension service worker')]);
     const baseUrl = worker.url.match(/^chrome-extension:\/\/[a-p]{32}/)[0];
@@ -247,28 +271,25 @@ async function main() {
       const pages = [];
       const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
       const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
-      // Closing its pages is part of the scenario's result and deadline: a
-      // close that fails or times out fails the scenario.
-      const body = async () => {
-        await scenario.run(ctx);
-        for (const p of pages) await p.close();
-      };
+      let error = null;
       try {
-        await Promise.race([exited, limit.promise, body()]);
+        await Promise.race([exited, cdp.lost, limit.promise, scenario.run(ctx)]);
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
-        console.log(`PASS ${scenario.name}`);
       } catch (err) {
-        failed++;
-        const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !err.message.includes(e));
-        const detail = [err.message, ...pageErrors].join('\n').replaceAll('\n', '\n  ');
-        console.log(`FAIL ${scenario.name}\n  ${detail}`);
+        error = err;
       } finally {
         limit.clear();
-        // A failed scenario's tabs must not stay open into the next one. Each
-        // close is bounded by the CDP reply timeout.
-        await Promise.allSettled(pages.map((p) => p.close()));
       }
+      await Promise.race([exited, cdp.lost, closeScenarioTabs(cdp, startTabs)]);
+      if (!error) {
+        console.log(`PASS ${scenario.name}`);
+        continue;
+      }
+      failed++;
+      const pageErrors = pages.flatMap((p) => p.errors).filter((e) => !error.message.includes(e));
+      const detail = [error.message, ...pageErrors].join('\n').replaceAll('\n', '\n  ');
+      console.log(`FAIL ${scenario.name}\n  ${detail}`);
     }
     return failed === 0;
   } finally {
