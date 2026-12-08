@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
-import { getTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
+import { computeTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
+import { getSettingsWithDefaults } from './settingsHelper';
 import { OTHER_TZ } from '../test/timezones';
 
 // Helper to get mocked chrome.storage.local.get
 const getStorageMock = () => chrome.storage.local.get as Mock;
+
+// computeTime as the Popup calls it: with the stored settings (merged with defaults) and the clock now
+async function getTime(timeName: string): Promise<Date | undefined> {
+  const time = computeTime(timeName, await getSettingsWithDefaults(), Date.now());
+  return time === undefined ? undefined : new Date(time);
+}
 
 describe('timeUtils', () => {
   beforeEach(() => {
@@ -279,6 +286,28 @@ describe('timeUtils', () => {
       vi.setSystemTime(Date.UTC(2026, 2, 8, 2, 15));
 
       expect((await getTime('tomorrow'))!.getTime()).toBe(Date.UTC(2026, 2, 8, 2, 30));
+    });
+  });
+
+  describe('computeTime', () => {
+    const settings = { ...DEFAULT_SETTINGS, timezone: 'UTC' };
+
+    it('works from the settings and clock it is given, without reading storage', () => {
+      // 07:00 UTC on Monday 2026-01-05: start-day 8:00 is still ahead, so Tomorrow is this morning
+      const now = Date.UTC(2026, 0, 5, 7, 0);
+
+      expect(computeTime('tomorrow', settings, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('later-today', settings, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('pick-date', settings, now)).toBeUndefined();
+      expect(getStorageMock()).not.toHaveBeenCalled();
+    });
+
+    it('gives only Later today, which needs no settings, a time before settings load', () => {
+      const now = Date.UTC(2026, 0, 5, 7, 0, 30);
+
+      expect(computeTime('later-today', null, now)).toBe(Date.UTC(2026, 0, 5, 8, 0));
+      expect(computeTime('tomorrow', null, now)).toBeUndefined();
+      expect(computeTime('pick-date', null, now)).toBeUndefined();
     });
   });
 
