@@ -200,7 +200,7 @@ export type ImportTabsResponse =
       success: true;
       /** Number of tabs added (or, on a dry run, that would be) */
       addedCount: number;
-      /** Dry run only: items whose popTime has passed, which the next popCheck (within a minute) opens all at once */
+      /** Items whose popTime has passed, which the next popCheck (within a minute) opens all at once. Set by a dry run, and as 0 by an import with nothing to add */
       dueCount?: number;
     }
   | { success: false; error: string };
