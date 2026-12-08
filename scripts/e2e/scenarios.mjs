@@ -135,6 +135,9 @@ export default [
         const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
         await popup.evaluate(`${button('document', 'Pick Date')}.click()`);
         await popup.waitFor(`${CAL}?.querySelector('table button:not([disabled])') != null`);
+        // The calendar takes focus on a day, so arrow keys move through the month at once.
+        await popup.waitFor(`document.activeElement?.closest('table') != null
+          && ${CAL}.contains(document.activeElement)`);
         await popup.screenshot('popup-calendar');
 
         const month = await popup.evaluate(calMonth);
