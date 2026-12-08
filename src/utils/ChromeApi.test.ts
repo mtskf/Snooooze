@@ -29,6 +29,7 @@ describe('ChromeApi', () => {
         get: vi.fn(),
         getLastFocused: vi.fn(),
         remove: vi.fn(),
+        update: vi.fn(),
       },
       notifications: {
         create: vi.fn(),
@@ -42,7 +43,6 @@ describe('ChromeApi', () => {
       runtime: {
         sendMessage: vi.fn(),
         getURL: vi.fn(),
-        openOptionsPage: vi.fn(),
         lastError: null,
       },
       commands: {
@@ -252,6 +252,22 @@ describe('ChromeApi', () => {
     });
   });
 
+  describe('windows.update', () => {
+    it('calls chrome.windows.update with windowId and updateInfo', async () => {
+      (chrome.windows.update as ReturnType<typeof vi.fn>).mockResolvedValue({ id: 3 });
+
+      await windows.update(3, { focused: true });
+
+      expect(chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+    });
+
+    it('throws error on failure', async () => {
+      (chrome.windows.update as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Update error'));
+
+      await expect(windows.update(3, { focused: true })).rejects.toThrow('Failed to update window');
+    });
+  });
+
   describe('windows.remove', () => {
     it('calls chrome.windows.remove with windowId', async () => {
       (chrome.windows.remove as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
@@ -348,29 +364,6 @@ describe('ChromeApi', () => {
       const result = runtime.getURL('path');
 
       expect(result).toBe('');
-    });
-  });
-
-  describe('runtime.openOptionsPage', () => {
-    it('promisifies chrome.runtime.openOptionsPage', async () => {
-      (chrome.runtime.openOptionsPage as ReturnType<typeof vi.fn>).mockImplementation((callback: () => void) => {
-        callback();
-      });
-
-      await runtime.openOptionsPage();
-
-      expect(chrome.runtime.openOptionsPage).toHaveBeenCalled();
-    });
-
-    it('rejects on chrome.runtime.lastError', async () => {
-      (chrome.runtime as { lastError: { message: string } | null }).lastError = { message: 'Options page error' };
-      (chrome.runtime.openOptionsPage as ReturnType<typeof vi.fn>).mockImplementation((callback: () => void) => {
-        callback();
-      });
-
-      await expect(runtime.openOptionsPage()).rejects.toThrow('Options page error');
-
-      (chrome.runtime as { lastError: { message: string } | null }).lastError = null;
     });
   });
 

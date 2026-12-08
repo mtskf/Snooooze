@@ -195,6 +195,18 @@ export const windows = {
   },
 
   /**
+   * Updates window properties (e.g. focuses it)
+   */
+  async update(windowId: number, updateInfo: chrome.windows.UpdateInfo): Promise<chrome.windows.Window> {
+    try {
+      return await chrome.windows.update(windowId, updateInfo);
+    } catch (error) {
+      console.error('Windows.update failed:', error);
+      throw new Error(`Failed to update window: ${(error as Error).message}`);
+    }
+  },
+
+  /**
    * Removes (closes) a window
    */
   async remove(windowId: number): Promise<void> {
@@ -291,21 +303,6 @@ export const runtime = {
       console.error('Runtime.getURL failed:', error);
       return '';
     }
-  },
-
-  /**
-   * Opens the extension's options page
-   */
-  async openOptionsPage(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      chrome.runtime.openOptionsPage(() => {
-        if (chrome.runtime.lastError) {
-          reject(new Error(chrome.runtime.lastError.message));
-          return;
-        }
-        resolve();
-      });
-    });
   },
 };
 
