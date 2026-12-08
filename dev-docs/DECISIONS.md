@@ -43,7 +43,7 @@ Documents significant architectural decisions made during development.
 ## ADR-008: Custom Calendar Dropdown
 - **Context**: `react-day-picker` v8's default dropdowns are native unstyled elements, while Shadcn UI typically uses its own `Select` component (which is complex to integrate cleanly into v8 due to focus management).
 - **Decision**: Implemented a custom `Dropdown` component that layers an invisible native `<select>` over a purely visual label + chevron.
-- **Consequences**: Achieves the visual fidelity of Shadcn's design system while leveraging the robust, accessible native navigation logic of `react-day-picker`.
+- **Consequences**: Achieves the visual fidelity of Shadcn's design system while leveraging the robust, accessible native navigation logic of `react-day-picker`. Since `react-day-picker` 9 its own `Dropdown` renders this same layout (a root span holding the native `<select>` and an `aria-hidden` label with a chevron), so from v10 the wrapper only styles it through `classNames` (`dropdown_root`, `dropdown`, `caption_label`) and supplies the lucide chevrons; there is no custom `Dropdown` component any more.
 
 ## ADR-009: Single-Letter Hotkeys
 - **Context**: Originally each snooze option had two shortcuts (number + letter), making the UI cluttered and hard to remember.

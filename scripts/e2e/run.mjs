@@ -12,7 +12,7 @@
 // or set CHROME_FOR_TESTING to its binary. It is never installed from here.
 // No dependencies: Node built-ins only.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,6 +196,28 @@ async function openPage(cdp, baseUrl, path) {
       if (errors.length) throw new Error(errors.join('\n'));
       return evaluate(expression);
     }, expression, timeout),
+    // With E2E_SCREENSHOTS set to a directory, saves the whole page there as
+    // <name>.png once its animations have finished (so an opening dialog is
+    // caught at rest); without it, does nothing. Used to compare the look of
+    // two builds, not to assert anything.
+    async screenshot(name) {
+      const dir = process.env.E2E_SCREENSHOTS;
+      if (!dir) return;
+      if (!/^[\w-]+$/.test(name)) throw new Error(`screenshot name must be [A-Za-z0-9_-]: ${name}`);
+      await waitFor(() => evaluate(`document.getAnimations().every((a) => a.playState !== 'running')`),
+        `animations to finish before screenshot ${name}`);
+      // The viewport is grown to the page's full height for the capture:
+      // captureBeyondViewport sometimes paints the part below it black.
+      const { width, height } = await evaluate(
+        `({ width: innerWidth, height: Math.max(innerHeight, document.documentElement.scrollHeight) })`);
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+      try {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId);
+        writeFileSync(join(resolve(dir), `${name}.png`), Buffer.from(data, 'base64'));
+      } finally {
+        await cdp.send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
+      }
+    },
     // Idempotent, so a scenario may close a page more than once.
     close() {
       closing ??= cdp.send('Target.closeTarget', { targetId });

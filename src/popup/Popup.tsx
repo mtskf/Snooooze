@@ -549,11 +549,11 @@ export default function Popup() {
             disabled={isPastPick}
             defaultMonth={firstPickableDay}
             today={today}
-            initialFocus
+            autoFocus
             weekStartsOn={1}
-            captionLayout="dropdown-buttons"
-            fromYear={today.getFullYear()}
-            toYear={today.getFullYear() + 5}
+            captionLayout="dropdown"
+            startMonth={new Date(today.getFullYear(), 0)}
+            endMonth={new Date(today.getFullYear() + 5, 11)}
           />
           {/* A visible way out for anyone who can't press Escape or click the backdrop */}
           <div className="flex justify-end px-3 pb-3">

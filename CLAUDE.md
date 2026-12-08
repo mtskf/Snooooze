@@ -1,6 +1,6 @@
 # Snooooze
 
-Chrome extension (Manifest V3, Chrome only): snooze tabs and reopen them at a set time. React 18 + TypeScript, Tailwind + shadcn/ui, Vite, Vitest.
+Chrome extension (Manifest V3, Chrome only): snooze tabs and reopen them at a set time. React 19 + TypeScript, Tailwind + shadcn/ui, Vite, Vitest.
 
 Read before changing behaviour:
 
