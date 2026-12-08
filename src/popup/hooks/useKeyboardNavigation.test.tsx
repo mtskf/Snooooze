@@ -256,8 +256,18 @@ describe('useKeyboardNavigation', () => {
       expect(document.body).toHaveFocus();
       expect(screen.getByTestId('scope')).toHaveTextContent('selected');
       expect(window.close).not.toHaveBeenCalled();
+      // A held modified Enter is left to the browser too (fireEvent returns false when prevented)
+      expect(fireEvent.keyDown(window, { key: 'Enter', repeat: true, [modifier]: true })).toBe(true);
     }
   );
+
+  it('cancels a held bare or Shift+Enter, so its repeats click nothing', () => {
+    render(<Harness rows={withPickDate} handlers={getHandlers()} />);
+
+    expect(fireEvent.keyDown(window, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: 'Enter', repeat: true, shiftKey: true })).toBe(false);
+    expect(fireEvent.keyDown(window, { key: 'Enter' })).toBe(true);
+  });
 
   // The Harness props are all stable here, so nothing but the calendar state changes.
   it('ignores shortcuts once the calendar has been opened', () => {

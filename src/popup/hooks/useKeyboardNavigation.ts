@@ -50,10 +50,10 @@ export function useKeyboardNavigation({
 }: UseKeyboardNavigationProps): void {
   // A held Enter clicks once, like a held shortcut key: its repeats activate no button anywhere,
   // including the calendar day that takes focus when Enter opens Pick Date. Capture phase, so
-  // nothing below can stop it first.
+  // nothing below can stop it first. Ctrl/Cmd/Alt+Enter belong to the browser or OS.
   useEffect(() => {
     const stopHeldEnter = (e: KeyboardEvent) => {
-      if (e.repeat && e.key === "Enter") e.preventDefault();
+      if (e.repeat && e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
     };
     window.addEventListener("keydown", stopHeldEnter, true);
     return () => window.removeEventListener("keydown", stopHeldEnter, true);
