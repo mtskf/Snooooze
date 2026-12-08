@@ -88,7 +88,15 @@ function connect(child) {
     send(method, params = {}, sessionId) {
       const id = nextId++;
       child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
-      return new Promise((resolve, reject) => pending.set(id, { method, resolve, reject }));
+      // A reply that never comes must fail the run, not hang it.
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(`${method}: no reply from Chrome in ${TIMEOUT_MS} ms`));
+        }, TIMEOUT_MS);
+        const done = (fn) => (value) => { clearTimeout(timer); fn(value); };
+        pending.set(id, { method, resolve: done(resolve), reject: done(reject) });
+      });
     },
     onEvent(listener) {
       listeners.add(listener);
@@ -205,7 +213,10 @@ async function main() {
     if (chrome && chrome.exitCode === null) {
       const gone = new Promise((r) => chrome.once('exit', r));
       chrome.kill();
+      // A wedged Chrome can ignore SIGTERM; never let cleanup hang the run.
+      const force = setTimeout(() => chrome.kill('SIGKILL'), 5000);
       await gone;
+      clearTimeout(force);
     }
     rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     console.log(`Tested HEAD ${sha}${dirty ? ' + uncommitted changes (this result does not certify the SHA)' : ''}`);
