@@ -212,9 +212,12 @@ export default function Popup() {
   };
   const openOptionsNow = async (view: "snoozed-tabs" | "settings") => {
     try {
+      // getURL returns "" on failure, which would match every tab
       const page = runtime.getURL(OPTIONS_PAGE_PATH);
-      // A tab still loading names its page only in pendingUrl
-      const open = (await tabs.query({})).find((tab) => (tab.pendingUrl || tab.url)?.startsWith(page));
+      if (!page) throw new Error("Options page URL unavailable");
+      // The page itself, whatever its query or hash; a tab still loading names it only in pendingUrl
+      const isOptionsPage = (url?: string) => url?.split(/[?#]/)[0] === page;
+      const open = (await tabs.query({})).find((tab) => isOptionsPage(tab.pendingUrl || tab.url));
       const openUrl = open && (open.pendingUrl || open.url);
       if (open?.id === undefined || !openUrl) {
         await tabs.create({ url: `${page}#${view}` });

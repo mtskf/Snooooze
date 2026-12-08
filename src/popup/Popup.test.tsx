@@ -187,6 +187,37 @@ describe('Popup', () => {
     });
   });
 
+  it('opens a new options tab rather than reuse a tab whose path only starts like it', async () => {
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 5, windowId: 1, url: 'chrome-extension://test/src/options/index.html.bak#settings' },
+    ] as chrome.tabs.Tab[]);
+    global.chrome.tabs.update = vi.fn();
+    render(<Popup />);
+    await screen.findByText('Later today');
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    await waitFor(() => expect(global.chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'chrome-extension://test/src/options/index.html#settings',
+    }));
+    expect(global.chrome.tabs.update).not.toHaveBeenCalled();
+  });
+
+  it('leaves every tab alone when the options page URL cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: 1, windowId: 1, url: 'https://example.com' },
+    ] as chrome.tabs.Tab[]);
+    global.chrome.tabs.update = vi.fn();
+    render(<Popup />);
+    await screen.findByText('Later today');
+    vi.mocked(global.chrome.runtime.getURL).mockImplementation(() => { throw new Error('context invalidated'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    await waitFor(() => expect(console.error).toHaveBeenCalledWith('Failed to open options page:', expect.anything()));
+    expect(global.chrome.tabs.update).not.toHaveBeenCalled();
+    expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+  });
+
   // A double press must not open two options tabs: the second open waits for the first, then
   // finds the tab it created (still loading, so only its pendingUrl names the page). Like Chrome,
   // the tab shows up in queries only once tabs.create has resolved.
