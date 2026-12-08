@@ -3,6 +3,7 @@
 Documents significant architectural decisions made during development.
 
 ## ADR-001: Revert Window Grouping
+- **Status**: Superseded by ADR-035. Window grouping came back two days after this entry and is in the current code.
 - **Context**: We initially implemented a feature to group snoozed tabs by their original "Window" in the Options UI.
 - **Decision**: We reverted this change.
 - **Consequences**: Snoozed tabs are stored and displayed individually. This simplifies the restoration logic and gives users more granular control over individual tabs, while still allowing them to snooze a whole window at once (creates multiple individual snooze entries).
@@ -223,3 +224,8 @@ Documents significant architectural decisions made during development.
     10. **Manual Restore is bound to the occurrence shown**: Restore still acts on every stored member of the group, and the page sends the earliest `popTime` among them (unfiltered, so search never changes it). Under the restore lock, if no member is stored or their earliest `popTime` differs, nothing opens: an alarm restore that ran first already moved or removed them. An alarm and a click for the same occurrence open one window.
     11. **Mixed groups** (reachable only through import or partial state): the rule is per item. The group header shows the shared rule, or "Some tabs repeat" when members differ; "Stop repeating" on the header stops every member. Restoring a mixed group reschedules the repeating members and removes the rest.
 - **Consequences**: Validation, recovery, backup, `buildSchedule`, import and export work unchanged apart from carrying the field. The restore lock now guards against a moved group as well as a removed one (`restoreWindowGroup(groupId, popTime)`). SPEC gains a Repeat section; its manual group restore sentence becomes occurrence-bound, and stop repeating and restore cleanup join the writers that patch an unsaved repair. When storage is so full that even the patched next times don't fit, the opened repeating tabs are removed (the series ends), so they never reopen every minute. The `getTime` presets (Tomorrow, This Weekend, ...) and the Popup's early-morning / end-day tests later moved to the same rule (`wallToday` + `instantOn`, built on `wallTimeToInstant`), so a preset and Pick Date give the same instant for the same date and wall time on any host.
+
+## ADR-035: Window Groups in the Options List
+- **Context**: ADR-001 (in the initial commit, 2025-12-16) says grouping by window in Options was reverted. Two days later grouping was implemented again (`27e9f47`, PR #18) and has stayed: a window snooze gives its items a shared `groupId`, and Options shows them as one card.
+- **Decision**: Keep window groups. Each tab is still stored as its own item. `selectSnoozedItemsByDay` (`src/utils/selectors.ts`) splits each day into solo tabs and groups by `groupId`; `SnoozedList` renders a group as one "Window Group" card whose Restore, Delete and Stop repeating act on every stored member, even when a search shows only some of them.
+- **Consequences**: Supersedes ADR-001. A window snooze is still restorable as a whole in a new window (ADR-002), and a single tab of a group can still be deleted on its own. Data stays one item per tab, with `groupId` optional (`null` or absent for a solo tab).
