@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
-import { computeTime, getTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
+import { computeTime, resolveTimezone, settingMinutes, nextOccurrence, wallTimeToInstant } from './timeUtils';
 import { DEFAULT_SETTINGS } from './constants';
+import { getSettingsWithDefaults } from './settingsHelper';
 import { OTHER_TZ } from '../test/timezones';
 
 // Helper to get mocked chrome.storage.local.get
 const getStorageMock = () => chrome.storage.local.get as Mock;
+
+// computeTime as the Popup calls it: with the stored settings (merged with defaults) and the clock now
+async function getTime(timeName: string): Promise<Date | undefined> {
+  const time = computeTime(timeName, await getSettingsWithDefaults(), Date.now());
+  return time === undefined ? undefined : new Date(time);
+}
 
 describe('timeUtils', () => {
   beforeEach(() => {
@@ -294,17 +301,6 @@ describe('timeUtils', () => {
       expect(computeTime('pick-date', settings, now)).toBeUndefined();
       expect(getStorageMock()).not.toHaveBeenCalled();
     });
-
-    it.each(['later-today', 'this-evening', 'tomorrow', 'this-weekend', 'next-monday', 'in-a-week', 'in-a-month'])(
-      'gives getTime its answer for %s',
-      async (name) => {
-        getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '7:15 AM' } });
-        vi.setSystemTime(Date.UTC(2026, 3, 4, 16, 15));
-        const stored = { ...DEFAULT_SETTINGS, timezone: 'Australia/Melbourne', 'start-day': '7:15 AM' };
-
-        expect((await getTime(name))!.getTime()).toBe(computeTime(name, stored, Date.now()));
-      },
-    );
   });
 
   describe('getTime with an unknown option', () => {

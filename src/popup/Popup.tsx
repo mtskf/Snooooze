@@ -5,7 +5,7 @@ import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { computeTime, getTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
+import { computeTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
 import { Settings as SettingsIcon, Inbox, Loader2 } from "lucide-react";
 import type { Repeat, Settings } from "@/types";
 
@@ -22,6 +22,8 @@ import { formatRestoreTime, formatTime } from "@/utils/formatUtils";
 
 // Generous enough for a cold service-worker start under memory pressure.
 const SNOOZE_TIMEOUT_MS = 10_000;
+
+const MINUTE_MS = 60_000;
 
 // Shared by the failures a retry in this popup can fix.
 const TRY_AGAIN = "Please try again.";
@@ -74,13 +76,20 @@ export default function Popup() {
   // stuck would hang on a resend too, so skipping these loses nothing.
   const unansweredTabIdsRef = useRef(new Set<number>());
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
-  // Stored settings; null until they load (or if they fail to), when the values below take
-  // their defaults and the rows show no times.
+  // Stored settings (getSettingsWithDefaults never throws); null until they load, when the values
+  // below take their defaults and the rows show no times.
   const [settings, setSettings] = useState<Settings | null>(null);
-  // Minutes since midnight. Labels and calendar days follow the timezone getTime() snoozes in.
+  // Minutes since midnight. Labels and calendar days follow the timezone computeTime() snoozes in.
   const startDay = settingMinutes(settings?.["start-day"], "start-day");
   const endDay = settingMinutes(settings?.["end-day"], "end-day");
   const timezone = resolveTimezone(settings?.timezone);
+  // The clock the rows are drawn at, refreshed at each minute so a popup left open never shows a
+  // stale time or label (Later today, This morning, This evening). A click reads the clock afresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(Date.now()), MINUTE_MS - (now % MINUTE_MS));
+    return () => clearTimeout(timer);
+  }, [now]);
 
   useEffect(() => {
     // Fetch settings and apply shortcuts/colors
@@ -89,6 +98,8 @@ export default function Popup() {
         // Read storage directly: a round-trip through the service worker would leave
         // shortcuts dead until the worker has woken up (slow under memory pressure).
         const settings: Settings = await getSettingsWithDefaults();
+        // First, so a corrupt shortcuts value below cannot keep the times and snoozes from working
+        setSettings(settings);
 
         // Storage is read unvalidated: copying each value sends a non-iterable one to the
         // catch below (a string still spreads into one key per character, as before)
@@ -96,9 +107,6 @@ export default function Popup() {
           Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [k, [...v]])
         ));
         setAppearance(settings.appearance || "default");
-
-        // start-day, end-day and timezone drive the visibility, labels and times below
-        setSettings(settings);
       } catch (error) {
         console.error('Failed to load settings:', error);
         // No option keys on error; the Inbox and Settings keys fall back to their defaults
@@ -117,10 +125,9 @@ export default function Popup() {
 
 
   // Compute display items with visibility and dynamic labels.
-  // Today's wall date in the user's timezone (a UTC midnight), and the same tests getTime
+  // Today's wall date in the user's timezone (a UTC midnight), and the same tests computeTime
   // uses, so a label never promises a day the snooze won't use: early morning lasts while
   // today's start-day is still ahead (with start-day at 8:30, 8:15 still counts).
-  const now = Date.now();
   const wallDate = wallToday(now, timezone);
   const isEarlyMorning = instantOn(wallDate, startDay, timezone) > now;
   const isPastEndDay = instantOn(wallDate, endDay, timezone) <= now;
@@ -138,7 +145,7 @@ export default function Popup() {
   // day is the user's, so it shows start-day alone (formatted as that minute past a UTC midnight).
   const restoreTime = (id: string) => {
     if (!settings) return undefined;
-    if (id === "pick-date") return `at ${formatTime(startDay * 60_000, "UTC")}`;
+    if (id === "pick-date") return `at ${formatTime(startDay * MINUTE_MS, "UTC")}`;
     const time = computeTime(id, settings, now);
     return time === undefined ? undefined : formatRestoreTime(time, timezone, now);
   };
@@ -232,7 +239,7 @@ export default function Popup() {
 
   // Pick Date opens the calendar, which keeps a chosen window scope even when a
   // bare key opened it (SPEC: Scope & Shortcuts); every other option snoozes now.
-  const activate = async (id: string, targetScope: Scope) => {
+  const activate = (id: string, targetScope: Scope) => {
     if (id === "snoozed-items") {
       openSnoozedTabs();
       return;
@@ -246,7 +253,11 @@ export default function Popup() {
       setIsCalendarOpen(true);
       return;
     }
-    snoozeTabsWithScope(await getTime(id), targetScope);
+    // The same settings the rows were drawn from, so a click sends the time its row shows. Until
+    // they load the rows show no time and nothing snoozes (keys stay unbound until then too).
+    if (!settings) return;
+    const time = computeTime(id, settings, Date.now());
+    if (time !== undefined) snoozeTabsWithScope(new Date(time), targetScope);
   };
 
   // A deliberate scope switch makes the last error stale (it was about other

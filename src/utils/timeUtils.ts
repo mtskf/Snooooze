@@ -1,5 +1,4 @@
 import { DEFAULT_SETTINGS } from "./constants";
-import { getSettingsWithDefaults } from "./settingsHelper";
 import type { Repeat, Settings } from "../types";
 
 export type TimeName =
@@ -34,16 +33,10 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-/** The instant snooze option `timeName` restores at, from the stored settings and the clock now. */
-export async function getTime(timeName: TimeName | string): Promise<Date | undefined> {
-  const time = computeTime(timeName, await getSettingsWithDefaults(), Date.now());
-  return time === undefined ? undefined : new Date(time);
-}
-
 /**
  * The instant (ms) snooze option `timeName` restores at, given `settings` and the clock `now`;
- * undefined for Pick Date, whose day the user picks. Pure, so the Popup can show each row's
- * time with the same answer a click snoozes with.
+ * undefined for Pick Date, whose day the user picks. Pure, so the Popup shows each row's time
+ * from the same settings a click snoozes with.
  */
 export function computeTime(timeName: TimeName | string, settings: Settings, now: number): number | undefined {
   // One real hour, from the start of the current minute. Adding to the wall clock

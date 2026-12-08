@@ -16,10 +16,12 @@ vi.mock('../background/snoozeLogic', () => ({
   initStorage: vi.fn(),
 }));
 
-// settingMinutes stays real: the Popup's start-day/end-day times depend on its fallbacks
+// settingMinutes stays real: the Popup's start-day/end-day times depend on its fallbacks.
+// computeTime gives each option its own fake instant (see beforeEach), so a test can tell which
+// option snoozed; the "with the real computeTime" tests restore the real one.
 vi.mock('../utils/timeUtils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/timeUtils')>()),
-  getTime: vi.fn().mockResolvedValue(new Date('2024-01-01T10:00:00Z')),
+  computeTime: vi.fn(),
 }));
 
 // The mock records `disabled` and picks `calendarPick`, so tests can check both
@@ -49,7 +51,24 @@ vi.mock('@/components/ui/calendar', () => ({
 }));
 
 import { snooze } from '../background/snoozeLogic';
-import { getTime } from '../utils/timeUtils';
+import { computeTime } from '../utils/timeUtils';
+
+const FAKE_TIMES: Record<string, number> = {
+  'later-today': Date.UTC(2024, 0, 1, 10),
+  'this-evening': Date.UTC(2024, 0, 1, 17),
+  tomorrow: Date.UTC(2024, 0, 2, 8),
+  'this-weekend': Date.UTC(2024, 0, 6, 8),
+  'next-monday': Date.UTC(2024, 0, 8, 8),
+  'in-a-week': Date.UTC(2024, 0, 9, 8),
+  'in-a-month': Date.UTC(2024, 1, 2, 8),
+};
+
+const snoozeMessages = () =>
+  vi.mocked(global.chrome.runtime.sendMessage).mock.calls
+    .map(([msg]) => msg as unknown as { action?: string; popTime?: number })
+    .filter((msg) => msg.action === 'snooze');
+const expectSnoozedTo = (id: string) =>
+  expect(snoozeMessages().map((msg) => msg.popTime)).toContain(FAKE_TIMES[id]);
 
 function mockStoredSettings(settings?: Record<string, unknown>) {
   (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -65,6 +84,9 @@ describe('Popup', () => {
     calendarState.defaultMonth = undefined;
     calendarState.today = undefined;
     mockStoredSettings({ 'start-day': '8:00 AM', timezone: 'UTC' });
+    vi.mocked(computeTime).mockImplementation((id: string) => FAKE_TIMES[id]);
+    // A snooze that succeeds closes the popup; jsdom's real close() would tear down the document
+    vi.spyOn(window, 'close').mockImplementation(() => {});
 
     // Ensure global chrome mock
     if (!global.chrome) global.chrome = {} as typeof chrome;
@@ -131,7 +153,7 @@ describe('Popup', () => {
       expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
       fireEvent.keyDown(window, { key: 'q' });
       expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
-      expect(getTime).not.toHaveBeenCalled();
+      expect(snoozeMessages()).toHaveLength(0);
     });
 
     it('lets Pick Date win a key it shares with a snooze option', async () => {
@@ -142,7 +164,7 @@ describe('Popup', () => {
       fireEvent.keyDown(window, { key: 'q' });
 
       expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
-      expect(getTime).not.toHaveBeenCalled();
+      expect(snoozeMessages()).toHaveLength(0);
     });
 
     it('does not promote a second Pick Date key past a first that is not a string', async () => {
@@ -166,7 +188,7 @@ describe('Popup', () => {
       await act(async () => {});
       expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
       fireEvent.keyDown(window, { key: 't' });
-      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
+      await waitFor(() => expectSnoozedTo('tomorrow'));
     });
 
     // US Shift+9 types "(": the Settings key matches only what is typed, so it neither
@@ -190,7 +212,7 @@ describe('Popup', () => {
       const tomorrow = screen.getByText('Q').closest('button')!;
       expect(tomorrow.querySelectorAll('kbd')).toHaveLength(2);
       fireEvent.keyDown(window, { key: 'q' });
-      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
+      await waitFor(() => expectSnoozedTo('tomorrow'));
     });
 
     // The badge for 7 is the one change from before: it showed, though no key could press it
@@ -204,7 +226,7 @@ describe('Popup', () => {
 
       fireEvent.keyDown(window, { key: 'q' });
 
-      await waitFor(() => expect(getTime).toHaveBeenCalledWith('tomorrow'));
+      await waitFor(() => expectSnoozedTo('tomorrow'));
     });
 
     // Before, a key press read the non-string first key and threw, so neither key worked
@@ -234,7 +256,7 @@ describe('Popup', () => {
 
       fireEvent.click(screen.getByText('Later today'));
 
-      await waitFor(() => expect(getTime).toHaveBeenCalledWith('later-today'));
+      await waitFor(() => expectSnoozedTo('later-today'));
     });
   });
 
@@ -264,7 +286,7 @@ describe('Popup', () => {
     (global.chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(() => {});
     mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
     const tomorrow = new Date('2024-01-02T08:00:00Z');
-    vi.mocked(getTime).mockImplementation(async (key: string) => (key === 'tomorrow' ? tomorrow : new Date(0)));
+    vi.mocked(computeTime).mockImplementation((key: string) => (key === 'tomorrow' ? tomorrow.getTime() : 0));
 
     render(<Popup />);
     await screen.findByText('X');
@@ -293,8 +315,6 @@ describe('Popup', () => {
       new Promise((resolve) => { resolveStorage = resolve; })
     );
 
-    vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
-
     render(<Popup />);
     // Default keys for Pick Date, Inbox, Settings and a snooze option: none may act yet.
     for (const key of ['p', 'i', ',', 't']) {
@@ -302,11 +322,16 @@ describe('Popup', () => {
     }
     await act(async () => {});
     expect(screen.queryByText('Mock Calendar')).not.toBeInTheDocument();
-    expect(getTime).not.toHaveBeenCalled();
+    expect(snoozeMessages()).toHaveLength(0);
     expect(global.chrome.runtime.openOptionsPage).not.toHaveBeenCalled();
     expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     expect(global.chrome.tabs.query).not.toHaveBeenCalled();
     expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    // A click does not snooze either, and no row shows a time drawn from defaults
+    fireEvent.click(screen.getByText('Later today'));
+    await act(async () => {});
+    expect(global.chrome.tabs.query).not.toHaveBeenCalled();
+    expect(within(screen.getByRole('button', { name: /Later today/ })).queryByText(/\d:\d\d/)).toBeNull();
 
     await act(async () => {
       resolveStorage({ settings: { shortcuts: { 'pick-date': ['X'], tomorrow: ['P'] } } });
@@ -339,7 +364,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     // Since we fixed the fallback to 8, we expect "Tomorrow" NOT "This morning"
@@ -381,7 +406,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.getByText('This morning')).toBeInTheDocument();
@@ -403,7 +428,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.getByText('This morning')).toBeInTheDocument();
@@ -418,7 +443,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.getByText('This evening')).toBeInTheDocument();
@@ -434,7 +459,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.getByText('This morning')).toBeInTheDocument();
@@ -443,12 +468,12 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
-  // Same cases as getTime's tests in timeUtils.test.ts, with the real getTime: the label
+  // Same cases as computeTime's tests in timeUtils.test.ts, with the real computeTime: the label
   // names the day the snooze is sent for.
-  describe('with the real getTime across DST', () => {
+  describe('with the real computeTime across DST', () => {
     beforeEach(async () => {
       const actual = await vi.importActual<typeof import('../utils/timeUtils')>('../utils/timeUtils');
-      vi.mocked(getTime).mockImplementation(actual.getTime);
+      vi.mocked(computeTime).mockImplementation(actual.computeTime);
       vi.spyOn(window, 'close').mockImplementation(() => {});
     });
 
@@ -464,7 +489,7 @@ describe('Popup', () => {
       mockStoredSettings(settings);
       render(<Popup />);
       await act(async () => {
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(0);
       });
     };
 
@@ -478,7 +503,7 @@ describe('Popup', () => {
       expect(screen.queryByText(shown === 'Tomorrow' ? 'This morning' : 'Tomorrow')).not.toBeInTheDocument();
       fireEvent.click(screen.getByText(shown));
       await act(async () => {
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
@@ -506,7 +531,7 @@ describe('Popup', () => {
       await renderAt('America/Nuuk', Date.UTC(2026, 2, 28, 23, 15), { timezone: 'UTC' });
       fireEvent.click(screen.getByText('Pick Date'));
       await act(async () => {
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       const { today, defaultMonth } = calendarState;
@@ -518,7 +543,7 @@ describe('Popup', () => {
       await renderAt('Asia/Singapore', Date.UTC(1981, 11, 31, 23, 40), { 'start-day': '11:50 PM', timezone: 'UTC' });
       fireEvent.click(screen.getByText('Pick Date'));
       await act(async () => {
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       const { defaultMonth } = calendarState;
@@ -549,7 +574,7 @@ describe('Popup', () => {
 
         fireEvent.click(row);
         await act(async () => {
-          await vi.runAllTimersAsync();
+          await vi.advanceTimersByTimeAsync(0);
         });
 
         const [{ popTime }] = vi.mocked(global.chrome.runtime.sendMessage).mock.calls[0] as unknown as [{ popTime: number }];
@@ -557,13 +582,55 @@ describe('Popup', () => {
       },
     );
 
+    it('snoozes with the settings its rows were drawn from, without reading storage again', async () => {
+      await renderAt('UTC', restoreNow, restoreSettings);
+      const row = screen.getByRole('button', { name: /Tomorrow/ });
+      expect(row).toHaveTextContent(/Tue 8:30\sAM/);
+      // A later read would give another start-day (or fail and fall back to defaults)
+      mockStoredSettings({ 'start-day': '7:00 AM', timezone: 'UTC' });
+
+      fireEvent.click(row);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 5, 21, 30) }),
+        expect.any(Function)
+      );
+    });
+
+    it('redraws the rows each minute, so an open popup crosses start-day with them', async () => {
+      // 8:29:30 AM in UTC, start-day 8:30 AM: This morning, until the minute turns
+      await renderAt('UTC', Date.UTC(2026, 0, 5, 8, 29, 30), { 'start-day': '8:30 AM', timezone: 'UTC' });
+      expect(screen.getByRole('button', { name: /This morning/ })).toHaveTextContent(/8:30\sAM/);
+      expect(screen.getByRole('button', { name: /Later today/ })).toHaveTextContent(/9:29\sAM/);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+
+      expect(screen.queryByText('This morning')).not.toBeInTheDocument();
+      const tomorrow = screen.getByRole('button', { name: /Tomorrow/ });
+      expect(tomorrow).toHaveTextContent(/Tue 8:30\sAM/);
+      expect(screen.getByRole('button', { name: /Later today/ })).toHaveTextContent(/9:30\sAM/);
+      fireEvent.click(tomorrow);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2026, 0, 6, 8, 30) }),
+        expect.any(Function)
+      );
+    });
+
     it('labels and snoozes This weekend from a settings-zone Friday while the host skips to Saturday', async () => {
       await renderAt('Pacific/Apia', Date.UTC(2011, 11, 30, 12, 0), { timezone: 'UTC' });
 
       expect(screen.queryByText('Next weekend')).not.toBeInTheDocument();
       fireEvent.click(screen.getByText('This weekend'));
       await act(async () => {
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
@@ -583,7 +650,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.queryByText('This evening') !== null).toBe(shown);
@@ -599,7 +666,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.getByText('This evening')).toBeInTheDocument();
@@ -632,9 +699,8 @@ describe('Popup', () => {
       option(/In a week/).focus(); // e.g. Tab moved focus elsewhere
       await user.keyboard('{Enter}');
 
-      await waitFor(() => expect(getTime).toHaveBeenCalled());
-      expect(getTime).toHaveBeenCalledTimes(1);
-      expect(getTime).toHaveBeenCalledWith('in-a-week');
+      await waitFor(() => expect(snoozeMessages()).toHaveLength(1));
+      expectSnoozedTo('in-a-week');
     });
 
     it('moves focus through the options with the arrow keys, wrapping at the ends', async () => {
@@ -662,7 +728,7 @@ describe('Popup', () => {
       expect(option(/Later today/)).toHaveFocus();
       expect(document.getElementById('scope-selected')).toHaveAttribute('data-state', 'checked');
       await user.keyboard('{Enter}');
-      await waitFor(() => expect(getTime).toHaveBeenCalledWith('later-today'));
+      await waitFor(() => expectSnoozedTo('later-today'));
     });
 
     it('opens the calendar for the window scope on Shift+Enter at Pick Date', async () => {
@@ -718,7 +784,6 @@ describe('Popup', () => {
 
   describe('closing after a snooze', () => {
     async function clickLaterToday() {
-      (getTime as ReturnType<typeof vi.fn>).mockResolvedValue(new Date('2024-01-01T10:00:00Z'));
       render(<Popup />);
       fireEvent.click((await screen.findByText('Later today')).closest('button')!);
     }
@@ -803,7 +868,6 @@ describe('Popup', () => {
     it('keeps the error when Shift is released after a Shift-snooze', async () => {
       vi.spyOn(window, 'close').mockImplementation(() => {});
       mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
-      vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
       (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
         { id: 1, url: 'chrome://extensions', title: 'Extensions', index: 0 },
       ]);
@@ -872,7 +936,6 @@ describe('Popup', () => {
   describe('repeated snooze input', () => {
     async function renderWithShortcut() {
       mockStoredSettings({ shortcuts: { tomorrow: ['X'] } });
-      vi.mocked(getTime).mockResolvedValue(new Date('2024-01-02T08:00:00Z'));
       render(<Popup />);
       await screen.findByText('X');
     }
@@ -1039,7 +1102,7 @@ describe('Popup', () => {
 
     render(<Popup />);
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(screen.queryByText('This evening')).not.toBeInTheDocument();
@@ -1051,7 +1114,7 @@ describe('Popup', () => {
     const expectedTime = Date.UTC(2024, 1, 1, 9);
 
     await act(async () => {
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
     });
 
     expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
