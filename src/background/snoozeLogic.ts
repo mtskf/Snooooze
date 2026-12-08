@@ -447,9 +447,9 @@ export function resetShortcuts(): Promise<string | null> {
 }
 
 /**
- * Undo of resetShortcuts: puts the removed field back exactly, but only for the latest reset's token
- * and only until a shortcut is written or reset again, from any Options page. A failed read writes
- * nothing and keeps the token valid.
+ * Undo of resetShortcuts: puts the removed field back exactly, but only for the token still on offer:
+ * the one from the latest reset that removed a field, until a shortcut is written or another such
+ * reset replaces it, from any Options page. A failed read writes nothing and keeps the token valid.
  */
 export function restoreShortcuts(token: string): Promise<void> {
   const task = settingsLock.then(async () => {

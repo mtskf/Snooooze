@@ -159,4 +159,29 @@ describe('Options shortcut reset', () => {
     expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
     expect(keys).toHaveTextContent('X');
   });
+
+  it('keeps the defaults when another page reset first and this reset then fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let rejectReset: (error: Error) => void = () => {};
+    sendMessage.mockImplementation((action: string) => {
+      if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['Y'] } });
+      if (action === 'resetShortcuts') return new Promise((_resolve, reject) => { rejectReset = reject; });
+      return Promise.resolve(undefined);
+    });
+    render(<Options />);
+    const keys = await screen.findByLabelText('tomorrow keys');
+    await waitFor(() => expect(keys).toHaveTextContent('Y'));
+
+    fireEvent.click(screen.getByText('Reset default'));
+    // Another page's reset reaches storage first: the field is absent there
+    act(() => {
+      for (const [listener] of vi.mocked(chrome.storage.onChanged.addListener).mock.calls) {
+        (listener as (changes: unknown, area: string) => void)({ settings: { newValue: {} } }, 'local');
+      }
+    });
+    await act(async () => { rejectReset(new Error('quota')); });
+
+    expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
+    expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(','));
+  });
 });

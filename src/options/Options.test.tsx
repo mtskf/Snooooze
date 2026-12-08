@@ -1504,6 +1504,22 @@ describe('Options', () => {
       window.location.hash = ''; // the hash outlives the test when window.location is a stub
     });
 
+    it('focuses the selected tab when Delete All closes after a switch to Settings', async () => {
+      render(<Options />);
+      fireEvent.click(await screen.findByText('Delete All'));
+      await screen.findByRole('dialog');
+      // The popup can switch this page by hash while the dialog is open; button and search unmount
+      act(() => {
+        window.location.hash = '#settings';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveFocus());
+      window.location.hash = '';
+    });
+
     it('does not take "/" while the Delete All dialog is open', async () => {
       render(<Options />);
       fireEvent.click(await screen.findByText('Delete All'));

@@ -76,6 +76,8 @@ export default function Options() {
   const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<Partial<SettingsType>>({});
   const [resetting, setResetting] = useState(false);
+  // Counts settings storage events, so a failed reset can tell whether storage spoke while it was pending
+  const settingsEventsRef = React.useRef(0);
   const [extensionShortcut, setExtensionShortcut] = useState<string | null>(null);
   const [sizeWarningActive, setSizeWarningActive] = useState(false);
   const [failedTabsDialogOpen, setFailedTabsDialogOpen] = useState(false);
@@ -159,7 +161,10 @@ export default function Options() {
           fetchSnoozedTabs();
         }
         // setSettings stores the merged object, so newValue is complete
-        if (changes.settings) setSettings(changes.settings.newValue || {});
+        if (changes.settings) {
+          settingsEventsRef.current++;
+          setSettings(changes.settings.newValue || {});
+        }
         if (changes.sizeWarningActive !== undefined)
           setSizeWarningActive(Boolean(changes.sizeWarningActive.newValue));
       }
@@ -226,14 +231,15 @@ export default function Options() {
     // One reset in flight, across tab switches: a second would capture the optimistic state for its rollback
     setResetting(true);
     const shortcuts = settings.shortcuts;
+    const eventsAtStart = settingsEventsRef.current;
     setSettings(({ shortcuts: _removed, ...rest }) => rest);
     try {
       const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as unknown as { token: string | null };
       return { token: result.token };
     } catch (error) {
       console.error('Failed to reset shortcuts:', error);
-      // Only while the screen still shows the optimistic state: a newer value from storage stays
-      setSettings(prev => (prev.shortcuts === undefined ? { ...prev, shortcuts } : prev));
+      // Only if storage said nothing meanwhile: a newer value from it stays
+      if (settingsEventsRef.current === eventsAtStart) setSettings(prev => ({ ...prev, shortcuts }));
       toast.error("Couldn't save setting");
       return null;
     } finally {
@@ -712,7 +718,10 @@ export default function Options() {
           // The button goes with the list, after a delete or if the last tab left meanwhile: focus search then
           const button = deletedAllRef.current ? null : deleteAllButtonRef.current;
           deletedAllRef.current = false;
-          (button ?? searchInputRef.current)?.focus();
+          // Both are gone if the page was switched to Settings while the dialog was open
+          const target = button ?? searchInputRef.current;
+          if (target) target.focus();
+          else focusSelectedTab();
         }}
       />
       <ConfirmDialog
