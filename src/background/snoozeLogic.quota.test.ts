@@ -502,8 +502,11 @@ describe('storage footprint', () => {
     await snooze({ url: 'https://example.com/a', id: 7 }, NOW + 60000);
     await vi.advanceTimersByTimeAsync(1000);
     await snooze({ url: 'https://example.com/b', id: 8 }, NOW + 60000);
+    // Nothing rotates until the full debounce has passed since the last write
     await vi.advanceTimersByTimeAsync(1999);
-    expect(backupKeys()).toHaveLength(3);
+    expect(backupKeys()).toEqual([
+      'snoozedTabs_backup_1625000000001', 'snoozedTabs_backup_1625000000002', 'snoozedTabs_backup_1625000000003',
+    ]);
     await vi.advanceTimersByTimeAsync(1);
 
     const keys = backupKeys();
