@@ -75,6 +75,7 @@ export default function Options() {
   const [snoozedData, setSnoozedData] = useState<SnoozedTabsResponse>({ version: 2, items: {}, schedule: {} });
   const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<Partial<SettingsType>>({});
+  const [resetting, setResetting] = useState(false);
   const [extensionShortcut, setExtensionShortcut] = useState<string | null>(null);
   const [sizeWarningActive, setSizeWarningActive] = useState(false);
   const [failedTabsDialogOpen, setFailedTabsDialogOpen] = useState(false);
@@ -221,17 +222,22 @@ export default function Options() {
 
   // Reset removes the stored shortcuts (absent means defaults). Resolves to the Undo token,
   // or null after the rollback and error toast
-  const resetShortcuts = async (): Promise<{ token: string } | null> => {
+  const resetShortcuts = async (): Promise<{ token: string | null } | null> => {
+    // One reset in flight, across tab switches: a second would capture the optimistic state for its rollback
+    setResetting(true);
     const shortcuts = settings.shortcuts;
     setSettings(({ shortcuts: _removed, ...rest }) => rest);
     try {
-      const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as unknown as { token: string };
+      const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as unknown as { token: string | null };
       return { token: result.token };
     } catch (error) {
       console.error('Failed to reset shortcuts:', error);
-      setSettings(prev => ({ ...prev, shortcuts }));
+      // Only while the screen still shows the optimistic state: a newer value from storage stays
+      setSettings(prev => (prev.shortcuts === undefined ? { ...prev, shortcuts } : prev));
       toast.error("Couldn't save setting");
       return null;
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -602,6 +608,7 @@ export default function Options() {
                 <SnoozeActionSettings
                   settings={settings}
                   updateSetting={updateSetting}
+                  resetting={resetting}
                   resetShortcuts={resetShortcuts}
                   restoreShortcuts={restoreShortcuts}
                   appearance={settings.appearance || "default"}
@@ -722,7 +729,8 @@ export default function Options() {
         }
         confirmLabel="Import"
         onConfirm={() => confirmImport(pendingImport?.rawData)}
-        returnFocus={() => importButtonRef.current?.focus()}
+        // The Import button is gone if the preview arrived after a switch to Settings
+        returnFocus={() => (importButtonRef.current ? importButtonRef.current.focus() : focusSelectedTab())}
       />
       <Toaster position="top-center" />
     </div>

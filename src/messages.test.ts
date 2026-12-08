@@ -391,9 +391,11 @@ describe('messages', () => {
     });
 
     it('rejects restoreShortcuts without a token', async () => {
+      const restoreShortcuts = vi.fn();
       const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, token: '' };
 
-      await expect(dispatchMessage(request as never, {} as never)).rejects.toThrow();
+      await expect(dispatchMessage(request as never, { restoreShortcuts } as never)).rejects.toThrow(/restoreShortcuts requires a token/);
+      expect(restoreShortcuts).not.toHaveBeenCalled();
     });
 
     it('dispatches restoreShortcuts to the handler with the token', async () => {

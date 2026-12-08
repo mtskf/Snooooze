@@ -429,14 +429,16 @@ let shortcutsUndo: { token: string; previous: Shortcuts | undefined } | null = n
 
 /**
  * Reset of the shortcuts: removes the stored `shortcuts` field (absent means the defaults everywhere)
- * and resolves to a token for restoreShortcuts. Every reset replaces the token, so an older Undo dies.
+ * and resolves to a token for restoreShortcuts. A reset that removes a field replaces the token, so an older
+ * Undo dies. With no field stored it changes nothing and resolves to the token still on offer (or null).
  * Raw read on the settingsLock queue, so a failed read writes nothing and changes nothing.
  */
-export function resetShortcuts(): Promise<string> {
+export function resetShortcuts(): Promise<string | null> {
   const task = settingsLock.then(async () => {
     const { settings } = await storage.getLocal('settings');
     const { shortcuts, ...rest } = isPlainObject(settings) ? settings : {} as Partial<Settings>;
-    if (shortcuts !== undefined) await storage.setLocal({ settings: rest });
+    if (shortcuts === undefined) return shortcutsUndo?.token ?? null;
+    await storage.setLocal({ settings: rest });
     shortcutsUndo = { token: crypto.randomUUID(), previous: shortcuts as Shortcuts | undefined };
     return shortcutsUndo.token;
   });

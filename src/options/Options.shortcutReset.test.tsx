@@ -107,4 +107,56 @@ describe('Options shortcut reset', () => {
     expect(resets).toBe(1);
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
+
+  it('keeps Reset disabled across a tab switch while the reset is in flight', async () => {
+    let resets = 0;
+    sendMessage.mockImplementation((action: string) => {
+      if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['Y'] } });
+      if (action === 'resetShortcuts') {
+        resets++;
+        return new Promise(() => {});
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<Options />);
+    await screen.findByLabelText('tomorrow keys');
+    fireEvent.click(screen.getByText('Reset default'));
+
+    // Away to the Snoozed tab, which unmounts the settings panel, and back
+    const switchTo = (hash: string) => act(() => {
+      window.history.replaceState(null, '', hash);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await switchTo('#snoozed-tabs');
+    await switchTo('#settings');
+
+    expect(await screen.findByRole('button', { name: /Reset default/ })).toBeDisabled();
+    expect(resets).toBe(1);
+  });
+
+  it('keeps a newer value from storage when the reset fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let rejectReset: (error: Error) => void = () => {};
+    sendMessage.mockImplementation((action: string) => {
+      if (action === 'getSettings') return Promise.resolve({ shortcuts: { tomorrow: ['Y'] } });
+      if (action === 'resetShortcuts') return new Promise((_resolve, reject) => { rejectReset = reject; });
+      return Promise.resolve(undefined);
+    });
+    render(<Options />);
+    const keys = await screen.findByLabelText('tomorrow keys');
+    await waitFor(() => expect(keys).toHaveTextContent('Y'));
+
+    fireEvent.click(screen.getByText('Reset default'));
+    await waitFor(() => expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(',')));
+    // Another Options page saved X meanwhile
+    act(() => {
+      for (const [listener] of vi.mocked(chrome.storage.onChanged.addListener).mock.calls) {
+        (listener as (changes: unknown, area: string) => void)({ settings: { newValue: { shortcuts: { tomorrow: ['X'] } } } }, 'local');
+      }
+    });
+    await act(async () => { rejectReset(new Error('quota')); });
+
+    expect(await screen.findByText("Couldn't save setting")).toBeInTheDocument();
+    expect(keys).toHaveTextContent('X');
+  });
 });

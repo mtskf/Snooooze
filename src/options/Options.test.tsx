@@ -1483,6 +1483,27 @@ describe('Options', () => {
       expect(screen.queryByText(/^Imported/)).not.toBeInTheDocument();
     });
 
+    it('focuses the selected tab when the import dialog closes after a switch to Settings', async () => {
+      let replyPreview: Reply = () => {};
+      mockImport((_dryRun, reply) => { replyPreview = reply; });
+      const { container } = render(<Options />);
+      await screen.findByText('Example Tab');
+      await pickFile(fileInputOf(container));
+      // The preview is still pending while the user moves to Settings, which unmounts the Import button
+      act(() => {
+        // Earlier tests may have replaced window.location, so set the hash on whatever it is now
+        window.location.hash = '#settings';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      await act(async () => { replyPreview({ success: true, addedCount: 1, dueCount: 0 }); });
+      await screen.findByRole('dialog');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Settings/ })).toHaveFocus());
+      window.location.hash = ''; // the hash outlives the test when window.location is a stub
+    });
+
     it('does not take "/" while the Delete All dialog is open', async () => {
       render(<Options />);
       fireEvent.click(await screen.findByText('Delete All'));

@@ -24,7 +24,7 @@ describe('SnoozeActionSettings', () => {
   it('renders header and reset button', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
+    render(<SnoozeActionSettings resetting={false} settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
     expect(screen.getByText('Snooze Actions')).toBeInTheDocument();
     expect(screen.getByText('Reset default')).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe('SnoozeActionSettings', () => {
   it('renders ShortcutEditor child', () => {
     const settings = { shortcuts: {} };
     const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-    render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
+    render(<SnoozeActionSettings resetting={false} settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
@@ -41,7 +41,7 @@ describe('SnoozeActionSettings', () => {
   it('resets, then offers Undo that restores with the reset token', async () => {
     const resetShortcuts = vi.fn().mockResolvedValue({ token: 'tok' });
     const restoreShortcuts = vi.fn();
-    render(<SnoozeActionSettings settings={{ shortcuts: { tomorrow: ['custom'] } }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={restoreShortcuts} />);
+    render(<SnoozeActionSettings resetting={false} settings={{ shortcuts: { tomorrow: ['custom'] } }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={restoreShortcuts} />);
 
     fireEvent.click(screen.getByText('Reset default'));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
@@ -54,9 +54,23 @@ describe('SnoozeActionSettings', () => {
     expect(restoreShortcuts).toHaveBeenCalledWith('tok');
   });
 
+  it('says it reset without an Undo when there was nothing stored to restore', async () => {
+    render(<SnoozeActionSettings resetting={false} settings={{}} updateSetting={vi.fn()} resetShortcuts={vi.fn().mockResolvedValue({ token: null })} restoreShortcuts={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('Reset default'));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Shortcuts reset to default', undefined));
+  });
+
+  it('disables Reset while a reset is in flight', () => {
+    render(<SnoozeActionSettings resetting settings={{}} updateSetting={vi.fn()} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /Reset default/ })).toBeDisabled();
+  });
+
   it('offers no Undo when the reset could not be saved', async () => {
     const resetShortcuts = vi.fn().mockResolvedValue(null);
-    render(<SnoozeActionSettings settings={{ shortcuts: {} }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={vi.fn()} />);
+    render(<SnoozeActionSettings resetting={false} settings={{ shortcuts: {} }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={vi.fn()} />);
 
     fireEvent.click(screen.getByText('Reset default'));
     await waitFor(() => expect(resetShortcuts).toHaveBeenCalled());
@@ -67,7 +81,7 @@ describe('SnoozeActionSettings', () => {
   it('correctly passes updates from ShortcutEditor', () => {
       const settings = { shortcuts: {} };
       const updateSetting = vi.fn().mockResolvedValue({ previous: undefined });
-      render(<SnoozeActionSettings settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
+      render(<SnoozeActionSettings resetting={false} settings={settings} updateSetting={updateSetting} resetShortcuts={vi.fn()} restoreShortcuts={vi.fn()} />);
 
       // Trigger the mock button inside ShortcutEditor
       fireEvent.click(screen.getByText('Modify Shortcut'));

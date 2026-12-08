@@ -179,7 +179,7 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
-  resetShortcuts: () => Promise<string>;
+  resetShortcuts: () => Promise<string | null>;
   restoreShortcuts: (token: string) => Promise<void>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
