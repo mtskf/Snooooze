@@ -979,6 +979,16 @@ describe('Options', () => {
       expect(await within(welcome).findByText('⌘.')).toBeInTheDocument();
     });
 
+    // Like a tab pick, so a later popup switch back to Snoozed is a real hash change
+    it('writes #settings to the hash when Open Settings is clicked', async () => {
+      setSearch('?welcome');
+      render(<Options />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Settings' }));
+
+      expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true');
+      expect(testGlobals.history.replaceState).toHaveBeenCalledWith(null, '', '#settings');
+    });
+
     it('lets Tab reach the welcome buttons first, and Got it hands focus to the selected tab', async () => {
       setSearch('?welcome');
       const user = userEvent.setup();

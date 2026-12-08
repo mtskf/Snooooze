@@ -396,7 +396,7 @@ export default function Options() {
       {showWelcome && (
         <WelcomeCard
           shortcut={extensionShortcut}
-          onOpenSettings={() => setActiveTab("settings")}
+          onOpenSettings={() => selectTab("settings")}
           onDismiss={dismissWelcome}
         />
       )}

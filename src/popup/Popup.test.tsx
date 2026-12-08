@@ -169,6 +169,44 @@ describe('Popup', () => {
       expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
       expect(global.chrome.tabs.create).not.toHaveBeenCalled();
     });
+
+    it.each([
+      [',', '#settings'],
+      ['i', '#snoozed-tabs'],
+    ])('the %s key switches that tab to %s', async (key, hash) => {
+      render(<Popup />);
+      await screen.findByText('L'); // settings have loaded
+      fireEvent.keyDown(window, { key });
+
+      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
+        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
+        active: true,
+      }));
+      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    });
+  });
+
+  // A double press must not open two options tabs: the second open waits for the first, then
+  // finds the tab it created (still loading, so only its pendingUrl names the page)
+  it('opens one options tab when two opens overlap', async () => {
+    const created = { id: 9, windowId: 1, url: '', pendingUrl: 'chrome-extension://test/src/options/index.html#settings' };
+    const queried: chrome.tabs.Tab[][] = [[], [created as chrome.tabs.Tab]];
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockImplementation(async () => queried.shift() ?? []);
+    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockResolvedValue(created);
+    global.chrome.tabs.update = vi.fn().mockResolvedValue(created);
+    global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 1 });
+    render(<Popup />);
+    await screen.findByText('Later today');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Snoozed tabs' }));
+
+    await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(9, {
+      url: 'chrome-extension://test/src/options/index.html#snoozed-tabs',
+      active: true,
+    }));
+    expect(global.chrome.tabs.create).toHaveBeenCalledTimes(1);
   });
 
   // The popup reads stored shortcuts without validation (imports are only checked to be string

@@ -204,16 +204,23 @@ export default function Popup() {
   ];
 
   // Inbox and Settings share one options tab: an open one is brought forward and switched by its
-  // hash (a same-document change the page follows, keeping its query), else a new one opens
-  const openOptions = async (view: "snoozed-tabs" | "settings") => {
+  // hash (a same-document change the page follows, keeping its query), else a new one opens.
+  // Opens run one after another, so a double press finds the tab the first one created.
+  const optionsQueue = useRef(Promise.resolve());
+  const openOptions = (view: "snoozed-tabs" | "settings") => {
+    optionsQueue.current = optionsQueue.current.then(() => openOptionsNow(view));
+  };
+  const openOptionsNow = async (view: "snoozed-tabs" | "settings") => {
     try {
       const page = runtime.getURL(OPTIONS_PAGE_PATH);
-      const open = (await tabs.query({})).find((tab) => tab.url?.startsWith(page));
-      if (open?.id === undefined || !open.url) {
+      // A tab still loading names its page only in pendingUrl
+      const open = (await tabs.query({})).find((tab) => (tab.pendingUrl || tab.url)?.startsWith(page));
+      const openUrl = open && (open.pendingUrl || open.url);
+      if (open?.id === undefined || !openUrl) {
         await tabs.create({ url: `${page}#${view}` });
         return;
       }
-      const url = new URL(open.url);
+      const url = new URL(openUrl);
       url.hash = view;
       // Both go out before either settles: once the options tab takes focus, this popup closes
       await Promise.all([
