@@ -43,7 +43,7 @@ Open the popup by clicking the toolbar icon, or with the suggested shortcut: `Cm
 
 Hold `Shift` with any of these to snooze the whole window.
 
-Each row shows when it will reopen. If that time has just moved on (Later today a minute later, or This morning now tomorrow's), the first press updates the row instead of snoozing; press again to snooze at the new time.
+Each row shows when it will reopen; Pick Date shows your start-of-day time. If a row's time has just moved on (Later today a minute later, or This morning now tomorrow's), the first press updates the row instead of snoozing, and the next press snoozes at the new time. This evening disappears once your end of day has passed.
 
 The letters can be changed in Options. The popup shortcut is set by the browser, at `chrome://extensions/shortcuts` (`edge://extensions/shortcuts` in Microsoft Edge). `Cmd` / `Ctrl` + `.` is only the suggested key, and the browser may leave it unbound. If Options shows the shortcut as "Not set", check that page and pick a key if the field is blank.
 

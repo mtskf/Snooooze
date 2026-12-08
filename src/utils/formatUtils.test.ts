@@ -298,11 +298,15 @@ describe("formatRestoreTime", () => {
     ["the weekday six days ahead", Date.UTC(2026, 0, 11, 8, 0), /^Sun 8:00\sAM$/],
     ["the date a week or more ahead, where a weekday would be ambiguous", Date.UTC(2026, 0, 12, 8, 0), /^Jan 12, 8:00\sAM$/],
   ])("shows %s", (_label, t, text) => {
-    expect(formatRestoreTime(t, "UTC", now)).toMatch(text);
+    expect(formatRestoreTime(t, "UTC", now, "en-US")).toMatch(text);
   });
 
   it("reads both the day and the time in the given timezone", () => {
     // 19:00 Monday in Tokyo; 23:30Z is 8:30 Tuesday there
-    expect(formatRestoreTime(Date.UTC(2026, 0, 5, 23, 30), "Asia/Tokyo", now)).toMatch(/^Tue 8:30\sAM$/);
+    expect(formatRestoreTime(Date.UTC(2026, 0, 5, 23, 30), "Asia/Tokyo", now, "en-US")).toMatch(/^Tue 8:30\sAM$/);
+  });
+
+  it("follows the locale it is given", () => {
+    expect(formatRestoreTime(Date.UTC(2026, 0, 12, 8, 0), "UTC", now, "en-GB")).toMatch(/^12 Jan, 8:00\sam$/);
   });
 });

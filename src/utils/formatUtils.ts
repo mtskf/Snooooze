@@ -87,12 +87,13 @@ export function formatTime(timestamp: number, timezone: string): string {
  * A snooze option's restore time for its Popup row, read in `timezone`: the time alone
  * today ("4:00 PM"), with the weekday within the next six days ("Tue 8:00 AM"), and with
  * the date from a week on ("Jan 12, 8:00 AM"), where the same weekday would be ambiguous.
+ * In the user's locale unless `locale` is given.
  */
-export function formatRestoreTime(t: number, timezone: string, now: number): string {
+export function formatRestoreTime(t: number, timezone: string, now: number, locale?: Intl.LocalesArgument): string {
   const days = Math.round((wallToday(t, timezone) - wallToday(now, timezone)) / 86_400_000);
   const day: Intl.DateTimeFormatOptions =
     days === 0 ? {} : days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
-  return new Date(t).toLocaleString(undefined, {
+  return new Date(t).toLocaleString(locale, {
     ...day,
     hour: "numeric",
     minute: "2-digit",
