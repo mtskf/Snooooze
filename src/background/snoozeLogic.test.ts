@@ -276,6 +276,22 @@ describe('snoozeLogic.js (V2)', () => {
                  expect.objectContaining({ iconUrl: EXPECTED_ICON_URL })
              );
         });
+
+        // SPEC Storage Warning: on above 80%, off only below 70%, at most one notification a day
+        test.each([
+            ['stays on between 70% and 80%', { sizeWarningActive: true }, 7.5 * 1024 * 1024, undefined],
+            ['turns off below 70%', { sizeWarningActive: true }, 6 * 1024 * 1024, { sizeWarningActive: false }],
+            ['turns on above 80% without notifying again within 24 hours',
+                { sizeWarningActive: false, lastSizeWarningAt: MOCK_TIME - 3600000 }, WARNING_THRESHOLD + 100, { sizeWarningActive: true }],
+        ])('%s', async (_label, stored, bytesUsed, expectedWrite) => {
+            chromeMock.storage.local.getBytesInUse.mockResolvedValue(bytesUsed);
+            chromeMock.storage.local.get.mockResolvedValue(stored);
+
+            await checkStorageSize();
+
+            expect(chromeMock.storage.local.set.mock.calls).toEqual(expectedWrite ? [[expectedWrite]] : []);
+            expect(chrome.notifications.create).not.toHaveBeenCalled();
+        });
     });
 
     describe('getSettings (V2)', () => {

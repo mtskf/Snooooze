@@ -490,6 +490,32 @@ describe('storage footprint', () => {
     expect(Object.values(newest.items).map(i => i.url)).toContain('https://example.com/new');
   });
 
+  it('two writes within the debounce add one backup holding both, and keep the two newest old ones', async () => {
+    const old = v2([item(1, NOW + 3600000)]);
+    store = {
+      snoooze_v2: old,
+      snoozedTabs_backup_1625000000001: old,
+      snoozedTabs_backup_1625000000002: old,
+      snoozedTabs_backup_1625000000003: old,
+    };
+
+    await snooze({ url: 'https://example.com/a', id: 7 }, NOW + 60000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await snooze({ url: 'https://example.com/b', id: 8 }, NOW + 60000);
+    // Nothing rotates until the full debounce has passed since the last write
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(backupKeys()).toEqual([
+      'snoozedTabs_backup_1625000000001', 'snoozedTabs_backup_1625000000002', 'snoozedTabs_backup_1625000000003',
+    ]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const keys = backupKeys();
+    expect(keys.slice(0, 2)).toEqual(['snoozedTabs_backup_1625000000002', 'snoozedTabs_backup_1625000000003']);
+    expect(keys).toHaveLength(3);
+    const newest = store[keys[2]] as { items: Record<string, SnoozedItemV2> };
+    expect(Object.values(newest.items).map(i => i.url)).toEqual(expect.arrayContaining(['https://example.com/a', 'https://example.com/b']));
+  });
+
   it('a snooze keeps an https favicon and drops a data: one, which the list never shows', async () => {
     await snooze({ url: 'https://example.com/a', id: 1, favIconUrl: 'https://example.com/a.ico' }, NOW + 60000);
     await snooze({ url: 'https://example.com/b', id: 2, favIconUrl: `data:image/png;base64,${'A'.repeat(5000)}` }, NOW + 60000);

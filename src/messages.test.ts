@@ -256,6 +256,28 @@ describe('messages', () => {
       expect(mockService.stopRepeating).toHaveBeenCalledWith(['a', 'b']);
     });
 
+    const tab = { id: 't1', url: 'https://example.com', creationTime: 1, popTime: 2 };
+    it.each([
+      [MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, { tab }, 'removeSnoozedTabWrapper', [tab]],
+      [MESSAGE_ACTIONS.REMOVE_WINDOW_GROUP, { groupId: 'g' }, 'removeWindowGroup', ['g']],
+    ])('%s reaches its service', async (action, payload, service, args) => {
+      const mockService = { [service]: vi.fn().mockResolvedValue(undefined) };
+      await expect(dispatchMessage({ action, ...payload } as never, mockService as never))
+        .resolves.toEqual({ success: true });
+      expect(mockService[service]).toHaveBeenCalledWith(...args);
+    });
+
+    it.each([
+      [MESSAGE_ACTIONS.REMOVE_SNOOZED_TAB, {}, /requires tab/],
+      [MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { popTime: 5 }, /requires groupId/],
+      [MESSAGE_ACTIONS.RESTORE_WINDOW_GROUP, { groupId: 7, popTime: 5 }, /requires groupId/],
+    ])('%s without its required field %o is rejected before any service runs', async (action, payload, message) => {
+      const mockService = { removeSnoozedTabWrapper: vi.fn(), restoreWindowGroup: vi.fn() };
+      await expect(dispatchMessage({ action, ...payload } as never, mockService as never)).rejects.toThrow(message);
+      expect(mockService.removeSnoozedTabWrapper).not.toHaveBeenCalled();
+      expect(mockService.restoreWindowGroup).not.toHaveBeenCalled();
+    });
+
     it('snooze handler throws error when tab has no URL', async () => {
       const mockService = {
         snooze: vi.fn().mockResolvedValue(undefined),
