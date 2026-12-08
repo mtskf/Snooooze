@@ -437,6 +437,10 @@ describe('Popup', () => {
 
   it('keeps reassigned keys inactive until stored settings arrive', async () => {
     // Pick Date moved to X and P given to Tomorrow: P must not open the calendar meanwhile.
+    // Midday, so the Tomorrow row keeps its name (before start-day it reads This morning).
+    // Only Date is faked: findByText below still needs real timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2024, 0, 1, 12, 0));
     let resolveStorage: (value: Record<string, unknown>) => void = () => {};
     (global.chrome.storage.local.get as ReturnType<typeof vi.fn>).mockReturnValue(
       new Promise((resolve) => { resolveStorage = resolve; })
@@ -469,6 +473,7 @@ describe('Popup', () => {
     fireEvent.keyDown(window, { key: 'x' });
 
     expect(await screen.findByText('Mock Calendar')).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it('falls back to default shortcuts when reading settings fails', async () => {
