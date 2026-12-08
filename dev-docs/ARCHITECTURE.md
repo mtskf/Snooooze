@@ -5,7 +5,7 @@
 ## Stack
 
 - Runtime: Service Worker (no DOM API)
-- UI: React 18 + TypeScript
+- UI: React 19 + TypeScript
 - Styling: Tailwind CSS + shadcn/ui
 - Build: Vite
 - Storage: chrome.storage.local + chrome.storage.session (for failed tabs)
