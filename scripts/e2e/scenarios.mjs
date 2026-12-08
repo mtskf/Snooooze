@@ -150,7 +150,24 @@ export default [
       await withFixture(async (url) => {
         const { options, popup, fixtureTabs } = await popupInFixtureWindow(open, manifest, url);
         await popup.waitFor(popupReady);
-        await popup.evaluate(`${button('document', 'Pick Date')}.click()`);
+        // The calendar opens in place: held at the first frame of its opening
+        // animation, the dialog is already centred in the window.
+        const [dx, dy, animations] = await popup.evaluate(`new Promise((resolve) => {
+          ${button('document', 'Pick Date')}.click();
+          const check = () => {
+            const dialog = ${CAL};
+            if (!dialog) return requestAnimationFrame(check);
+            const running = dialog.getAnimations();
+            running.forEach((a) => { a.pause(); a.currentTime = 0; });
+            const r = dialog.getBoundingClientRect();
+            resolve([r.left + r.width / 2 - innerWidth / 2, r.top + r.height / 2 - innerHeight / 2, running.length]);
+            running.forEach((a) => a.play());
+          };
+          check();
+        })`);
+        if (!animations || Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+          throw new Error(`calendar opens off centre by (${dx}, ${dy}) px over ${animations} animation(s)`);
+        }
         await popup.waitFor(`${CAL}?.querySelector('table button:not([disabled])') != null`);
         // The calendar takes focus on a day, so arrow keys move through the month at once.
         await popup.waitFor(`document.activeElement?.closest('table') != null

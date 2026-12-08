@@ -18,8 +18,8 @@ export default defineConfig({
   },
   base: './',
   build: {
-    // Vite 8's default target (Chrome 111) is newer than the Chrome we support;
-    // compile JS and CSS for the manifest's minimum_chrome_version instead.
+    // Compile JS and CSS for the manifest's minimum_chrome_version, so the build
+    // target follows the manifest (today it equals Vite 8's default, Chrome 111).
     target: `chrome${manifest.minimum_chrome_version}`,
     rolldownOptions: {
       input: {

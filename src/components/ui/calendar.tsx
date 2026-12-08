@@ -100,7 +100,7 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         // The native select fills its box, invisible, over a label drawn to match the design
         // (ADR-008), so the browser's own select keeps doing the keyboard and accessibility work.
         dropdown_root:
-          "relative border border-input rounded-md shadow-2xs focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]",
+          "relative border border-input rounded-md focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]",
         dropdown: "absolute inset-0 w-full h-full opacity-0 cursor-pointer",
         caption_label: "select-none font-medium rounded-md pl-2 pr-1 flex items-center gap-1 text-sm h-8",
         // Laid over the caption, as tall as a dropdown (h-8 plus its border), so the arrows sit
