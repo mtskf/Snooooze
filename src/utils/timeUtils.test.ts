@@ -238,6 +238,17 @@ describe('timeUtils', () => {
       }
     });
 
+    it('gives next-monday the same literal instant on any host across a Monday gap', async () => {
+      // Tehran skipped 00:00-00:59 on Monday 2021-03-22: 00:30 is shifted to 01:30 +0430 (21:00Z).
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'Asia/Tehran', 'start-day': '12:30 AM' } });
+      vi.setSystemTime(Date.UTC(2021, 2, 19, 8, 0)); // Friday
+
+      for (const host of HOSTS) {
+        vi.stubEnv('TZ', host);
+        expect({ host, at: (await getTime('next-monday'))!.getTime() }).toEqual({ host, at: Date.UTC(2021, 2, 21, 21, 0) });
+      }
+    });
+
     it('takes the earlier reading when a preset lands in a fold', async () => {
       getStorageMock().mockResolvedValue({ settings: { timezone: 'Australia/Melbourne', 'start-day': '2:30 AM' } });
       vi.setSystemTime(Date.UTC(2026, 2, 29, 3, 0)); // Sun 2026-03-29; 02:30 repeats on 04-05

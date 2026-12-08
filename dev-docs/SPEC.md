@@ -44,7 +44,7 @@ A `start-day` / `end-day` value that is not a valid `h:mm AM|PM` time falls back
 | In a Month | +1 month at `start-day` | 8:00 AM |
 | Pick Date | Selected date at `start-day` <br> Past days, and today once `start-day` has passed, can't be picked | 8:00 AM |
 
-**Early Morning Exception**: If the current time is before `start-day` (default 8AM), "Tomorrow" uses today's date → displays "This morning". Times compare by hour and minute: with `start-day` 8:30 AM, 8:15 is still early morning and snoozes to today's 8:30. Precisely, it lasts while today's `start-day` instant (DST rule below) is still ahead, the same test Pick Date uses to offer today; This Evening hides once today's `end-day` instant has passed.
+**Early Morning Exception**: While today's `start-day` (default 8AM) is still strictly in the future, "Tomorrow" uses today's date → displays "This morning". The cutoff is today's `start-day` resolved to an instant (DST rule below), the same test Pick Date uses to offer today; on an ordinary day, with `start-day` 8:30 AM, 8:15 is still early morning and snoozes to today's 8:30. This Evening is hidden at or after today's `end-day` resolved the same way.
 
 **DST in presets, Pick Date and Repeat**: a wall time (every option except Later Today) on a DST change day resolves the same on every host, whatever the system timezone: in a repeated hour (fold) the earlier reading wins, and a skipped time (gap) is shifted forward by the gap (New York 2026-03-08 2:30 AM → 3:30 AM EDT).
 

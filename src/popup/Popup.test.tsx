@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Popup from './Popup';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
 import { wallTimeToInstant } from '../utils/timeUtils';
@@ -442,28 +442,59 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
-  // Same cases as getTime's tests in timeUtils.test.ts, so the label names the day the snooze uses.
-  it.each([
-    ['This morning while start-day is ahead, though the host clock is in its own gap', 'America/New_York', 'UTC', Date.UTC(2026, 2, 8, 2, 15), 'This morning'],
-    ['Tomorrow once start-day has passed, though the wall clock reads earlier in a fold', 'UTC', 'Australia/Melbourne', Date.UTC(2026, 3, 4, 16, 15), 'Tomorrow'],
-  ])('shows %s', async (_label, host, timezone, now, shown) => {
-    vi.stubEnv('TZ', host);
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(now);
-      mockStoredSettings({ 'start-day': '2:30 AM', timezone });
+  // Same cases as getTime's tests in timeUtils.test.ts, with the real getTime: the label
+  // names the day the snooze is sent for.
+  describe('with the real getTime across DST', () => {
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('../utils/timeUtils')>('../utils/timeUtils');
+      vi.mocked(getTime).mockImplementation(actual.getTime);
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+    });
 
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    const renderAt = async (host: string, now: number, settings: Record<string, unknown>) => {
+      vi.stubEnv('TZ', host);
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      mockStoredSettings(settings);
       render(<Popup />);
       await act(async () => {
         await vi.runAllTimersAsync();
       });
+    };
 
-      expect(screen.getByText(shown)).toBeInTheDocument();
+    it.each([
+      ['This morning while start-day is ahead, though the host clock is in its own gap', 'America/New_York', 'UTC', Date.UTC(2026, 2, 8, 2, 15), 'This morning', Date.UTC(2026, 2, 8, 2, 30)],
+      ['Tomorrow once start-day has passed, though the wall clock reads earlier in a fold', 'UTC', 'Australia/Melbourne', Date.UTC(2026, 3, 4, 16, 15), 'Tomorrow', Date.UTC(2026, 3, 5, 16, 30)],
+    ])('shows %s and snoozes for that day', async (_label, host, timezone, now, shown, popTime) => {
+      await renderAt(host, now, { 'start-day': '2:30 AM', timezone });
+
       expect(screen.queryByText(shown === 'Tomorrow' ? 'This morning' : 'Tomorrow')).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-      vi.unstubAllEnvs();
-    }
+      fireEvent.click(screen.getByText(shown));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime }),
+        expect.any(Function)
+      );
+    });
+
+    // end-day 2:30 AM in New York falls in the 2026-03-08 gap and resolves to 03:30 EDT (07:30Z);
+    // the wall clock already reads 03:15 at 07:15Z.
+    it.each([
+      ['before', Date.UTC(2026, 2, 8, 7, 15), true],
+      ['at', Date.UTC(2026, 2, 8, 7, 30), false],
+    ])('shows This evening only %s the resolved end-day instant', async (_label, now, shown) => {
+      await renderAt('UTC', now, { 'end-day': '2:30 AM', timezone: 'America/New_York' });
+
+      expect(screen.queryByText('This evening') !== null).toBe(shown);
+    });
   });
 
   it.each([
