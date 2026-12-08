@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🖼 [S] **OGP 画像のキャッチコピーを今のサイトに合わせ、カードの表示を確かめる** - `docs/assets/ogp.png` の文言は旧コピー「Focus on now. Snooze for later.」のまま。#183 で見出し（`docs/index.html:57` の「Close a tab now. It reopens when you say.」）と `og:title`（:17）を変えたが、画像は作り直していない。`og:image:alt`（:23）は「The Snooooze logo」。デプロイ後に SNS のカードとして正しく出るかも、まだ誰も確かめていない。対応: 画像を 1200×630 で作り直し、文言を見出しに揃える（alt も中身に合わせる）。Done when: 新しい画像が入り、デプロイ後のカード（X / Facebook の debugger 等）でタイトル・説明・画像が今の文言で出ることを確かめ、PR に記録している (PR #234)
+  - E2E: ブラウザ確認が要る（公開後のカード表示）
 - [x] 💡 📦 [M] **Tailwind 4 に上げる** - tailwindcss 3 → 4、tailwind-merge 2 → 3（Tailwind 4 用）。v4 は設定を CSS に書く形になり、`tailwind.config.cjs` / `postcss.config.cjs` の扱いと shadcn のトークンが変わる。公式の upgrade tool と移行ガイドに従う。React 19 の後に行う (PR #233) REVIEW_EVIDENCE=310ed495-96d5-4028-8934-4ab45b667ecb
   - Done when: ビルド後の CSS で使っているクラスが生成されていること（ビルドチェック）、ポップアップとオプション画面を 3 種類の配色（appearance の default / vivid / heatmap、`src/types.ts:62`）で見比べて崩れが無いことを実ブラウザで確認している
 - [x] 💡 📦 [S] **date-fns を 4 に上げて react-day-picker との二重同梱をやめる** - react-day-picker 10 は date-fns ^4 に依存し、こちらは date-fns 3.6（`package.json` の `date-fns`）なので、ポップアップのバンドルに 2 版が入っている（React 19 の bump で JS が gzip +28 KB、大半は react-dom 19 本体）。date-fns-tz 3.2 は peer で ^3 || ^4 を許す。移行ガイドの破壊的変更を確かめて上げる (PR #232)
