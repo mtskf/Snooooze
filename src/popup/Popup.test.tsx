@@ -495,6 +495,27 @@ describe('Popup', () => {
 
       expect(screen.queryByText('This evening') !== null).toBe(shown);
     });
+
+    // Hosts whose own clock jumps at that moment, settings UTC: the popup's day comes from the
+    // settings zone alone. Nuuk springs forward at 2026-03-28T23:00Z; Apia skipped 2011-12-30.
+    it('opens Pick Date on the settings-zone day while the host clock jumps', async () => {
+      await renderAt('America/Nuuk', Date.UTC(2026, 2, 28, 23, 15), { timezone: 'UTC' });
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      const { today, defaultMonth } = calendarState;
+      expect([today?.getFullYear(), today?.getMonth(), today?.getDate()]).toEqual([2026, 2, 28]);
+      expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([2026, 2]);
+    });
+
+    it('labels This weekend on a settings-zone Friday while the host skips to Saturday', async () => {
+      await renderAt('Pacific/Apia', Date.UTC(2011, 11, 30, 12, 0), { timezone: 'UTC' });
+
+      expect(screen.getByText('This weekend')).toBeInTheDocument();
+      expect(screen.queryByText('Next weekend')).not.toBeInTheDocument();
+    });
   });
 
   it.each([

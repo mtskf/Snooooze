@@ -281,6 +281,20 @@ describe('timeUtils', () => {
     });
   });
 
+  describe('getTime with an unknown option', () => {
+    it('returns now, even inside a fold', async () => {
+      // 01:30 EST, the second pass through New York's repeated hour
+      getStorageMock().mockResolvedValue({ settings: { timezone: 'America/New_York' } });
+      vi.stubEnv('TZ', 'UTC');
+      vi.setSystemTime(Date.UTC(2026, 10, 1, 6, 30));
+
+      const result = await getTime('not-an-option');
+      vi.unstubAllEnvs();
+
+      expect(result!.getTime()).toBe(Date.UTC(2026, 10, 1, 6, 30));
+    });
+  });
+
   describe('getTime in-a-month', () => {
     it.each([
       ['a non-leap February', Date.UTC(2026, 0, 31, 10), Date.UTC(2026, 1, 28, 8)],
