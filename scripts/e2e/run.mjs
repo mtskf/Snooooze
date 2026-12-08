@@ -12,7 +12,7 @@
 // or set CHROME_FOR_TESTING to its binary. It is never installed from here.
 // No dependencies: Node built-ins only.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,7 @@ import scenarios from './scenarios.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TIMEOUT_MS = 30_000;
 const SCENARIO_TIMEOUT_MS = 60_000;
+const BUILD_TIMEOUT_MS = 120_000;
 
 // The tested SHA is part of the result, so a git failure must stop the run.
 function git(...args) {
@@ -114,7 +115,6 @@ function connect(child) {
         pending.set(id, { method, resolve: done(resolve), reject: done(reject) });
       });
     },
-    broken: () => broken,
     onEvent(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -198,6 +198,9 @@ function deadline(ms, what) {
 }
 
 async function main() {
+  // The SHA must be this checkout's, not an enclosing repo's.
+  const top = git('rev-parse', '--show-toplevel');
+  if (realpathSync(top) !== realpathSync(root)) throw new Error(`git root ${top} is not the project root ${root}`);
   const sha = git('rev-parse', '--verify', 'HEAD');
   const dirty = git('status', '--porcelain') !== '';
   const work = mkdtempSync(join(tmpdir(), 'snooooze-e2e-'));
@@ -208,8 +211,11 @@ async function main() {
     const chromePath = findChrome();
     console.log(`Chrome: ${chromePath}`);
 
-    const build = spawnSync('pnpm', ['exec', 'vite', 'build', '--outDir', buildDir, '--emptyOutDir', '--logLevel', 'warn'],
-      { cwd: root, stdio: 'inherit' });
+    // Vite runs as one direct child so the deadline can kill it outright.
+    const build = spawnSync(process.execPath,
+      [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', buildDir, '--emptyOutDir', '--logLevel', 'warn'],
+      { cwd: root, stdio: 'inherit', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+    if (build.error?.code === 'ETIMEDOUT') throw new Error(`build did not finish in ${BUILD_TIMEOUT_MS} ms`);
     if (build.status !== 0) throw new Error('build failed');
 
     chrome = launch(chromePath, [
@@ -237,6 +243,9 @@ async function main() {
       const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
       try {
         await Promise.race([exited, limit.promise, scenario.run(ctx)]);
+        // Closing is part of the result: a close that fails or times out
+        // (the transport is going) fails the scenario.
+        for (const p of pages) await Promise.race([exited, p.close()]);
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
         console.log(`PASS ${scenario.name}`);
@@ -247,12 +256,8 @@ async function main() {
         console.log(`FAIL ${scenario.name}\n  ${detail}`);
       } finally {
         limit.clear();
-        for (const p of pages) await p.close().catch(() => {});
       }
     }
-    // A pipe that broke after the last check (e.g. while closing a page) still
-    // means the run did not end cleanly.
-    if (cdp.broken()) throw new Error(cdp.broken());
     return failed === 0;
   } finally {
     if (chrome) {
