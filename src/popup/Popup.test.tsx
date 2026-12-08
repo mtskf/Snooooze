@@ -188,12 +188,17 @@ describe('Popup', () => {
   });
 
   // A double press must not open two options tabs: the second open waits for the first, then
-  // finds the tab it created (still loading, so only its pendingUrl names the page)
+  // finds the tab it created (still loading, so only its pendingUrl names the page). Like Chrome,
+  // the tab shows up in queries only once tabs.create has resolved.
   it('opens one options tab when two opens overlap', async () => {
     const created = { id: 9, windowId: 1, url: '', pendingUrl: 'chrome-extension://test/src/options/index.html#settings' };
-    const queried: chrome.tabs.Tab[][] = [[], [created as chrome.tabs.Tab]];
-    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockImplementation(async () => queried.shift() ?? []);
-    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockResolvedValue(created);
+    let exists = false;
+    (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockImplementation(async () => (exists ? [created] : []));
+    (global.chrome.tabs.create as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      exists = true;
+      return created;
+    });
     global.chrome.tabs.update = vi.fn().mockResolvedValue(created);
     global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 1 });
     render(<Popup />);
