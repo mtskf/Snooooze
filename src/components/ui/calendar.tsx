@@ -1,5 +1,14 @@
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
-import { DayPicker, type ChevronProps, type DayPickerProps } from "react-day-picker";
+import {
+  DayButton,
+  DayPicker,
+  useDayPicker,
+  type ChevronProps,
+  type DayButtonProps,
+  type DayPickerProps,
+  type DayProps,
+  type Modifiers,
+} from "react-day-picker";
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -8,31 +17,58 @@ export type CalendarProps = DayPickerProps;
 
 const CHEVRONS = { left: ChevronLeft, right: ChevronRight, up: ChevronUp, down: ChevronDown };
 
+// A day's look from its state, in the precedence react-day-picker 8 gave it: a later entry wins,
+// since cn() keeps the last of any conflicting classes. Set from the modifiers rather than the
+// button's :disabled, because v10 marks a focused disabled day aria-disabled instead (a calendar
+// left open across start-day turns the focused today that way).
+const dayLook = (m: Modifiers) =>
+  cn(
+    buttonVariants({ variant: "ghost" }),
+    "h-9 w-9 p-0 font-normal",
+    m.today && "bg-accent text-accent-foreground",
+    m.outside && "text-muted-foreground opacity-50",
+    m.disabled && "pointer-events-none text-muted-foreground opacity-50",
+    m.selected &&
+      "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
+    m.selected && m.outside && "bg-accent/50 text-muted-foreground opacity-30",
+  );
+
 // At module scope so the calendar keeps one component identity: made inline, every render (the
 // popup redraws each minute) would give new types, and React would replace the elements they
-// render. The dropdown's chevron is smaller and muted, as before the move to react-day-picker 10.
+// render.
 const COMPONENTS: DayPickerProps["components"] = {
+  // The dropdown's chevron is smaller and muted, as it was with react-day-picker 8.
   Chevron: ({ orientation = "left" }: ChevronProps) => {
     const Icon = CHEVRONS[orientation];
     return orientation === "down"
       ? <Icon className="h-3.5 w-3.5 text-muted-foreground" />
       : <Icon className="h-4 w-4" />;
   },
+  Day: function Day({ day, modifiers, className, children, ...props }: DayProps) {
+    const { dayPickerProps } = useDayPicker();
+    // Outside days before startMonth or after endMonth: v10 leaves them empty, v8 showed them
+    // like any disabled outside day, so draw that (as text: they cannot be picked).
+    const pastNavEnd = modifiers.hidden && day.outside && dayPickerProps.showOutsideDays;
+    return (
+      <td
+        {...(props as React.TdHTMLAttributes<HTMLTableCellElement>)}
+        className={cn(
+          className,
+          "relative h-9 w-9 p-0 text-center text-sm focus-within:z-20",
+          modifiers.selected && "bg-accent first:rounded-l-md last:rounded-r-md",
+          modifiers.selected && modifiers.outside && "bg-accent/50",
+        )}
+      >
+        {pastNavEnd
+          ? <span className={dayLook({ ...modifiers, disabled: true })}>{day.date.getDate()}</span>
+          : children}
+      </td>
+    );
+  },
+  DayButton: ({ modifiers, className, ...props }: DayButtonProps) => (
+    <DayButton {...props} modifiers={modifiers} className={cn(className, dayLook(modifiers))} />
+  ),
 };
-
-// Day state comes as data-* attributes on the cell (<td class="group">), so the button inside
-// styles itself from them with group-data-[...] variants. Today's text colour is set on the cell
-// and inherited, so the button's own disabled colour wins when today can no longer be picked,
-// whatever order Tailwind emits the two rules in.
-const DAY_BUTTON = cn(
-  buttonVariants({ variant: "ghost" }),
-  "h-9 w-9 p-0 font-normal disabled:text-muted-foreground",
-  "group-data-[today]:bg-accent",
-  "group-data-[outside]:text-muted-foreground group-data-[outside]:opacity-50",
-  "group-data-[selected]:bg-primary group-data-[selected]:text-primary-foreground",
-  "group-data-[selected]:hover:bg-primary group-data-[selected]:hover:text-primary-foreground",
-  "group-data-[selected]:focus:bg-primary group-data-[selected]:focus:text-primary-foreground",
-);
 
 const NAV_BUTTON = cn(
   buttonVariants({ variant: "outline" }),
@@ -66,9 +102,6 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         weekdays: "flex",
         weekday: "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
         week: "flex w-full mt-2",
-        day: "group relative h-9 w-9 p-0 text-center text-sm focus-within:z-20 data-[today]:text-accent-foreground data-[selected]:bg-accent first:data-[selected]:rounded-l-md last:data-[selected]:rounded-r-md",
-        day_button: DAY_BUTTON,
-        hidden: "invisible",
         ...classNames,
       }}
       components={COMPONENTS}
