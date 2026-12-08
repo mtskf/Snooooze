@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 💡 🔧 [S] **オプション画面の細かい不整合** - `Options.tsx:231` のインポート確認文だけ日本語、:243 で `result.addedCount` が "undefined" と表示されうる。Inbox は `openOptionsPage`（既存タブを再利用）だが Settings は `tabs.create` で毎回新しいタブが開き、開いているページは後からの hash 変更を無視する（`Options.tsx:63-67`） (PR #224)
+  - E2E: タブの再利用と hash の扱いを直すならブラウザ確認が要る（`openOptionsPage` / `tabs.create` の実挙動。文言と `addedCount` だけなら不要）
 - [x] 💡 ✨ [S] **ポップアップの各行に実際の復元時刻を出す** - 行はラベルとキーだけ（`SnoozeItem.tsx:29-37`）で、時刻はクリック後に計算される（`Popup.tsx:216-219`）。「Later today」は +1 時間（`timeUtils.ts:38-46`）、「Tomorrow」は `start-day` 前だと今日になる（`timeUtils.ts:52-59`）、Pick Date は常に `start-day` を使う（`Popup.tsx:224-225`）が、どれも画面に出ない。対応: 行の右側（キーの前）に控えめな時刻を出す（例 `Tue 8:00 AM`、Pick Date は `at 8:00 AM`）。`getTime` から純関数 `computeTime(name, settings, now)` を切り出し、settings 読み込み後に 7 件を一度に計算。表示はタイムゾーン設定を通した helper で行う（既存のタイムゾーン TODO と同じ種類のずれを増やさない）。`tabular-nums`。Done when: 各行に設定どおりの時刻が出て、クリック時の popTime と一致することをテストで pin (PR #223)
 - [x] 💡 🐛 [S] **プリセットの日時計算もホストのタイムゾーンに依らない形にする** - `getTime`（`timeUtils.ts`）のプリセット（Tomorrow など）は今も date-fns-tz の `fromZonedTime` を使う。`fromZonedTime` は DST の fold / gap をホストのタイムゾーンによって違う向きに解決するため、DST の切り替え日に設定のタイムゾーンとホストのものが違うと「Tomorrow」と Pick Date で同じ `start-day` の時刻がずれうる（Pick Date と Repeat は ADR-034 で `wallTimeToInstant` に移行済み）。対応: プリセットの壁時計 → instant 変換を `wallTimeToInstant` に寄せる (PR #222)
   - Done when: DST の切り替え日に、設定とホストのタイムゾーンが違っても「Tomorrow」と Pick Date が同じ instant になることを、`TZ` を変えた複数ホストでのテストで pin している
