@@ -590,6 +590,19 @@ describe('Popup', () => {
       );
     });
 
+    it("shows the row times in the user's default locale", async () => {
+      // A French default locale: a call that leaves the locale to the default gets fr-FR, while one
+      // that names a locale (an "en-US" fallback, say) keeps it
+      const toLocaleString = Date.prototype.toLocaleString;
+      vi.spyOn(Date.prototype, 'toLocaleString').mockImplementation(function (this: Date, locales, options) {
+        return toLocaleString.call(this, locales ?? 'fr-FR', options);
+      });
+      await renderAt('UTC', tuesdayNow, restoreSettings);
+
+      // In a week: Tuesday 13 January 8:30 AM in Melbourne
+      expect(screen.getByRole('button', { name: /In a week/ })).toHaveTextContent(/13 janv\.,\s8:30\sAM/);
+    });
+
     it('shows Pick Date at start-day', async () => {
       await renderAt('UTC', tuesdayNow, restoreSettings);
 
