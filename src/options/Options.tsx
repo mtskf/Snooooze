@@ -75,8 +75,6 @@ export default function Options() {
   const [snoozedData, setSnoozedData] = useState<SnoozedTabsResponse>({ version: 2, items: {}, schedule: {} });
   const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<Partial<SettingsType>>({});
-  // False until stored settings are read (a failed read stays false): Reset's Undo needs the stored shortcuts
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [extensionShortcut, setExtensionShortcut] = useState<string | null>(null);
   const [sizeWarningActive, setSizeWarningActive] = useState(false);
   const [failedTabsDialogOpen, setFailedTabsDialogOpen] = useState(false);
@@ -129,7 +127,6 @@ export default function Options() {
       try {
         const response = await sendMessage(MESSAGE_ACTIONS.GET_SETTINGS) as SettingsType | null;
         setSettings(response || {});
-        setSettingsLoaded(true);
       } catch (error) {
         console.error('Failed to load settings:', error);
         setSettings({});
@@ -164,10 +161,7 @@ export default function Options() {
           fetchSnoozedTabs();
         }
         // setSettings stores the merged object, so newValue is complete
-        if (changes.settings) {
-          setSettings(changes.settings.newValue || {});
-          setSettingsLoaded(true);
-        }
+        if (changes.settings) setSettings(changes.settings.newValue || {});
         if (changes.sizeWarningActive !== undefined)
           setSizeWarningActive(Boolean(changes.sizeWarningActive.newValue));
       }
@@ -216,20 +210,20 @@ export default function Options() {
     window.history.replaceState(null, "", `#${tab}`);
   };
 
-  // Resolves true once saved, false after the rollback and error toast
-  const updateSetting = async (key: keyof SettingsType, value: unknown): Promise<boolean> => {
+  // Resolves to the value this write replaced in storage, or null after the rollback and error toast
+  const updateSetting = async (key: keyof SettingsType, value: unknown): Promise<{ previous: unknown } | null> => {
     const previous = settingsRef.current[key];
     setSettings(prev => mergeSettings(prev, { [key]: value }));
     // Only the changed field: the service worker merges it, so a failed settings load cannot wipe the rest
     try {
-      await sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } });
-      return true;
+      const result = await sendMessage(MESSAGE_ACTIONS.SET_SETTINGS, { data: { [key]: value } }) as { previous?: Partial<SettingsType> } | undefined;
+      return { previous: result?.previous?.[key] };
     } catch (error) {
       console.error('Failed to update settings:', error);
       // Put back only this field, so the screen matches what is stored without undoing later changes
       setSettings(prev => mergeSettings(prev, { [key]: previous }));
       toast.error("Couldn't save setting");
-      return false;
+      return null;
     }
   };
 
@@ -589,7 +583,6 @@ export default function Options() {
 
                 <SnoozeActionSettings
                   settings={settings}
-                  settingsLoaded={settingsLoaded}
                   updateSetting={updateSetting}
                   appearance={settings.appearance || "default"}
                 />

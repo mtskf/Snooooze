@@ -170,7 +170,7 @@ export interface MessageServices {
   getSnoozedTabsV2: () => Promise<SnoozedTabsResponse>;
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
-  setSettings: (data: Partial<Settings>) => Promise<void>;
+  setSettings: (data: Partial<Settings>) => Promise<Partial<Settings>>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
@@ -198,8 +198,8 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
 
   [MESSAGE_ACTIONS.SET_SETTINGS]: async (request, { setSettings }) => {
     const req = request as unknown as { data: Partial<Settings> };
-    await setSettings(req.data);
-    return { success: true };
+    // previous: the stored values this write replaced, for an Undo
+    return { success: true, previous: await setSettings(req.data) };
   },
 
   [MESSAGE_ACTIONS.SNOOZE]: async (request, { snooze }) => {

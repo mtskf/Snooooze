@@ -406,14 +406,17 @@ let settingsLock: Promise<unknown> = Promise.resolve();
 /**
  * Merges a validated partial update into the stored settings. Callers send only what changed,
  * so a caller that never loaded the settings cannot wipe the others. A failed read writes nothing.
+ * Resolves to the stored values of the patched keys from the same read, so a caller can undo
+ * exactly this write (the read for display falls back to defaults on a failure, this one never does).
  */
-export function setSettings(patch: Partial<Settings>): Promise<void> {
+export function setSettings(patch: Partial<Settings>): Promise<Partial<Settings>> {
   const task = settingsLock.then(async () => {
     const { valid, errors } = validateSettingsPatch(patch);
     if (!valid) throw new Error(errors.join('; '));
     const { settings } = await storage.getLocal('settings');
     const base: Partial<Settings> = { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}) };
     await storage.setLocal({ settings: mergeSettings(base, patch) });
+    return Object.fromEntries(Object.keys(patch).map((key) => [key, base[key as keyof Settings]])) as Partial<Settings>;
   });
   settingsLock = task.catch(() => undefined);
   return task;

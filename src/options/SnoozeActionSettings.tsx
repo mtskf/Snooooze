@@ -8,16 +8,13 @@ import type { Settings } from "@/types";
 
 interface SnoozeActionSettingsProps {
   settings: Partial<Settings>;
-  // Reset waits for the stored shortcuts, so Undo can put the real ones back
-  settingsLoaded: boolean;
-  // Resolves true once the setting is saved
-  updateSetting: (key: keyof Settings, value: Record<string, string[]>) => Promise<boolean>;
+  // Resolves to the stored value the write replaced (undefined if none), or null if saving failed
+  updateSetting: (key: keyof Settings, value: Record<string, string[]>) => Promise<{ previous: unknown } | null>;
   appearance?: "default" | "vivid" | "heatmap";
 }
 
 export default function SnoozeActionSettings({
   settings,
-  settingsLoaded,
   updateSetting,
   appearance = "default",
 }: SnoozeActionSettingsProps) {
@@ -35,13 +32,14 @@ export default function SnoozeActionSettings({
         <Button
           variant="ghost"
           size="sm"
-          disabled={!settingsLoaded}
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          // Applied at once; Undo puts the previous shortcuts back (a compensating action, not a deferred commit).
+          // Applied at once; Undo writes back what storage held (a compensating action, not a deferred commit).
           // Undo is offered only once the reset is saved: a failed save already put the old shortcuts back.
           onClick={async () => {
-            const previous = shownShortcuts();
-            if (!(await updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS)))) return;
+            const saved = await updateSetting("shortcuts", toMutable(DEFAULT_SHORTCUTS));
+            if (!saved) return;
+            // Nothing stored means the defaults were in effect
+            const previous = (saved.previous ?? toMutable(DEFAULT_SHORTCUTS)) as Record<string, string[]>;
             toast("Shortcuts reset to default", {
               action: { label: "Undo", onClick: () => updateSetting("shortcuts", previous) },
             });

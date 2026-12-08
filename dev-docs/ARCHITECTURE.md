@@ -51,7 +51,7 @@ interface Settings {
 }
 ```
 
-Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest.
+Saving: the options page sends only the changed field (`setSettings`), and for shortcuts only the changed action. The service worker validates it (`validateSettingsPatch`), then merges it into the stored settings in a queue (`mergeSettings`: shortcuts merge one level deeper), so a page whose settings load failed cannot wipe the rest. The reply carries `previous`, the stored values of the patched keys from that same read; the shortcut reset's Undo writes it back, so it restores what was stored even if the page showed defaults after a failed read.
 
 ## Core Flows
 

@@ -370,7 +370,7 @@ describe('messages', () => {
 
     it('dispatches setSettings to the handler with payload', async () => {
       const mockService = {
-        setSettings: vi.fn().mockResolvedValue(undefined),
+        setSettings: vi.fn().mockResolvedValue({ 'start-day': '8:00 AM' }),
       };
 
       const payload = { 'start-day': '9:00 AM', timezone: 'UTC' };
@@ -379,7 +379,7 @@ describe('messages', () => {
       const result = await dispatchMessage(request as never, mockService as never);
 
       expect(mockService.setSettings).toHaveBeenCalledWith(payload);
-      expect(result).toEqual({ success: true });
+      expect(result).toEqual({ success: true, previous: { 'start-day': '8:00 AM' } });
     });
 
     it('throws error for invalid request', async () => {

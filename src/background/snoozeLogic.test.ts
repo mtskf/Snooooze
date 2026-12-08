@@ -351,6 +351,15 @@ describe('snoozeLogic.js (V2)', () => {
             });
         });
 
+        test('resolves to the stored values the write replaced', async () => {
+            chromeMock.storage.local.get.mockResolvedValue({ settings: stored });
+
+            await expect(setSettings({ shortcuts: { tomorrow: ['Z'] }, appearance: 'vivid' })).resolves.toEqual({
+                shortcuts: { tomorrow: ['X'] },
+                appearance: undefined,
+            });
+        });
+
         test('two changes sent at once both survive', async () => {
             // Storage that returns what was last written, so an unqueued second read would miss the first write
             let saved: Record<string, unknown> = { settings: stored };

@@ -76,30 +76,24 @@ describe('Options shortcut reset', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['pending', () => new Promise(() => {})],
-    ['failed', () => Promise.reject(new Error('no worker'))],
-  ])('keeps Reset disabled while the settings read is %s', async (_name, read) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    sendMessage.mockImplementation((action: string) => (action === 'getSettings' ? read() : Promise.resolve(undefined)));
+  it('undoes a reset to the stored shortcut even when the initial read fell back to defaults', async () => {
+    // GET_SETTINGS answers defaults when storage fails to read; the write's own read saw the real value
+    const writes: unknown[] = [];
+    sendMessage.mockImplementation(async (action: string, payload?: { data: unknown }) => {
+      if (action === 'getSettings') return {};
+      if (action === 'setSettings') {
+        writes.push(payload!.data);
+        return { success: true, previous: { shortcuts: { tomorrow: ['Y'] } } };
+      }
+      return undefined;
+    });
     render(<Options />);
     await screen.findByLabelText('tomorrow keys');
 
-    expect(screen.getByRole('button', { name: /Reset default/ })).toBeDisabled();
-  });
-
-  it('undoes a reset back to the stored custom shortcut once settings are loaded', async () => {
-    sendMessage.mockImplementation(async (action: string) =>
-      action === 'getSettings' ? { shortcuts: { tomorrow: ['Y'] } } : undefined
-    );
-    render(<Options />);
-    const keys = await screen.findByLabelText('tomorrow keys');
-    await waitFor(() => expect(screen.getByRole('button', { name: /Reset default/ })).toBeEnabled());
-
     fireEvent.click(screen.getByText('Reset default'));
-    await waitFor(() => expect(keys).toHaveTextContent(DEFAULT_SHORTCUTS.tomorrow.join(',')));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
 
-    await waitFor(() => expect(keys).toHaveTextContent('Y'));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]).toEqual({ shortcuts: { tomorrow: ['Y'] } });
   });
 });
