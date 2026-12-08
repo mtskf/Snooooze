@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "typecheck": "tsc --noEmit",
+    "e2e": "node scripts/e2e/run.mjs",
     "build:edge": "vite build"
   },
   "dependencies": {
