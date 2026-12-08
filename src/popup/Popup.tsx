@@ -5,11 +5,11 @@ import { Kbd } from "@/components/ui/kbd";
 
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { getTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
+import { computeTime, instantOn, nextOccurrence, resolveTimezone, settingMinutes, wallTimeToInstant, wallToday } from "@/utils/timeUtils";
 import { Settings as SettingsIcon, Inbox, Loader2 } from "lucide-react";
 import type { Repeat, Settings } from "@/types";
 
-import { DEFAULT_SHORTCUTS, DEFAULT_SETTINGS, OPTIONS_PAGE_PATH } from "@/utils/constants";
+import { DEFAULT_SHORTCUTS, OPTIONS_PAGE_PATH } from "@/utils/constants";
 import { SNOOZE_OPTIONS, getColorScheme, type Appearance } from "@/utils/snoozeOptions";
 import { useKeyboardNavigation, type Binding } from "./hooks/useKeyboardNavigation";
 import { sendMessage, MESSAGE_ACTIONS } from "@/messages";
@@ -18,9 +18,12 @@ import { SnoozeItem } from "./components/SnoozeItem";
 import { tabs, runtime } from "@/utils/ChromeApi";
 import { getSettingsWithDefaults } from "@/utils/settingsHelper";
 import { isRestorableUrl } from "@/utils/validation";
+import { formatRestoreTime, formatTime } from "@/utils/formatUtils";
 
 // Generous enough for a cold service-worker start under memory pressure.
 const SNOOZE_TIMEOUT_MS = 10_000;
+
+const MINUTE_MS = 60_000;
 
 // Shared by the failures a retry in this popup can fix.
 const TRY_AGAIN = "Please try again.";
@@ -59,7 +62,8 @@ export default function Popup() {
   const scope: Scope = isShiftHeld ? "window" : selectedScope;
   // Roving tabindex: the options are one Tab stop, which stays on the option
   // focused last. Activation follows real DOM focus (see useKeyboardNavigation).
-  const [tabStopIndex, setTabStopIndex] = useState(0);
+  // Kept by id: the minute redraw can drop This evening or move This morning.
+  const [tabStopId, setTabStopId] = useState<string>();
   const optionsRef = useRef<HTMLDivElement>(null);
   const pickDateRef = useRef<HTMLButtonElement>(null);
   const [appearance, setAppearance] = useState<Appearance>("default");
@@ -73,11 +77,36 @@ export default function Popup() {
   // stuck would hang on a resend too, so skipping these loses nothing.
   const unansweredTabIdsRef = useRef(new Set<number>());
   const [snoozeError, setSnoozeError] = useState<string | null>(null);
-  // Minutes since midnight, defaulting to DEFAULT_SETTINGS until settings load.
-  const [startDay, setStartDay] = useState(settingMinutes(DEFAULT_SETTINGS["start-day"], "start-day"));
-  const [endDay, setEndDay] = useState(settingMinutes(DEFAULT_SETTINGS["end-day"], "end-day"));
-  // Labels and calendar days follow the timezone getTime() snoozes in.
-  const [timezone, setTimezone] = useState(() => resolveTimezone(undefined));
+  // Stored settings (getSettingsWithDefaults never throws); null until they load, when the values
+  // below take their defaults and the rows show no times.
+  const [settings, setSettings] = useState<Settings | null>(null);
+  // Minutes since midnight. Labels and calendar days follow the timezone computeTime() snoozes in.
+  const startDay = settingMinutes(settings?.["start-day"], "start-day");
+  const endDay = settingMinutes(settings?.["end-day"], "end-day");
+  const timezone = resolveTimezone(settings?.timezone);
+  // The clock the rows are drawn at, refreshed at each minute so a popup left open never shows a
+  // stale time or label (Later today, This morning, This evening). A click reads the clock afresh.
+  const [now, setNow] = useState(() => Date.now());
+  // Whether an option held focus just before the last redraw (read before the DOM changes)
+  const optionHadFocusRef = useRef(false);
+  const redraw = (at: number) => {
+    optionHadFocusRef.current = optionsRef.current?.contains(document.activeElement) ?? false;
+    setNow(at);
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => redraw(Date.now()), MINUTE_MS - (now % MINUTE_MS));
+    return () => clearTimeout(timer);
+  }, [now]);
+  // A redraw can remove the focused option (This evening at end-day), which drops focus to the
+  // body; hand it to the Tab stop so Enter still acts. Focus the user had moved elsewhere,
+  // or off the page, is left alone.
+  useEffect(() => {
+    if (!optionHadFocusRef.current) return;
+    optionHadFocusRef.current = false;
+    if (document.activeElement === document.body) {
+      optionsRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    }
+  }, [now]);
 
   useEffect(() => {
     // Fetch settings and apply shortcuts/colors
@@ -86,6 +115,8 @@ export default function Popup() {
         // Read storage directly: a round-trip through the service worker would leave
         // shortcuts dead until the worker has woken up (slow under memory pressure).
         const settings: Settings = await getSettingsWithDefaults();
+        // First, so a corrupt shortcuts value below cannot keep the times and snoozes from working
+        setSettings(settings);
 
         // Storage is read unvalidated: copying each value sends a non-iterable one to the
         // catch below (a string still spreads into one key per character, as before)
@@ -93,11 +124,6 @@ export default function Popup() {
           Object.entries({ ...DEFAULT_SHORTCUTS, ...settings.shortcuts }).map(([k, v]) => [k, [...v]])
         ));
         setAppearance(settings.appearance || "default");
-
-        // start-day and end-day drive the visibility and labels below
-        setStartDay(settingMinutes(settings["start-day"], "start-day"));
-        setEndDay(settingMinutes(settings["end-day"], "end-day"));
-        setTimezone(resolveTimezone(settings.timezone));
       } catch (error) {
         console.error('Failed to load settings:', error);
         // No option keys on error; the Inbox and Settings keys fall back to their defaults
@@ -116,10 +142,9 @@ export default function Popup() {
 
 
   // Compute display items with visibility and dynamic labels.
-  // Today's wall date in the user's timezone (a UTC midnight), and the same tests getTime
+  // Today's wall date in the user's timezone (a UTC midnight), and the same tests computeTime
   // uses, so a label never promises a day the snooze won't use: early morning lasts while
   // today's start-day is still ahead (with start-day at 8:30, 8:15 still counts).
-  const now = Date.now();
   const wallDate = wallToday(now, timezone);
   const isEarlyMorning = instantOn(wallDate, startDay, timezone) > now;
   const isPastEndDay = instantOn(wallDate, endDay, timezone) <= now;
@@ -133,6 +158,14 @@ export default function Popup() {
   const isString = (key: unknown): key is string => typeof key === "string";
   const firstKey = (id: string) => [shortcuts?.[id]?.[0]].filter(isString).filter((key) => key !== "");
   const keysOf = (id: string) => (id === "pick-date" ? firstKey(id) : (shortcuts?.[id] ?? []).filter(isString));
+  // The time each row restores at, from the same computeTime a click snoozes with. Pick Date's
+  // day is the user's, so it shows start-day alone (formatted as that minute past a UTC midnight).
+  const restoreTime = (id: string) => {
+    if (!settings) return undefined;
+    if (id === "pick-date") return `at ${formatTime(startDay * MINUTE_MS, "UTC")}`;
+    const time = computeTime(id, settings, now);
+    return time === undefined ? undefined : formatRestoreTime(time, timezone, now);
+  };
   const rows = SNOOZE_OPTIONS
     // This evening is gone once the working day has ended
     .filter((option) => !(option.id === "this-evening" && isPastEndDay))
@@ -144,6 +177,7 @@ export default function Popup() {
         : option.label,
       color: colors[option.id],
       shortcuts: keysOf(option.id),
+      time: restoreTime(option.id),
     }))
     // This morning comes before This evening
     .sort((a, b) => {
@@ -151,6 +185,9 @@ export default function Popup() {
       if (b.id === "tomorrow" && isEarlyMorning && a.id === "this-evening") return 1;
       return 0;
     });
+
+  // The option focused last, or the first one if it has gone
+  const tabStop = rows.some((row) => row.id === tabStopId) ? tabStopId : rows[0]?.id;
 
   // Before settings load, no key acts
   const keyOrDefault = (id: string, fallback: string) => {
@@ -222,7 +259,7 @@ export default function Popup() {
 
   // Pick Date opens the calendar, which keeps a chosen window scope even when a
   // bare key opened it (SPEC: Scope & Shortcuts); every other option snoozes now.
-  const activate = async (id: string, targetScope: Scope) => {
+  const activate = (id: string, targetScope: Scope) => {
     if (id === "snoozed-items") {
       openSnoozedTabs();
       return;
@@ -231,12 +268,26 @@ export default function Popup() {
       openSettings();
       return;
     }
+    const clickNow = Date.now();
     if (id === "pick-date") {
+      // Not before settings load: the calendar would use the default start-day
+      if (!settings) return;
+      redraw(clickNow); // the calendar's today follows the click
       setCalendarScope(scope === "window" ? "window" : targetScope);
       setIsCalendarOpen(true);
       return;
     }
-    snoozeTabsWithScope(await getTime(id), targetScope);
+    // From the settings the rows were drawn from (keys stay unbound until they load; before
+    // then only Later today, which needs none, has a time and acts).
+    const time = computeTime(id, settings, clickNow);
+    if (time === undefined) return;
+    // The rows redraw on a timer, so a click just after a cutoff can land on a row that no longer
+    // holds (This morning is now tomorrow's; This evening has passed): redraw it instead of snoozing.
+    if (settings && (time <= clickNow || time !== computeTime(id, settings, now))) {
+      redraw(clickNow);
+      return;
+    }
+    snoozeTabsWithScope(new Date(time), targetScope);
   };
 
   // A deliberate scope switch makes the last error stale (it was about other
@@ -410,13 +461,13 @@ export default function Popup() {
         {/* Sub info */}
 
         <div ref={optionsRef} className="space-y-1">
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <SnoozeItem
               key={row.id}
               ref={row.id === "pick-date" ? pickDateRef : undefined}
               item={row}
-              tabIndex={tabStopIndex === index ? 0 : -1}
-              onFocus={() => setTabStopIndex(index)}
+              tabIndex={row.id === tabStop ? 0 : -1}
+              onFocus={() => setTabStopId(row.id)}
               onClick={() => activate(row.id, scope)}
             />
           ))}

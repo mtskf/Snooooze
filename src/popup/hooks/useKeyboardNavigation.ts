@@ -48,6 +48,17 @@ export function useKeyboardNavigation({
   handleOneMinuteSnooze,
   isCalendarOpen,
 }: UseKeyboardNavigationProps): void {
+  // A held Enter clicks once, like a held shortcut key: its repeats activate no button anywhere,
+  // including the calendar day that takes focus when Enter opens Pick Date. Capture phase, so
+  // nothing below can stop it first. Ctrl/Cmd/Alt+Enter belong to the browser or OS.
+  useEffect(() => {
+    const stopHeldEnter = (e: KeyboardEvent) => {
+      if (e.repeat && e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+    };
+    window.addEventListener("keydown", stopHeldEnter, true);
+    return () => window.removeEventListener("keydown", stopHeldEnter, true);
+  }, []);
+
   // Hidden command: track consecutive "j" presses
   const jPressRef = useRef({ count: 0, lastTime: 0 });
   useWindowKeyListener("keydown", (e) => {
@@ -128,7 +139,9 @@ export function useKeyboardNavigation({
     }
 
     const binding = bindings.find((b) => holds(b, b.typedKeyOnly ? typed : key));
-    if (binding) {
+    // A held key acts once: after a press that only redrew a stale row, snoozing at the new
+    // time takes a fresh press (SPEC: Restore time on each row)
+    if (binding && !e.repeat) {
       // Use e.shiftKey directly for immediate scope detection
       onActivate(binding.id, e.shiftKey ? "window" : "selected");
     }

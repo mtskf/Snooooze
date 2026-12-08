@@ -1,6 +1,5 @@
 import { DEFAULT_SETTINGS } from "./constants";
-import { getSettingsWithDefaults } from "./settingsHelper";
-import type { Repeat } from "../types";
+import type { Repeat, Settings } from "../types";
 
 export type TimeName =
   | "later-today"
@@ -34,17 +33,18 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-export async function getTime(timeName: TimeName | string): Promise<Date | undefined> {
-  const now = Date.now();
-
+/**
+ * The instant (ms) snooze option `timeName` restores at, given `settings` and the clock `now`;
+ * undefined for Pick Date, whose day the user picks. Pure, so the Popup shows each row's time
+ * from the same settings a click snoozes with. `settings` is null until they load: only Later
+ * today, which needs none, has a time then.
+ */
+export function computeTime(timeName: TimeName | string, settings: Settings | null, now: number): number | undefined {
   // One real hour, from the start of the current minute. Adding to the wall clock
   // instead would give two real hours (or none) across a DST change.
-  if (timeName === "later-today") {
-    return new Date(Math.floor(now / MINUTE_MS) * MINUTE_MS + HOUR_MS);
-  }
-  if (timeName === "pick-date") return undefined;
+  if (timeName === "later-today") return Math.floor(now / MINUTE_MS) * MINUTE_MS + HOUR_MS;
+  if (timeName === "pick-date" || !settings) return undefined;
 
-  const settings = await getSettingsWithDefaults();
   const timezone = resolveTimezone(settings.timezone);
 
   const today = wallToday(now, timezone);
@@ -80,10 +80,10 @@ export async function getTime(timeName: TimeName | string): Promise<Date | undef
       break;
     }
     default:
-      return new Date(now);
+      return now;
   }
 
-  return new Date(instantOn(date, minute, timezone));
+  return instantOn(date, minute, timezone);
 }
 
 /** Days from weekday `from` to the next `to` (0 = Sunday), 1-7: the same weekday is a week away. */

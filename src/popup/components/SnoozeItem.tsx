@@ -9,6 +9,8 @@ interface SnoozeItemData {
   icon: LucideIcon;
   color: string;
   shortcuts: readonly string[];
+  /** When this option restores, once settings have loaded */
+  time?: string;
 }
 
 interface SnoozeItemProps {
@@ -34,10 +36,13 @@ export const SnoozeItem = React.forwardRef<HTMLButtonElement, SnoozeItemProps>(f
         <item.icon className={cn("h-5 w-5", item.color)} />
         <span className="font-medium">{item.label}</span>
       </div>
-      <div className="flex gap-1">
-        {item.shortcuts.map((key) => (
-          <Kbd key={key}>{key}</Kbd>
-        ))}
+      <div className="flex items-center gap-3">
+        {item.time && <span className="text-xs text-muted-foreground tabular-nums">{item.time}</span>}
+        <div className="flex gap-1">
+          {item.shortcuts.map((key) => (
+            <Kbd key={key}>{key}</Kbd>
+          ))}
+        </div>
       </div>
     </button>
   );
