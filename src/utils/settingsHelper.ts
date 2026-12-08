@@ -25,8 +25,8 @@ export async function getSettingsWithDefaults(): Promise<Settings> {
 }
 
 /**
- * Applies a partial update. Shortcuts merge one level deeper, so changing one action's keys
- * keeps the others; sending the full map (Reset) still replaces every action.
+ * Applies a partial update. Shortcuts merge one level deeper: a patch replaces only the actions it
+ * supplies and keeps the others. Reset does not go through here (resetShortcuts removes the field).
  */
 export function mergeSettings<T extends Partial<Settings>>(base: T, patch: Partial<Settings>): T {
   const merged = { ...base, ...patch };

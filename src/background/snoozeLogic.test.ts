@@ -332,16 +332,15 @@ describe('snoozeLogic.js (V2)', () => {
             chromeMock.storage.local.set.mockImplementation(async (v: Record<string, unknown>) => { saved = { ...saved, ...v }; });
         });
 
-        test('reset removes the field, keeps the other settings, and resolves to the removed field', async () => {
-            const field = { tomorrow: ['Y'], legacy: ['Q'] };
-            saved = { settings: { appearance: 'vivid', shortcuts: field } };
+        test('reset removes the field and keeps the other settings', async () => {
+            saved = { settings: { appearance: 'vivid', shortcuts: { tomorrow: ['Y'], legacy: ['Q'] } } };
 
-            await expect(resetShortcuts()).resolves.toEqual(field);
+            await resetShortcuts();
 
             expect(stored()).toEqual({ appearance: 'vivid' });
         });
 
-        test('restore after reset puts the exact original field back, extra keys included', async () => {
+        test('restore puts the exact original field back, extra keys included', async () => {
             const field = { tomorrow: ['Y'], legacy: ['Q'] };
             saved = { settings: { appearance: 'vivid', shortcuts: field } };
 
@@ -350,42 +349,65 @@ describe('snoozeLogic.js (V2)', () => {
             expect(stored()).toEqual({ appearance: 'vivid', shortcuts: field });
         });
 
-        test('restore refuses, writing nothing, once the field is stored again by an edit', async () => {
-            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
-            const previous = await resetShortcuts();
-            await setSettings({ shortcuts: { 'in-a-week': ['Y'] } });
-            chromeMock.storage.local.set.mockClear();
+        test('with no stored field, reset writes nothing and restore leaves it absent', async () => {
+            saved = { settings: { appearance: 'vivid' } };
 
-            await expect(restoreShortcuts(previous)).rejects.toThrow('Shortcuts changed since the reset');
+            await restoreShortcuts(await resetShortcuts());
+
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
+            expect(stored()).toEqual({ appearance: 'vivid' });
         });
 
-        test('restore also refuses after an edit back to the defaults', async () => {
+        test('restore refuses, writing nothing, after a shortcut was written since the reset', async () => {
             saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
-            const previous = await resetShortcuts();
-            await setSettings({ shortcuts: { tomorrow: ['X'] } });
+            const token = await resetShortcuts();
             await setSettings({ shortcuts: { tomorrow: ['T'] } });
             chromeMock.storage.local.set.mockClear();
 
-            await expect(restoreShortcuts(previous)).rejects.toThrow('Shortcuts changed since the reset');
+            await expect(restoreShortcuts(token)).rejects.toThrow('Shortcuts changed since the reset');
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
 
-        test('with no stored field, reset resolves to undefined without writing and restore is a no-op', async () => {
-            saved = { settings: { appearance: 'vivid' } };
+        test('an older Undo is refused after another page edited and reset again', async () => {
+            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
+            const tokenA = await resetShortcuts();
+            await setSettings({ shortcuts: { tomorrow: ['X'] } });
+            const tokenB = await resetShortcuts();
+            chromeMock.storage.local.set.mockClear();
 
-            const previous = await resetShortcuts();
-            await restoreShortcuts(previous);
+            await expect(restoreShortcuts(tokenA)).rejects.toThrow('Shortcuts changed since the reset');
+            expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
 
-            expect(previous).toBeUndefined();
+            await restoreShortcuts(tokenB);
+            expect(stored().shortcuts).toEqual({ tomorrow: ['X'] });
+        });
+
+        test('a second reset invalidates the first Undo even though nothing was edited between', async () => {
+            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
+            const first = await resetShortcuts();
+            await resetShortcuts();
+            chromeMock.storage.local.set.mockClear();
+
+            await expect(restoreShortcuts(first)).rejects.toThrow('Shortcuts changed since the reset');
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
 
-        test('a failed read writes nothing', async () => {
+        test('a failed read writes nothing and keeps the Undo valid', async () => {
+            saved = { settings: { shortcuts: { tomorrow: ['Y'] } } };
+            const token = await resetShortcuts();
+            chromeMock.storage.local.get.mockRejectedValueOnce(new Error('read failed'));
+
+            await expect(restoreShortcuts(token)).rejects.toThrow('read failed');
+            expect(stored()).toEqual({});
+
+            await restoreShortcuts(token);
+            expect(stored()).toEqual({ shortcuts: { tomorrow: ['Y'] } });
+        });
+
+        test('a failed read in reset writes nothing', async () => {
             chromeMock.storage.local.get.mockRejectedValue(new Error('read failed'));
 
             await expect(resetShortcuts()).rejects.toThrow('read failed');
-            await expect(restoreShortcuts({ tomorrow: ['Y'] })).rejects.toThrow('read failed');
             expect(chromeMock.storage.local.set).not.toHaveBeenCalled();
         });
     });

@@ -230,19 +230,19 @@ export interface SetSettingsRequest {
 
 /**
  * Request: Reset the shortcuts to the defaults (removes the stored field)
- * Response: { success: true, previous } with the removed field, if any
+ * Response: { success: true, token } for the Undo of this reset
  */
 export interface ResetShortcutsRequest {
   action: 'resetShortcuts';
 }
 
 /**
- * Request: Undo the shortcut reset (refused once a shortcuts field is stored again)
+ * Request: Undo the shortcut reset (refused once a shortcut was written or reset again)
  */
 export interface RestoreShortcutsRequest {
   action: 'restoreShortcuts';
-  /** The field the reset removed; absent means none was stored */
-  previous?: Record<string, string[]>;
+  /** The token the latest reset returned */
+  token: string;
 }
 
 /**

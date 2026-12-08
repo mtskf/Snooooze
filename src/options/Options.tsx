@@ -219,14 +219,14 @@ export default function Options() {
     });
   };
 
-  // Reset removes the stored shortcuts (absent means defaults). Resolves to the removed field for Undo,
+  // Reset removes the stored shortcuts (absent means defaults). Resolves to the Undo token,
   // or null after the rollback and error toast
-  const resetShortcuts = async (): Promise<{ previous: Record<string, string[]> | undefined } | null> => {
+  const resetShortcuts = async (): Promise<{ token: string } | null> => {
     const shortcuts = settings.shortcuts;
     setSettings(({ shortcuts: _removed, ...rest }) => rest);
     try {
-      const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as { previous?: Record<string, string[]> };
-      return { previous: result.previous };
+      const result = await sendMessage(MESSAGE_ACTIONS.RESET_SHORTCUTS) as unknown as { token: string };
+      return { token: result.token };
     } catch (error) {
       console.error('Failed to reset shortcuts:', error);
       setSettings(prev => ({ ...prev, shortcuts }));
@@ -236,9 +236,9 @@ export default function Options() {
   };
 
   // Not optimistic: the screen follows storage.onChanged once it is written
-  const restoreShortcuts = async (previous: Record<string, string[]> | undefined) => {
+  const restoreShortcuts = async (token: string) => {
     try {
-      await sendMessage(MESSAGE_ACTIONS.RESTORE_SHORTCUTS, { previous });
+      await sendMessage(MESSAGE_ACTIONS.RESTORE_SHORTCUTS, { token });
     } catch (error) {
       console.error('Failed to restore shortcuts:', error);
       toast.error("Couldn't undo the reset");

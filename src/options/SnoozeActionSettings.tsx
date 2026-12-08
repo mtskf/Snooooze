@@ -9,9 +9,9 @@ import type { Settings } from "@/types";
 interface SnoozeActionSettingsProps {
   settings: Partial<Settings>;
   updateSetting: (key: keyof Settings, value: Record<string, string[]>) => void;
-  // Resolves to the removed field (undefined if none was stored), or null if saving failed
-  resetShortcuts: () => Promise<{ previous: Record<string, string[]> | undefined } | null>;
-  restoreShortcuts: (previous: Record<string, string[]> | undefined) => Promise<void>;
+  // Resolves to the Undo token, or null if saving failed
+  resetShortcuts: () => Promise<{ token: string } | null>;
+  restoreShortcuts: (token: string) => Promise<void>;
   appearance?: "default" | "vivid" | "heatmap";
 }
 
@@ -22,6 +22,8 @@ export default function SnoozeActionSettings({
   restoreShortcuts,
   appearance = "default",
 }: SnoozeActionSettingsProps) {
+  const [resetting, setResetting] = React.useState(false);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between mb-2 mt-4">
@@ -32,13 +34,16 @@ export default function SnoozeActionSettings({
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-          // Applied at once. Undo puts the removed field back, and only while no shortcut was edited since.
+          // One reset in flight: a second one would capture the optimistic state for its rollback.
+          disabled={resetting}
+          // Applied at once. Undo puts the removed field back, and only while no shortcut was written since.
           // Offered only once the reset is saved: a failed save already put the old shortcuts back.
           onClick={async () => {
-            const saved = await resetShortcuts();
+            setResetting(true);
+            const saved = await resetShortcuts().finally(() => setResetting(false));
             if (!saved) return;
             toast("Shortcuts reset to default", {
-              action: { label: "Undo", onClick: () => restoreShortcuts(saved.previous) },
+              action: { label: "Undo", onClick: () => restoreShortcuts(saved.token) },
             });
           }}
         >

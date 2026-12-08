@@ -382,21 +382,27 @@ describe('messages', () => {
       expect(result).toEqual({ success: true });
     });
 
-    it('dispatches resetShortcuts and replies with the removed field', async () => {
-      const mockService = { resetShortcuts: vi.fn().mockResolvedValue({ tomorrow: ['Y'] }) };
+    it('dispatches resetShortcuts and replies with the Undo token', async () => {
+      const mockService = { resetShortcuts: vi.fn().mockResolvedValue('tok') };
 
       const result = await dispatchMessage({ action: MESSAGE_ACTIONS.RESET_SHORTCUTS } as never, mockService as never);
 
-      expect(result).toEqual({ success: true, previous: { tomorrow: ['Y'] } });
+      expect(result).toEqual({ success: true, token: 'tok' });
     });
 
-    it('dispatches restoreShortcuts to the handler with previous', async () => {
+    it('rejects restoreShortcuts without a token', async () => {
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, token: '' };
+
+      await expect(dispatchMessage(request as never, {} as never)).rejects.toThrow();
+    });
+
+    it('dispatches restoreShortcuts to the handler with the token', async () => {
       const mockService = { restoreShortcuts: vi.fn().mockResolvedValue(undefined) };
-      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, previous: { tomorrow: ['Y'] } };
+      const request = { action: MESSAGE_ACTIONS.RESTORE_SHORTCUTS, token: 'tok' };
 
       const result = await dispatchMessage(request as never, mockService as never);
 
-      expect(mockService.restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['Y'] });
+      expect(mockService.restoreShortcuts).toHaveBeenCalledWith('tok');
       expect(result).toEqual({ success: true });
     });
 

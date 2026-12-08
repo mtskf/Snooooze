@@ -79,6 +79,12 @@ export function validateMessageRequest(request: unknown): ValidationResult {
       }
       break;
 
+    case MESSAGE_ACTIONS.RESTORE_SHORTCUTS:
+      if (typeof req.token !== 'string' || !req.token) {
+        errors.push('restoreShortcuts requires a token');
+      }
+      break;
+
     case MESSAGE_ACTIONS.SNOOZE:
       if (!req.tab) {
         errors.push('snooze requires tab property');
@@ -173,8 +179,8 @@ export interface MessageServices {
   clearAllSnoozedTabs: () => Promise<void>;
   getSettings: () => Promise<Settings>;
   setSettings: (data: Partial<Settings>) => Promise<void>;
-  resetShortcuts: () => Promise<Record<string, string[]> | undefined>;
-  restoreShortcuts: (previous: Record<string, string[]> | undefined) => Promise<void>;
+  resetShortcuts: () => Promise<string>;
+  restoreShortcuts: (token: string) => Promise<void>;
   snooze: (tab: SnoozeTabInput, popTime: number, groupId?: string | null, repeat?: Repeat) => Promise<void>;
   removeSnoozedTabWrapper: (tab: SnoozedItemV2) => Promise<void>;
   removeWindowGroup: (groupId: string) => Promise<void>;
@@ -207,12 +213,12 @@ export const MESSAGE_HANDLERS: Record<MessageAction, MessageHandler> = {
   },
 
   [MESSAGE_ACTIONS.RESET_SHORTCUTS]: async (_request, { resetShortcuts }) => {
-    return { success: true, previous: await resetShortcuts() };
+    return { success: true, token: await resetShortcuts() };
   },
 
   [MESSAGE_ACTIONS.RESTORE_SHORTCUTS]: async (request, { restoreShortcuts }) => {
-    const req = request as unknown as { previous?: Record<string, string[]> };
-    await restoreShortcuts(req.previous);
+    const req = request as unknown as { token: string };
+    await restoreShortcuts(req.token);
     return { success: true };
   },
 

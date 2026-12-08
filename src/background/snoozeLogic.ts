@@ -414,6 +414,8 @@ export function setSettings(patch: Partial<Settings>): Promise<void> {
     const { settings } = await storage.getLocal('settings');
     const base: Partial<Settings> = { ...DEFAULT_SETTINGS, ...(isPlainObject(settings) ? settings : {}) };
     await storage.setLocal({ settings: mergeSettings(base, patch) });
+    // Any shortcut write ends the chance to undo a reset
+    if (patch.shortcuts) shortcutsUndo = null;
   });
   settingsLock = task.catch(() => undefined);
   return task;
@@ -421,38 +423,41 @@ export function setSettings(patch: Partial<Settings>): Promise<void> {
 
 type Shortcuts = Record<string, string[]>;
 
+// The one Undo of a shortcuts reset still on offer, kept here so a page cannot send shortcuts of its own.
+// Changed only inside settingsLock tasks. A service worker restart loses it, and Undo then refuses safely.
+let shortcutsUndo: { token: string; previous: Shortcuts | undefined } | null = null;
+
 /**
  * Reset of the shortcuts: removes the stored `shortcuts` field (absent means the defaults everywhere)
- * and resolves to what was removed, or undefined if none was stored. Raw read on the settingsLock
- * queue, so a failed read writes nothing.
+ * and resolves to a token for restoreShortcuts. Every reset replaces the token, so an older Undo dies.
+ * Raw read on the settingsLock queue, so a failed read writes nothing and changes nothing.
  */
-export function resetShortcuts(): Promise<Shortcuts | undefined> {
+export function resetShortcuts(): Promise<string> {
   const task = settingsLock.then(async () => {
     const { settings } = await storage.getLocal('settings');
     const { shortcuts, ...rest } = isPlainObject(settings) ? settings : {} as Partial<Settings>;
-    if (shortcuts === undefined) return undefined;
-    await storage.setLocal({ settings: rest });
-    return shortcuts as Shortcuts;
+    if (shortcuts !== undefined) await storage.setLocal({ settings: rest });
+    shortcutsUndo = { token: crypto.randomUUID(), previous: shortcuts as Shortcuts | undefined };
+    return shortcutsUndo.token;
   });
   settingsLock = task.catch(() => undefined);
   return task;
 }
 
 /**
- * Undo of resetShortcuts: puts the removed field back exactly. Only while no `shortcuts` field is
- * stored: every edit after the reset writes one, so this refuses after any later edit (even one back
- * to the defaults, from any Options page) instead of overwriting it. A failed read writes nothing.
+ * Undo of resetShortcuts: puts the removed field back exactly, but only for the latest reset's token
+ * and only until a shortcut is written or reset again, from any Options page. A failed read writes
+ * nothing and keeps the token valid.
  */
-export function restoreShortcuts(previous: Shortcuts | undefined): Promise<void> {
+export function restoreShortcuts(token: string): Promise<void> {
   const task = settingsLock.then(async () => {
-    if (previous !== undefined) {
-      const { valid, errors } = validateSettingsPatch({ shortcuts: previous });
-      if (!valid) throw new Error(errors.join('; '));
-    }
+    if (shortcutsUndo?.token !== token) throw new Error('Shortcuts changed since the reset');
+    const { previous } = shortcutsUndo;
     const { settings } = await storage.getLocal('settings');
-    const stored = isPlainObject(settings) ? settings : {};
-    if (stored.shortcuts !== undefined) throw new Error('Shortcuts changed since the reset');
-    if (previous !== undefined) await storage.setLocal({ settings: { ...stored, shortcuts: previous } });
+    if (previous !== undefined) {
+      await storage.setLocal({ settings: { ...(isPlainObject(settings) ? settings : {}), shortcuts: previous } });
+    }
+    shortcutsUndo = null;
   });
   settingsLock = task.catch(() => undefined);
   return task;

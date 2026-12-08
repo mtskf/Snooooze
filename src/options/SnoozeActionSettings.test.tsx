@@ -38,8 +38,8 @@ describe('SnoozeActionSettings', () => {
     expect(screen.getByTestId('shortcut-editor')).toBeInTheDocument();
   });
 
-  it('resets, then offers Undo that restores the removed field', async () => {
-    const resetShortcuts = vi.fn().mockResolvedValue({ previous: { tomorrow: ['stored'] } });
+  it('resets, then offers Undo that restores with the reset token', async () => {
+    const resetShortcuts = vi.fn().mockResolvedValue({ token: 'tok' });
     const restoreShortcuts = vi.fn();
     render(<SnoozeActionSettings settings={{ shortcuts: { tomorrow: ['custom'] } }} updateSetting={vi.fn()} resetShortcuts={resetShortcuts} restoreShortcuts={restoreShortcuts} />);
 
@@ -51,19 +51,7 @@ describe('SnoozeActionSettings', () => {
     const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     action.onClick();
 
-    expect(restoreShortcuts).toHaveBeenCalledWith({ tomorrow: ['stored'] });
-  });
-
-  it('asks to restore nothing when no shortcuts were stored', async () => {
-    const restoreShortcuts = vi.fn();
-    render(<SnoozeActionSettings settings={{}} updateSetting={vi.fn()} resetShortcuts={vi.fn().mockResolvedValue({ previous: undefined })} restoreShortcuts={restoreShortcuts} />);
-
-    fireEvent.click(screen.getByText('Reset default'));
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
-    action.onClick();
-
-    expect(restoreShortcuts).toHaveBeenCalledWith(undefined);
+    expect(restoreShortcuts).toHaveBeenCalledWith('tok');
   });
 
   it('offers no Undo when the reset could not be saved', async () => {
