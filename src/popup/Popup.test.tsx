@@ -142,48 +142,49 @@ describe('Popup', () => {
   });
 
   // Inbox and Settings share one options tab: an open one is brought forward and switched by its
-  // hash (keeping its query), so neither button stacks up a second options page
+  // hash (keeping its query), so neither button stacks up a second options page. Each case starts
+  // on the other view. The tab update and window focus never settle here: both must go out at once,
+  // since the toolbar popup can close as soon as the options tab takes focus.
   describe('with an options tab already open', () => {
-    beforeEach(() => {
-      const optionsTab = { id: 7, windowId: 3, url: 'chrome-extension://test/src/options/index.html?welcome#snoozed-tabs' };
+    const openOn = (hash: string) => {
       (global.chrome.tabs.query as ReturnType<typeof vi.fn>).mockResolvedValue([
         { id: 1, windowId: 1, url: 'https://example.com' },
-        optionsTab,
+        { id: 7, windowId: 3, url: `chrome-extension://test/src/options/index.html?welcome${hash}` },
       ] as chrome.tabs.Tab[]);
-      global.chrome.tabs.update = vi.fn().mockResolvedValue(optionsTab);
-      global.chrome.windows.update = vi.fn().mockResolvedValue({ id: 3 });
-    });
+      global.chrome.tabs.update = vi.fn(() => new Promise<chrome.tabs.Tab>(() => {}));
+      global.chrome.windows.update = vi.fn(() => new Promise<chrome.windows.Window>(() => {}));
+    };
+    const expectSwitchedTo = async (hash: string) => {
+      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
+        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
+        active: true,
+      }));
+      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
+      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+    };
 
     it.each([
-      ['Settings', '#settings'],
-      ['Snoozed tabs', '#snoozed-tabs'],
-    ])('the %s button switches that tab to %s and focuses its window', async (name, hash) => {
+      ['Settings', '#snoozed-tabs', '#settings'],
+      ['Snoozed tabs', '#settings', '#snoozed-tabs'],
+    ])('the %s button switches that tab from %s to %s and focuses its window', async (name, from, to) => {
+      openOn(from);
       render(<Popup />);
       await screen.findByText('Later today');
       fireEvent.click(screen.getByRole('button', { name }));
 
-      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
-        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
-        active: true,
-      }));
-      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
-      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+      await expectSwitchedTo(to);
     });
 
     it.each([
-      [',', '#settings'],
-      ['i', '#snoozed-tabs'],
-    ])('the %s key switches that tab to %s', async (key, hash) => {
+      [',', '#snoozed-tabs', '#settings'],
+      ['i', '#settings', '#snoozed-tabs'],
+    ])('the %s key switches that tab from %s to %s', async (key, from, to) => {
+      openOn(from);
       render(<Popup />);
       await screen.findByText('L'); // settings have loaded
       fireEvent.keyDown(window, { key });
 
-      await waitFor(() => expect(global.chrome.tabs.update).toHaveBeenCalledWith(7, {
-        url: `chrome-extension://test/src/options/index.html?welcome${hash}`,
-        active: true,
-      }));
-      expect(global.chrome.windows.update).toHaveBeenCalledWith(3, { focused: true });
-      expect(global.chrome.tabs.create).not.toHaveBeenCalled();
+      await expectSwitchedTo(to);
     });
   });
 
