@@ -23,13 +23,15 @@ const TIMEOUT_MS = 30_000;
 const SCENARIO_TIMEOUT_MS = 60_000;
 const BUILD_TIMEOUT_MS = 120_000;
 const TEARDOWN_TIMEOUT_MS = 30_000;
+const GIT_TIMEOUT_MS = 30_000;
 
 // The tested SHA is part of the result, so a git failure must stop the run.
 // Inherited GIT_* variables (GIT_DIR, GIT_WORK_TREE, ...) are dropped so git
 // reads this checkout's own metadata.
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
 function git(...args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: gitEnv });
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', env: gitEnv, timeout: GIT_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`git ${args.join(' ')} did not finish in ${GIT_TIMEOUT_MS} ms`);
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(r.stderr || r.error?.message || '').trim()}`);
   return r.stdout.trim();
 }
@@ -175,7 +177,8 @@ async function openPage(cdp, baseUrl, path) {
   });
   await cdp.send('Runtime.enable', {}, sessionId);
   await cdp.send('Page.enable', {}, sessionId);
-  await cdp.send('Page.navigate', { url: `${baseUrl}/${path}` }, sessionId);
+  const { errorText } = await cdp.send('Page.navigate', { url: `${baseUrl}/${path}` }, sessionId);
+  if (errorText) throw new Error(`open(${path}) failed: ${errorText}`);
 
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await cdp.send('Runtime.evaluate',
@@ -229,7 +232,7 @@ async function main() {
   const top = git('rev-parse', '--show-toplevel');
   if (realpathSync(top) !== realpathSync(root)) throw new Error(`git root ${top} is not the project root ${root}`);
   const sha = git('rev-parse', '--verify', 'HEAD');
-  const dirty = git('status', '--porcelain') !== '';
+  let dirty = git('status', '--porcelain') !== '';
   const work = mkdtempSync(join(tmpdir(), 'snooooze-e2e-'));
   const buildDir = join(work, 'build');
   const profile = join(work, 'profile');
@@ -244,6 +247,8 @@ async function main() {
       { cwd: root, stdio: 'inherit', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
     if (build.error?.code === 'ETIMEDOUT') throw new Error(`build did not finish in ${BUILD_TIMEOUT_MS} ms`);
     if (build.status !== 0) throw new Error('build failed');
+    // The tree may have changed while Vite read it; then the build is not that SHA.
+    dirty ||= git('rev-parse', '--verify', 'HEAD') !== sha || git('status', '--porcelain') !== '';
 
     chrome = launch(chromePath, [
       '--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`,
@@ -275,15 +280,18 @@ async function main() {
       // late call gets a rejection that is already handled, so an unawaited one
       // cannot crash the run.
       const opening = new Set();
+      const openErrors = [];
       let retired = false;
       const ctx = {
         manifest,
         open(path) {
-          const p = retired
+          const late = retired;
+          const p = late
             ? Promise.reject(new Error(`open(${path}) called after scenario "${scenario.name}" ended`))
             : openPage(cdp, baseUrl, path).then((page) => { pages.push(page); return page; });
           opening.add(p);
-          p.catch(() => {}).finally(() => opening.delete(p));
+          // A failed open fails the scenario even if run() did not await it.
+          p.catch((err) => { if (!late) openErrors.push(err); }).finally(() => opening.delete(p));
           return p;
         },
       };
@@ -296,6 +304,7 @@ async function main() {
         cleanup = deadline(TEARDOWN_TIMEOUT_MS, 'closing the scenario\'s tabs');
         const teardown = Promise.allSettled([...opening]).then(() => closeScenarioTabs(cdp, startTabs));
         await Promise.race([exited, cdp.lost, cleanup.promise, teardown]);
+        if (openErrors.length) throw openErrors[0];
         // Checked after teardown, so errors raised while closing count too.
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));

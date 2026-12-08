@@ -6,6 +6,8 @@
 // scenario's tabs afterwards; open() stops working once run() returns. Await
 // all of a scenario's work inside run(): work left running in a page after it
 // returns (e.g. a timer that opens a tab) is outside the runner's isolation.
+// The 60 s scenario deadline is a timer on the runner's own event loop, so
+// await and poll (page.waitFor); never busy-wait synchronously.
 // Open only the extension's own pages (or fixtures you start for the run).
 
 // The page the manifest declares must render that page's own UI: a control
