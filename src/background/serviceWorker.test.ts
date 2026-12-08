@@ -814,7 +814,7 @@ describe('serviceWorker onMessage listener', () => {
     vi.resetModules();
     vi.clearAllMocks();
     messageListener = null;
-    globalThis.chrome = {
+    vi.stubGlobal('chrome', {
       runtime: {
         onInstalled: { addListener: vi.fn() },
         onStartup: { addListener: vi.fn() },
@@ -822,10 +822,11 @@ describe('serviceWorker onMessage listener', () => {
       },
       alarms: { onAlarm: { addListener: vi.fn() } },
       notifications: { onClicked: { addListener: vi.fn() } },
-    } as unknown as typeof chrome;
+    });
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.resetModules();
   });
 

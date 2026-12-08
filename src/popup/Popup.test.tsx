@@ -1132,6 +1132,7 @@ describe('Popup', () => {
         fireEvent.keyDown(window, { key: 'Shift', shiftKey: true });
         fireEvent.keyDown(window, { key: 'P', shiftKey: true });
         fireEvent.keyUp(window, { key: 'Shift' });
+        expect(document.getElementById('scope-selected')).toHaveAttribute('aria-checked', 'true');
       }],
       ['P with Window chosen', () => {
         fireEvent.keyDown(window, { key: 'ArrowRight' });
