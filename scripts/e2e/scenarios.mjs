@@ -3,10 +3,10 @@
 // the build and returns { evaluate(expr), waitFor(expr, timeout?), close() }.
 // A scenario fails if it throws, or if any page it opened throws an exception
 // or logs console.error; the first failure stops the run. The runner closes the
-// scenario's tabs afterwards. Await all of a scenario's work inside run(): work
-// left running after it returns (a late open(), a page timer that opens a tab)
-// is outside the runner's isolation. Open only the extension's own pages (or
-// fixtures you start for the run).
+// scenario's tabs afterwards; open() stops working once run() returns. Await
+// all of a scenario's work inside run(): work left running in a page after it
+// returns (e.g. a timer that opens a tab) is outside the runner's isolation.
+// Open only the extension's own pages (or fixtures you start for the run).
 
 // The page the manifest declares must render that page's own UI: a control
 // only it has, so loading the other page or bundle fails.

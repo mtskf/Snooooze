@@ -213,19 +213,15 @@ function deadline(ms, what) {
 
 // Runner-owned teardown after a passing scenario: closes every tab except the
 // ones the browser started with, found through CDP rather than the scenario's
-// page objects, so a replaced page.close cannot get in the way.
+// page objects, so a replaced page.close cannot get in the way. A close reply
+// only means closing has started (and a tab the scenario already closed can
+// refuse a second close), so it waits until Chrome lists none of those tabs;
+// page errors keep arriving until then.
 async function closeScenarioTabs(cdp, keep) {
-  const listed = async (id) => (await cdp.send('Target.getTargets')).targetInfos.some((t) => t.targetId === id);
-  const { targetInfos } = await cdp.send('Target.getTargets');
-  for (const t of targetInfos) {
-    if (t.type !== 'page' || keep.has(t.targetId)) continue;
-    // A tab the scenario just closed can still be listed for a moment, and
-    // closing it again fails; it counts as closed once Chrome stops listing it.
-    await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(async (err) => {
-      const gone = await waitFor(async () => !(await listed(t.targetId)), 'a closed tab to go', 2000).catch(() => false);
-      if (!gone) throw err;
-    });
-  }
+  const left = async () => (await cdp.send('Target.getTargets')).targetInfos
+    .filter((t) => t.type === 'page' && !keep.has(t.targetId));
+  for (const t of await left()) await cdp.send('Target.closeTarget', { targetId: t.targetId }).catch(() => {});
+  await waitFor(async () => (await left()).length === 0, "the scenario's tabs to close", TEARDOWN_TIMEOUT_MS);
 }
 
 async function main() {
@@ -274,14 +270,32 @@ async function main() {
     // because none runs, and the browser is shut down below.
     for (const [i, scenario] of scenarios.entries()) {
       const pages = [];
-      const ctx = { manifest, open: async (path) => { const p = await openPage(cdp, baseUrl, path); pages.push(p); return p; } };
+      // open() retires when run() settles, and teardown waits for opens still in
+      // flight, so a passing scenario cannot open a tab during the next one. A
+      // late call gets a rejection that is already handled, so an unawaited one
+      // cannot crash the run.
+      const opening = new Set();
+      let retired = false;
+      const ctx = {
+        manifest,
+        open(path) {
+          const p = retired
+            ? Promise.reject(new Error(`open(${path}) called after scenario "${scenario.name}" ended`))
+            : openPage(cdp, baseUrl, path).then((page) => { pages.push(page); return page; });
+          opening.add(p);
+          p.catch(() => {}).finally(() => opening.delete(p));
+          return p;
+        },
+      };
       const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
       let cleanup;
       try {
         await Promise.race([exited, cdp.lost, limit.promise, scenario.run(ctx)]);
         limit.clear();
+        retired = true;
         cleanup = deadline(TEARDOWN_TIMEOUT_MS, 'closing the scenario\'s tabs');
-        await Promise.race([exited, cdp.lost, cleanup.promise, closeScenarioTabs(cdp, startTabs)]);
+        const teardown = Promise.allSettled([...opening]).then(() => closeScenarioTabs(cdp, startTabs));
+        await Promise.race([exited, cdp.lost, cleanup.promise, teardown]);
         // Checked after teardown, so errors raised while closing count too.
         const errors = pages.flatMap((p) => p.errors);
         if (errors.length) throw new Error(errors.join('\n'));
@@ -289,7 +303,7 @@ async function main() {
         // Any rejection fails, whatever its value (even undefined).
         let message;
         try {
-          message = err instanceof Error ? err.message : `scenario rejected with ${String(err)}`;
+          message = err instanceof Error ? String(err.message) : `scenario rejected with ${String(err)}`;
         } catch {
           message = 'scenario rejected with a value that cannot be printed';
         }
