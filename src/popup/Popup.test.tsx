@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Popup from './Popup';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fromZonedTime } from 'date-fns-tz';
 import { OTHER_TZ } from '../test/timezones';
 import { wallTimeToInstant } from '../utils/timeUtils';
@@ -440,6 +440,104 @@ describe('Popup', () => {
     expect(screen.queryByText('Tomorrow')).not.toBeInTheDocument();
 
     vi.useRealTimers();
+  });
+
+  // Same cases as getTime's tests in timeUtils.test.ts, with the real getTime: the label
+  // names the day the snooze is sent for.
+  describe('with the real getTime across DST', () => {
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('../utils/timeUtils')>('../utils/timeUtils');
+      vi.mocked(getTime).mockImplementation(actual.getTime);
+      vi.spyOn(window, 'close').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    const renderAt = async (host: string, now: number, settings: Record<string, unknown>) => {
+      vi.stubEnv('TZ', host);
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      mockStoredSettings(settings);
+      render(<Popup />);
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+    };
+
+    it.each([
+      ['This morning while start-day is ahead, though the settings wall time falls in a host gap', 'America/New_York', 'UTC', Date.UTC(2026, 2, 8, 2, 15), 'This morning', Date.UTC(2026, 2, 8, 2, 30)],
+      ['Tomorrow once start-day has passed, though the wall clock reads earlier in a fold', 'UTC', 'Australia/Melbourne', Date.UTC(2026, 3, 4, 16, 15), 'Tomorrow', Date.UTC(2026, 3, 5, 16, 30)],
+      ['This morning while start-day, skipped by the settings-zone gap, is still ahead', 'UTC', 'America/New_York', Date.UTC(2026, 2, 8, 7, 15), 'This morning', Date.UTC(2026, 2, 8, 7, 30)],
+    ])('shows %s and snoozes for that day', async (_label, host, timezone, now, shown, popTime) => {
+      await renderAt(host, now, { 'start-day': '2:30 AM', timezone });
+
+      expect(screen.queryByText(shown === 'Tomorrow' ? 'This morning' : 'Tomorrow')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText(shown));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime }),
+        expect.any(Function)
+      );
+    });
+
+    // end-day 2:30 AM in New York falls in the 2026-03-08 gap and resolves to 03:30 EDT (07:30Z);
+    // the wall clock already reads 03:15 at 07:15Z.
+    it.each([
+      ['before', Date.UTC(2026, 2, 8, 7, 15), true],
+      ['at', Date.UTC(2026, 2, 8, 7, 30), false],
+    ])('shows This evening only %s the resolved end-day instant', async (_label, now, shown) => {
+      await renderAt('UTC', now, { 'end-day': '2:30 AM', timezone: 'America/New_York' });
+
+      expect(screen.queryByText('This evening') !== null).toBe(shown);
+    });
+
+    // Settings UTC on hosts where the UTC wall time does not exist: the popup's day comes from the
+    // settings zone alone. Nuuk springs forward from 23:00 to 00:00 local on 2026-03-28
+    // (2026-03-29T01:00Z), so its clock never reads 23:15 that night; Singapore skipped
+    // 23:30-24:00 on 1981-12-31; Apia skipped all of 2011-12-30.
+    it('opens Pick Date on the settings-zone day while the host clock jumps', async () => {
+      await renderAt('America/Nuuk', Date.UTC(2026, 2, 28, 23, 15), { timezone: 'UTC' });
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      const { today, defaultMonth } = calendarState;
+      expect([today?.getFullYear(), today?.getMonth(), today?.getDate()]).toEqual([2026, 2, 28]);
+      expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([2026, 2]);
+    });
+
+    it('opens Pick Date on the settings-zone month across a host gap at the year boundary', async () => {
+      await renderAt('Asia/Singapore', Date.UTC(1981, 11, 31, 23, 40), { 'start-day': '11:50 PM', timezone: 'UTC' });
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      const { defaultMonth } = calendarState;
+      expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([1981, 11]);
+    });
+
+    it('labels and snoozes This weekend from a settings-zone Friday while the host skips to Saturday', async () => {
+      await renderAt('Pacific/Apia', Date.UTC(2011, 11, 30, 12, 0), { timezone: 'UTC' });
+
+      expect(screen.queryByText('Next weekend')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('This weekend'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2011, 11, 31, 8, 0) }),
+        expect.any(Function)
+      );
+    });
   });
 
   it.each([
