@@ -496,8 +496,10 @@ describe('Popup', () => {
       expect(screen.queryByText('This evening') !== null).toBe(shown);
     });
 
-    // Hosts whose own clock jumps at that moment, settings UTC: the popup's day comes from the
-    // settings zone alone. Nuuk springs forward at 2026-03-28T23:00Z; Apia skipped 2011-12-30.
+    // Settings UTC on hosts where the UTC wall time does not exist: the popup's day comes from the
+    // settings zone alone. Nuuk springs forward from 23:00 to 00:00 local on 2026-03-28
+    // (2026-03-29T01:00Z), so its clock never reads 23:15 that night; Singapore skipped
+    // 23:30-24:00 on 1981-12-31; Apia skipped all of 2011-12-30.
     it('opens Pick Date on the settings-zone day while the host clock jumps', async () => {
       await renderAt('America/Nuuk', Date.UTC(2026, 2, 28, 23, 15), { timezone: 'UTC' });
       fireEvent.click(screen.getByText('Pick Date'));
@@ -510,11 +512,30 @@ describe('Popup', () => {
       expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([2026, 2]);
     });
 
-    it('labels This weekend on a settings-zone Friday while the host skips to Saturday', async () => {
+    it('opens Pick Date on the settings-zone month across a host gap at the year boundary', async () => {
+      await renderAt('Asia/Singapore', Date.UTC(1981, 11, 31, 23, 40), { 'start-day': '11:50 PM', timezone: 'UTC' });
+      fireEvent.click(screen.getByText('Pick Date'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      const { defaultMonth } = calendarState;
+      expect([defaultMonth?.getFullYear(), defaultMonth?.getMonth()]).toEqual([1981, 11]);
+    });
+
+    it('labels and snoozes This weekend from a settings-zone Friday while the host skips to Saturday', async () => {
       await renderAt('Pacific/Apia', Date.UTC(2011, 11, 30, 12, 0), { timezone: 'UTC' });
 
-      expect(screen.getByText('This weekend')).toBeInTheDocument();
       expect(screen.queryByText('Next weekend')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('This weekend'));
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'snooze', popTime: Date.UTC(2011, 11, 31, 8, 0) }),
+        expect.any(Function)
+      );
     });
   });
 
