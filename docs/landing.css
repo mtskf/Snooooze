@@ -348,6 +348,47 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* Comparison page: reuses .legal, plus the table and the try-it buttons */
+.legal .actions {
+  margin-top: 1.25rem;
+}
+
+.table-scroll {
+  overflow-x: auto; /* the table scrolls on its own, never the page */
+  margin: 1.25rem 0 0.75rem;
+}
+
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.compare th,
+.compare td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.625rem 1rem 0.625rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.compare thead th {
+  border-top: 0;
+  font-weight: 600;
+}
+
+.compare tbody th {
+  font-weight: 500;
+}
+
+.compare td {
+  color: var(--muted);
+}
+
+.legal .note {
+  font-size: 0.875rem;
+}
+
 /* Mobile: copy, then the button, then the screenshot */
 @media (max-width: 800px) {
   .hero {

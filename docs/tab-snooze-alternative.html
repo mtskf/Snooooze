@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A Tab Snooze alternative - Snooooze</title>
+    <meta name="description" content="Looking for an alternative to the Tab Snooze Chrome extension? How Snooooze compares: what both do, what only one does, and where your tabs are kept.">
+    <meta name="author" content="mtskf">
+    <link rel="canonical" href="https://mtskf.github.io/Snooooze/tab-snooze-alternative.html">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Snooooze">
+    <meta property="og:locale" content="en_GB">
+    <meta property="og:title" content="Snooooze: a Tab Snooze alternative">
+    <meta property="og:description" content="How Snooooze compares with Tab Snooze, using only what each one says about itself.">
+    <meta property="og:url" content="https://mtskf.github.io/Snooooze/tab-snooze-alternative.html">
+    <meta property="og:image" content="https://mtskf.github.io/Snooooze/assets/ogp.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The Snooooze logo above the words: Close a tab now. It reopens when you say.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@snooooze_dev">
+    <link rel="stylesheet" href="landing.css">
+    <link rel="icon" type="image/png" href="assets/favicon-32.png" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+</head>
+<body>
+    <header class="wrap top">
+        <a href="./"><img src="assets/logo.svg" alt="Snooooze" width="172" height="26"></a>
+    </header>
+
+    <main class="wrap legal">
+        <h1>Snooooze: a Tab Snooze alternative</h1>
+        <p>Tab Snooze is a Chrome extension for snoozing tabs. If you're looking for something else that does the same job, Snooooze is one option. This page compares the two using only what each one publishes about itself.</p>
+
+        <h2>Where Tab Snooze stands</h2>
+        <p>As of 9 December 2026, the Chrome Web Store lists Tab Snooze version 12.2.0, offered by csandapp and last updated on 23 September 2026. It's built on Manifest V3, and its source code is on GitHub, where the project calls itself "Tab Snooze continued by csandapp".</p>
+        <p>So Tab Snooze is still available. If it does what you need, you may not need to switch.</p>
+
+        <h2>Side by side</h2>
+        <div class="table-scroll">
+            <table class="compare">
+                <thead>
+                    <tr><th scope="col">Feature</th><th scope="col">Tab Snooze</th><th scope="col">Snooooze</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Manifest V3</th><td>Yes</td><td>Yes</td></tr>
+                    <tr><th scope="row">Source code on GitHub</th><td>Yes</td><td>Yes, MIT licence</td></tr>
+                    <tr><th scope="row">Snooze several tabs at once</th><td>Yes</td><td>Yes: selected tabs, or the whole window</td></tr>
+                    <tr><th scope="row">Repeating snoozes</th><td>Yes</td><td>Yes: every day, every weekday or every week</td></tr>
+                    <tr><th scope="row">Export and import (JSON)</th><td>Yes</td><td>Yes</td></tr>
+                    <tr><th scope="row">Keyboard shortcuts</th><td>Yes</td><td>Yes, one key per snooze time</td></tr>
+                    <tr><th scope="row">"Someday" option</th><td>Yes</td><td>No</td></tr>
+                    <tr><th scope="row">Built-in to-do list</th><td>Yes</td><td>No</td></tr>
+                    <tr><th scope="row">Sound when a tab reopens</th><td>Yes, optional</td><td>No</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="note">Checked on 9 December 2026 against the Tab Snooze <a href="https://chromewebstore.google.com/detail/kgnigbfnfjgpfaiaafcbgdkpalapiinb" target="_blank" rel="noopener noreferrer">Chrome Web Store listing</a> and <a href="https://github.com/csandapp/tab-snooze-extension-continued" target="_blank" rel="noopener noreferrer">GitHub repository</a>, and Snooooze 0.3.6. Either extension may have changed since.</p>
+
+        <h2>What Snooooze does differently</h2>
+        <ul>
+            <li>Each snooze time has its own key: <kbd>L</kbd> later today, <kbd>E</kbd> this evening, <kbd>T</kbd> tomorrow, <kbd>S</kbd> this weekend, <kbd>N</kbd> next Monday, <kbd>W</kbd> in a week, <kbd>M</kbd> in a month and <kbd>P</kbd> to pick a date. Open the popup, press one key and the tab closes (<kbd>P</kbd> opens a calendar first). You can change the keys in Options.</li>
+            <li>Hold <kbd>Shift</kbd> with any of those keys to snooze every tab in the window. They come back together in a new window.</li>
+            <li>Snoozed tabs and settings are kept in Chrome's storage on your computer. There's no account, no server and no tracking. It asks for four permissions: <code>alarms</code>, <code>storage</code>, <code>notifications</code> and <code>tabs</code>.</li>
+            <li>If a tab comes due while Chrome is closed or your computer is asleep, it opens once Chrome is running and you're back online.</li>
+        </ul>
+        <p>It also does less. There's no to-do list, no sound and no "Someday". If you rely on those, Tab Snooze may suit you better.</p>
+
+        <h2>Try it</h2>
+        <p>Snooooze is free. Add it from the Chrome Web Store, or read the <a href="./">overview</a> first.</p>
+        <div class="actions">
+            <a class="cta" href="https://chromewebstore.google.com/detail/snooooze/gncjidjnndmkohhhnijekcjiakmllonk" target="_blank" rel="noopener noreferrer">Add to Chrome</a>
+            <a href="https://github.com/mtskf/Snooooze" target="_blank" rel="noopener noreferrer">View the source on GitHub</a>
+        </div>
+    </main>
+
+    <footer class="wrap foot">
+        <ul>
+            <li><a href="./">Snooooze</a></li>
+            <li><a href="https://github.com/mtskf/Snooooze/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+            <li><a href="privacy.html">Privacy policy</a></li>
+        </ul>
+        <p>&copy; 2026 Mitsuki Fukunaga · MIT licence</p>
+    </footer>
+</body>
+</html>
