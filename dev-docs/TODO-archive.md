@@ -4,7 +4,7 @@ Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
 - [x] 💡 📦 [S] **jsdom を 31 に上げる（Node 24.15+ に上げた後）** - jsdom 30 / 31 は engines が `^22.22.2 || ^24.15.0 || >=26.0.0` で、手元の Node 24.12 では範囲外。そのため vite 8 / vitest 5 の bump では engines を満たす最新の jsdom 29 に止めた。Node を 24.15 以上にしてから（ユーザーの環境の更新。worker はしない）jsdom を最新に上げ、移行ガイドの破壊的変更だけ直す (PR #241; 31.0.1 (pnpm の minimum-release-age 7 日で 31.1.0 は対象外だった))
-  - Done when: `node -v` が 24.15 以上で、jsdom が最新 stable になり、`pnpm exec vitest run` と `pnpm typecheck` が通ってテスト数が減っていない
+  - Done when: `node -v` が 24.15 以上で、jsdom が 31.0.1（その時点で pnpm の minimum-release-age 7 日が許す最新 stable）になり、`pnpm exec vitest run` と `pnpm typecheck` が通ってテスト数が減っていない
 - [x] 🧪 [S] **e2e のカレンダーのシナリオが CDP セッション切れで時々落ちるのを直す** - スヌーズが通るとポップアップが自分で閉じる（`window.close`）のに、次の手順がそのポップアップの中で評価していたため、閉じるのと競合して約半分の確率で落ちていた。Options のページからポップアップのタブが閉じたことを確かめる形に変えた (PR #240)
   - Done when: 修正後の `pnpm e2e` が連続で PASS し、修正前のコードに 200 ms の待ちを入れると赤くなる
 - [x] 🚨 🔧 [S] **GitHub Pages を Search Console で確認し、CWS の「公式 URL」を設定する** - v0.3.6 では未確認のため空にしてある。対応: `https://mtskf.github.io/Snooooze/` を Search Console に登録し（HTML ファイルか meta タグを `docs/` に置く方式）、確認後に CWS の「公式 URL」で選ぶ (PR #237; CWS 公式 URL 設定・審査提出 2026-12-11)
