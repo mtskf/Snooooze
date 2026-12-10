@@ -3,6 +3,8 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] 🚨 🔧 [S] **GitHub Pages を Search Console で確認し、CWS の「公式 URL」を設定する** - v0.3.6 では未確認のため空にしてある。対応: `https://mtskf.github.io/Snooooze/` を Search Console に登録し（HTML ファイルか meta タグを `docs/` に置く方式）、確認後に CWS の「公式 URL」で選ぶ (PR #237; CWS 公式 URL 設定・審査提出 2026-12-11)
+  - Done when: Search Console で所有権が確認済み、CWS の「公式 URL」が設定されて提出されている
 - [x] 🚨 ✨ [M] **「Tab Snooze の代替」として見つけてもらう** - 乗り換え先を探す人に届くようにする。対応: (1) GitHub Pages に "Tab Snooze alternative" の比較ページを 1 枚足す（`docs/` 配下、EN。事実だけを書き、相手を貶めない。相手側の現状は公開情報で確かめ、出典を PR に残す）。トップページからリンクする。(2) AlternativeTo に Snooooze を登録する（Tab Snooze などの代替として） (PR #238; AlternativeTo 申請 2026-12-11 — https://alternativeto.net/software/snooooze/ 審査待ち、無料の通常キュー。代替に PingLater を提案。Tab Snooze は Discontinued のため選択肢に出ず未リンク)
   - Done when: 比較ページが公開されトップからたどれる。AlternativeTo に登録の申請が送られている（掲載 URL か申請中の旨を記録）
 - [x] 🚨 🖼 [S] **新しいマーキー画像を CWS に上げて提出する** - 上の entry で作った `docs/store/` の 1400×560 画像を CWS のマーキー欄に上げ、提出する。ストアの既存画像を消す前にユーザーへ伝え、提出前に exec summary を出して GO を待つ（ストアの言語設定は変えない） (CWS, 2026-12-09)
