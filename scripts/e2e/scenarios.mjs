@@ -179,13 +179,16 @@ export default [
         await popup.evaluate(`[...${CAL}.querySelectorAll('button')]
           .find((b) => /next month/i.test(b.getAttribute('aria-label') ?? '')).click()`);
         await popup.waitFor(`${calMonthYear}.join() === ${JSON.stringify(next.join())}`);
+        const popupTabId = await popup.evaluate(`chrome.tabs.getCurrent().then((t) => t.id)`);
 
         // Every day of a later month can be picked; the 15th is never an
         // outside day, so exactly one button has that text.
         await popup.evaluate(`[...${CAL}.querySelectorAll('table button:not([disabled])')]
           .find((b) => b.textContent.trim() === '15').click()`);
         await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
-        await popup.waitFor(`${CAL} === null`);
+        // A snooze that went through closes the popup (window.close in Popup.tsx),
+        // so check from the options page that its tab is gone.
+        await options.waitFor(`chrome.tabs.query({}).then((t) => !t.some((tab) => tab.id === ${popupTabId}))`);
         // The list names the day and time in the page's own locale, as SnoozedList
         // formats them (formatDay / formatTime); a later month is never Today or Tomorrow.
         const parts = await options.evaluate(`(() => {
