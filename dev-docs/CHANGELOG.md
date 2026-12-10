@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.3.7 - 2026-12-10
+
+### Added
+- **Restore time on popup rows**: Each popup row shows when it will restore (for example `Tue 8:00 AM`, or `at 8:00 AM` for Pick Date), in the Settings timezone. Rows update each minute, and a click on a row whose time has just changed refreshes it instead of snoozing (#223).
+
+### Changed
+- **Toasts and dialogs in Options**: Native alert and confirm boxes are replaced. Delete All (in the snoozed list) and Import ask in a dialog that states the counts. Import results and errors, and a failed Delete All, appear as toasts. Reset default for shortcuts applies at once, and offers Undo when there are saved shortcuts to restore (#225).
+- **Minimum Chrome**: Chrome 111 or later is now required, up from 102 (#233).
+
+### Fixed
+- **Preset times around DST changes**: Tomorrow, This Evening, This Weekend, Next Monday, In a Week and In a Month use the same wall-time rule as Pick Date, in the Settings timezone on any computer. On a DST change day, a skipped time moves forward by the gap and a repeated time takes the earlier occurrence. A corrupt stored weekend start falls back to Saturday (#222).
+- **One Options tab**: The popup's Inbox and Settings buttons reuse an open Options tab instead of opening a new one each time, and the open page follows the switch (#224).
+
 ## v0.3.6 - 2026-12-04
 
 ### Added
