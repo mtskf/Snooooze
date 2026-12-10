@@ -36,5 +36,6 @@
 
 - [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
+  - 2026-12-11: `CHROME_FOR_TESTING=<Edge の実行ファイル> pnpm e2e` で Edge 158.0.4370.61 (macOS, headless) を 2 回走らせ、5 シナリオ（ポップアップ表示・オプションページとタブ切替・ポップアップからスヌーズと復元・カレンダーで日付を選んで復元・外観）がすべて PASS（`19ee36c`）。runner が Edge 内蔵拡張の service worker を拾う問題は同じ PR で修正。通知とアラームの発火は e2e のシナリオが扱っておらず、Edge では未確認のまま
 ### 💡 Low
 
