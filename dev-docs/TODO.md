@@ -38,5 +38,3 @@
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
 ### 💡 Low
 
-- [ ] ⏸ 💡 📦 [S] **jsdom を 31 に上げる（Node 24.15+ に上げた後）** - jsdom 30 / 31 は engines が `^22.22.2 || ^24.15.0 || >=26.0.0` で、手元の Node 24.12 では範囲外。そのため vite 8 / vitest 5 の bump では engines を満たす最新の jsdom 29 に止めた。Node を 24.15 以上にしてから（ユーザーの環境の更新。worker はしない）jsdom を最新に上げ、移行ガイドの破壊的変更だけ直す
-  - Done when: `node -v` が 24.15 以上で、jsdom が最新 stable になり、`pnpm exec vitest run` と `pnpm typecheck` が通ってテスト数が減っていない
