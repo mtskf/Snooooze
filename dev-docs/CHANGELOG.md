@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 - **Restore time on popup rows**: Each popup row shows when it will restore (for example `Tue 8:00 AM`, or `at 8:00 AM` for Pick Date), in the Settings timezone. Rows update each minute, and a click on a row whose time has just changed refreshes it instead of snoozing (#223).
 
 ### Changed
-- **Toasts and dialogs in Options**: Native alert and confirm boxes are replaced. Delete All (in the snoozed list) and Import ask in a dialog that states the counts, and results and errors appear as toasts. Reset default for shortcuts applies at once, and offers Undo when there are saved shortcuts to restore (#225).
+- **Toasts and dialogs in Options**: Native alert and confirm boxes are replaced. Delete All (in the snoozed list) and Import ask in a dialog that states the counts. Import results and errors, and a failed Delete All, appear as toasts. Reset default for shortcuts applies at once, and offers Undo when there are saved shortcuts to restore (#225).
 - **Minimum Chrome**: Chrome 111 or later is now required, up from 102 (#233).
 
 ### Fixed
