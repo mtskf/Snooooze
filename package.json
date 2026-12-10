@@ -1,6 +1,6 @@
 {
   "name": "Snooooze",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Snooze tabs for later.",
   "license": "MIT",
   "packageManager": "pnpm@10.27.0",
