@@ -281,16 +281,25 @@ async function main() {
     const exited = chrome.gone.then((why) => { throw new Error(`${why}:\n${chrome.stderrTail()}`); });
     exited.catch(() => {});
 
+    const manifest = JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8'));
+    // Browsers such as Edge run built-in extensions with their own service
+    // workers, so ours is picked by the path the built manifest gives it.
+    const workerPath = manifest.background?.service_worker?.replace(/^\.?\//, '');
+    if (!workerPath) throw new Error('built manifest.json has no background.service_worker');
+    const isOurWorker = (url) => /^chrome-extension:\/\/[a-p]{32}\//.test(url) && new URL(url).pathname === `/${workerPath}`;
     const cdp = connect(chrome);
     let startTabs = new Set();
+    let seenWorkers = [];
     const worker = await Promise.race([exited, cdp.lost, waitFor(async () => {
       const { targetInfos } = await cdp.send('Target.getTargets');
       startTabs = new Set(targetInfos.filter((t) => t.type === 'page').map((t) => t.targetId));
-      return targetInfos.find((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'));
-    }, 'the extension service worker')]);
+      seenWorkers = targetInfos.filter((t) => t.type === 'service_worker').map((t) => t.url);
+      return targetInfos.find((t) => t.type === 'service_worker' && isOurWorker(t.url));
+    }, `the extension service worker /${workerPath}`).catch((err) => {
+      throw new Error(`${err.message}; service workers seen: ${seenWorkers.join(', ') || 'none'}`);
+    })]);
     const baseUrl = worker.url.match(/^chrome-extension:\/\/[a-p]{32}/)[0];
     console.log(`Extension: ${baseUrl}`);
-    const manifest = JSON.parse(readFileSync(join(buildDir, 'manifest.json'), 'utf8'));
 
     // The first failing scenario stops the run: whatever it left behind (tabs,
     // a still-running body, a dead browser) cannot affect a later scenario,
