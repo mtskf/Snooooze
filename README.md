@@ -49,7 +49,7 @@ The letters can be changed in Options. The popup shortcut is set by the browser,
 
 ## Development
 
-You need Node.js and [pnpm](https://pnpm.io/).
+You need Node.js 22.22.2+, 24.15+ or 26+ (required by jsdom 31) and [pnpm](https://pnpm.io/).
 
 ```bash
 git clone https://github.com/mtskf/Snooooze.git
