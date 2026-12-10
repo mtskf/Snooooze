@@ -509,30 +509,6 @@ describe('Popup', () => {
     vi.useRealTimers();
   });
 
-  // TODO: This test needs to mock @/messages.sendMessage instead of chrome.runtime.sendMessage
-  // The Popup component uses the messages.ts wrapper, not direct chrome API calls
-  it.skip('calls snooze function when an option is clicked', async () => {
-    render(<Popup />);
-
-    await waitFor(() => {
-        expect(screen.getByText(/Later today/i)).toBeInTheDocument();
-    });
-
-    const laterTodayText = screen.getByText(/Later today/i);
-    const button = laterTodayText.closest('button');
-    fireEvent.click(button!);
-
-    await waitFor(() => {
-        expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                action: 'snooze',
-                tab: expect.objectContaining({ id: 1 })
-            }),
-            expect.any(Function)
-        );
-    });
-  });
-
   it('updates labels for early morning and weekend', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-06T06:00:00Z'));
