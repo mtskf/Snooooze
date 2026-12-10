@@ -185,7 +185,10 @@ export default [
         await popup.evaluate(`[...${CAL}.querySelectorAll('table button:not([disabled])')]
           .find((b) => b.textContent.trim() === '15').click()`);
         await options.waitFor(`${fixtureTabs}.then((t) => t.length === 0)`);
-        await popup.waitFor(`${CAL} === null`);
+        // A snooze that went through closes the popup (window.close in Popup.tsx),
+        // so check from the options page that it closed.
+        await options.waitFor(`chrome.tabs.query({ url: ${JSON.stringify(`chrome-extension://*/${manifest.action.default_popup}`)} })
+          .then((t) => t.length === 0)`);
         // The list names the day and time in the page's own locale, as SnoozedList
         // formats them (formatDay / formatTime); a later month is never Today or Tomorrow.
         const parts = await options.evaluate(`(() => {
