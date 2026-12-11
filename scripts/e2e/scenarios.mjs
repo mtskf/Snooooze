@@ -243,7 +243,7 @@ export default [
     // window, which headless does not fix. Both go through the `snooze` message
     // the popup sends (Popup.tsx performSnooze; the group with a groupId, as
     // Window scope does), due a few seconds out: no popup control picks a time
-    // that close. This waits up to one alarm period. That nothing opens at or
+    // that close. It polls up to 120 s for the restore. That nothing opens at or
     // before popTime is pinned by the unit test "popCheck - opens nothing at or
     // before popTime" (src/background/snoozeLogic.test.ts:222), not here.
     name: 'due snoozes reopen on the alarm, without Restore',
@@ -273,12 +273,14 @@ export default [
 
         const originalIds = await options.evaluate(`${tabsOpen}.then((ts) => ts.map(([t]) => t.id))`);
 
-        // Due just after the next popCheck tick if that tick is close, so the
-        // checks below run before any tick can restore the tabs; otherwise due
-        // in 3 s and restored at the next tick, at least 15 s away.
+        // If the next popCheck tick is under 15 s away, the snooze is due 20 s
+        // after that tick, so it holds even if the tick arrives up to 20 s late
+        // and is restored by the tick after. Otherwise it is due in 3 s and the
+        // next tick is at least 15 s away. Either way the checks below get
+        // about 15 s before any tick can restore the tabs.
         await options.evaluate(`Promise.all([${tabsOpen}, chrome.alarms.get('popCheck')]).then(([ts, alarm]) => {
           const now = Date.now();
-          const popTime = alarm.scheduledTime - now < 15000 ? alarm.scheduledTime + 1000 : now + 3000;
+          const popTime = alarm.scheduledTime - now < 15000 ? alarm.scheduledTime + 20000 : now + 3000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
             action: 'snooze',
             tab: { id: tab.id, url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl, index: tab.index },
