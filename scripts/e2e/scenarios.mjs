@@ -273,8 +273,12 @@ export default [
 
         const originalIds = await options.evaluate(`${tabsOpen}.then((ts) => ts.map(([t]) => t.id))`);
 
-        await options.evaluate(`${tabsOpen}.then((ts) => {
-          const popTime = Date.now() + 3000;
+        // Due just after the next popCheck tick if that tick is close, so the
+        // checks below run before any tick can restore the tabs; otherwise due
+        // in 3 s and restored at the next tick, at least 15 s away.
+        await options.evaluate(`Promise.all([${tabsOpen}, chrome.alarms.get('popCheck')]).then(([ts, alarm]) => {
+          const now = Date.now();
+          const popTime = alarm.scheduledTime - now < 15000 ? alarm.scheduledTime + 1000 : now + 3000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
             action: 'snooze',
             tab: { id: tab.id, url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl, index: tab.index },
