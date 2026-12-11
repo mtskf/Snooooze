@@ -272,6 +272,8 @@ export default [
         const windowsBefore = await options.evaluate(
           `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
 
+        const originalIds = await options.evaluate(`${tabsOpen}.then((ts) => ts.map(([t]) => t.id))`);
+
         await options.evaluate(`${tabsOpen}.then((ts) => {
           const popTime = Date.now() + 3000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
@@ -282,8 +284,9 @@ export default [
           }, (r) => (r?.success ? resolve() : reject(new Error(JSON.stringify(r))))));
           return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]);
         })`);
-        // Saved and closed, and the group is listed with its Restore button.
-        await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 0))`);
+        // Saved and closed (by tab ID, not URL: a tab navigated away would pass
+        // a URL check), and the group is listed with its Restore button.
+        await options.waitFor(`chrome.tabs.query({}).then((ts) => !ts.some((t) => ${JSON.stringify(originalIds)}.includes(t.id)))`);
         await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
 
