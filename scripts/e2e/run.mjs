@@ -326,7 +326,8 @@ async function main() {
           return p;
         },
       };
-      const limit = deadline(SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
+      // A scenario may set its own `timeout` (ms) when it must wait on real time.
+      const limit = deadline(scenario.timeout ?? SCENARIO_TIMEOUT_MS, `scenario "${scenario.name}"`);
       let cleanup;
       try {
         await Promise.race([exited, cdp.lost, limit.promise, scenario.run(ctx)]);

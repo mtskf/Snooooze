@@ -8,8 +8,9 @@
 // scenario's tabs afterwards; open() stops working once run() returns. Await
 // all of a scenario's work inside run(): work left running in a page after it
 // returns (e.g. a timer that opens a tab) is outside the runner's isolation.
-// The 60 s scenario deadline is a timer on the runner's own event loop, so
-// await and poll (page.waitFor); never busy-wait synchronously.
+// The scenario deadline (60 s, or the scenario's own `timeout` in ms) is a
+// timer on the runner's own event loop, so await and poll (page.waitFor);
+// never busy-wait synchronously.
 // Open only the extension's own pages (or fixtures you start for the run).
 
 import { createServer } from 'node:http';
@@ -231,6 +232,63 @@ export default [
           await page.close();
         }
         await restoreFixture(options, fixtureTabs);
+      });
+    },
+  },
+  {
+    // Due snoozes reopen on the service worker's own 1-minute popCheck alarm,
+    // with no Restore click: one lone tab (reopened with tabs.create) and one
+    // window group (reopened with windows.create; Options offers Restore only
+    // for groups). Both go through the `snooze` message the popup sends
+    // (Popup.tsx performSnooze; the group with a groupId, as Window scope
+    // does), due a few seconds out: no popup control picks a time that close.
+    // The alarm restores only items strictly past their popTime, so this waits
+    // up to one alarm period.
+    name: 'due snoozes reopen on the alarm, without Restore',
+    timeout: 150_000,
+    async run({ manifest, open }) {
+      await withFixture(async (fixture) => {
+        const urls = [`${fixture}?tab`, `${fixture}?group`];
+        const tabsOpen = `Promise.all(${JSON.stringify(urls)}.map((url) => chrome.tabs.query({ url })))`;
+        const snoozedUrls = `chrome.runtime.sendMessage({ action: 'getSnoozedTabsV2' })
+          .then((r) => Object.values(r.items).map((i) => i.url).filter((u) => ${JSON.stringify(urls)}.includes(u)))`;
+        const options = await open(manifest.options_page);
+        await options.waitFor(has('[role="tablist"]'));
+        // Counts any Restore click on this page; the scenario opens no other page.
+        await options.evaluate(`window.restoreClicks = 0;
+          document.addEventListener('click', (e) => {
+            if (e.target.closest?.('button[aria-label^="Restore "]')) window.restoreClicks++;
+          }, true)`);
+        if (!(await options.evaluate(`chrome.alarms.get('popCheck').then((a) => a?.periodInMinutes)`))) {
+          throw new Error('popCheck alarm is not scheduled');
+        }
+        await options.evaluate(`Promise.all(${JSON.stringify(urls)}
+          .map((url) => chrome.tabs.create({ url, active: false })))`);
+        await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t[0]?.status === 'complete'))`);
+
+        const popTime = await options.evaluate(`${tabsOpen}.then((ts) => {
+          const popTime = Date.now() + 3000;
+          const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
+            action: 'snooze',
+            tab: { id: tab.id, url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl, index: tab.index },
+            popTime,
+            groupId,
+          }, (r) => (r?.success ? resolve() : reject(new Error(JSON.stringify(r))))));
+          return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]).then(() => popTime);
+        })`);
+        // Saved and closed, and the group is listed with its Restore button.
+        await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 0))`);
+        await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`);
+        await options.waitFor(has('button[aria-label^="Restore "]'));
+
+        // At most one alarm period (60 s) after popTime, plus margin.
+        await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 1))`, 120_000);
+        const reopenedAt = await options.evaluate('Date.now()');
+        if (reopenedAt < popTime) throw new Error(`reopened ${popTime - reopenedAt} ms before popTime`);
+        await options.waitFor(`${snoozedUrls}.then((u) => u.length === 0)`);
+        await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
+        const clicks = await options.evaluate('window.restoreClicks');
+        if (clicks !== 0) throw new Error(`Restore was clicked ${clicks} time(s)`);
       });
     },
   },
