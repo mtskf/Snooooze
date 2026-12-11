@@ -40,3 +40,6 @@
   - 2026-12-11: アラームでの再オープンを e2e のシナリオ「due snoozes reopen on the alarm, without Restore」に足した（#245）。単独のタブとウィンドウグループを、ポップアップと同じ `snooze` メッセージで 20 秒後の期限でスヌーズし、Restore を押さずに 1 分ごとの popCheck アラームで両方が開き直り（グループは新しいウィンドウに）、一覧から消えることを見る。Edge 158.0.4370.61 (macOS, headless) では #245 の最終 head を含む各 head で 6 シナリオすべて PASS（SHA ごとの回数と結果は #245 の PR 説明の表）。ショートカットでのスヌーズからアラームまでの通しの流れ、ショートカットの割り当て、通知の表示は未確認のまま
 ### 💡 Low
 
+- [ ] ⏸ 💡 🧪 [S] **E2E の admission verifier（`scripts/e2e/verify.mjs`）が意図して見ていない入力の穴を、実際に現れたら塞ぐ** - 範囲は `verify.mjs` の `sourcePaths` 冒頭のコメント（frozen scope）で凍結済み。現在わかっている穴: F2 — `node_modules` を経由するコミット済みのリンクは symlink のチェックをすり抜けうる。F6 — percent-encoded な `getURL` / `iconUrl` のパス（例: `getURL('help%20page.html')`）はデコードせず書かれたまま照合する。manifest のキー — `manifestPaths` が読むキーだけを検査し、それ以外（例: `theme.images`、`file_handlers[].icons`）のパスは見ない
+  - 再開条件: Snooooze の build 入力に symlink された asset、encoded なパス、build plugin が作るリンク、または `manifestPaths` の外の manifest キーが実際に現れた時
+  - Done when: 現れた入力の種類が verifier で検査され、その入力で失敗するテストがあり、`verify.mjs` の frozen-scope コメントから外されている
