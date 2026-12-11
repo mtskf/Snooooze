@@ -20,7 +20,7 @@
 // The failure reason is the last line printed.
 // No new dependencies: Node built-ins, plus the repo's own TypeScript to read src/.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -62,11 +62,12 @@ function checkBrowserEvidence(body, head) {
 const relative = (value) => value.split(/[?#]/)[0].replace(/^\.?\/+/, '');
 
 // The manifest fields that name a file in the extension, by key, so metadata
-// such as version_name is never mistaken for a path. Globs are not checked.
+// such as version_name is never mistaken for a path. Globs, which only
+// web_accessible_resources allows, are not checked.
 function manifestPaths(manifest) {
   const paths = [];
   const add = (v) => {
-    if (typeof v === 'string') { if (!v.includes('*')) paths.push(relative(v)); }
+    if (typeof v === 'string') paths.push(relative(v));
     else if (Array.isArray(v)) v.forEach(add);
     else if (v && typeof v === 'object') Object.values(v).forEach(add);
   };
@@ -79,7 +80,9 @@ function manifestPaths(manifest) {
   add(manifest.chrome_url_overrides); add(manifest.sandbox?.pages); add(manifest.storage?.managed_schema);
   for (const r of manifest.declarative_net_request?.rule_resources ?? []) add(r.path);
   for (const c of manifest.content_scripts ?? []) { add(c.js); add(c.css); }
-  for (const w of manifest.web_accessible_resources ?? []) add(typeof w === 'string' ? w : w.resources);
+  for (const w of manifest.web_accessible_resources ?? []) {
+    add([typeof w === 'string' ? w : w.resources].flat().filter((r) => typeof r !== 'string' || !relative(r).includes('*')));
+  }
   if (manifest.default_locale) paths.push(`_locales/${manifest.default_locale}/messages.json`);
   return paths;
 }
@@ -99,6 +102,9 @@ function manifestPaths(manifest) {
 //     `as` / `satisfies` / parentheses / type assertions.
 // A computed key or element access (`NAME` above) is read by its value under
 // the same rules, never by its spelling; a written name keeps its spelling.
+// A value is the file name as written, less a leading `/`, `?query` and
+// `#fragment`: no URL percent-decoding. An absolute URL (`scheme:` or `//`)
+// is not an extension path and is skipped.
 // Anything else (a function parameter, a call result, a `let`, an object
 // member such as `PATHS.options`, spread, a value built at runtime) is
 // not read and not checked. This is a floor against a dangling path, not a
@@ -204,6 +210,16 @@ function checkBuild(head, dependenciesChanged) {
     mkdirSync(tree);
     const untar = spawnSync('tar', ['-xf', tar, '-C', tree], { encoding: 'utf8' });
     if (untar.status !== 0) return `cannot unpack ${head}: ${(untar.stderr || untar.error?.message || '').trim()}`;
+    // A committed symlink is built as the file it points to, so it must point
+    // into the commit: a link to a worktree or home path would bring in a file
+    // the commit does not hold. A dangling link fails the build on its own.
+    const realTree = realpathSync(tree);
+    for (const e of readdirSync(tree, { recursive: true, withFileTypes: true })) {
+      const link = join(e.parentPath, e.name);
+      if (e.isSymbolicLink() && existsSync(link) && !realpathSync(link).startsWith(`${realTree}${sep}`)) {
+        return `committed symlink points outside the commit: ${link.slice(tree.length + 1)}`;
+      }
+    }
     if (dependenciesChanged) {
       const stale = checkInstalledDependencies(tree);
       if (stale) return stale;
@@ -213,22 +229,31 @@ function checkBuild(head, dependenciesChanged) {
       { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
     if (build.error?.code === 'ETIMEDOUT') return `build did not finish in ${BUILD_TIMEOUT_MS} ms`;
     if (build.status !== 0) return 'build failed';
-    const manifestFile = join(out, 'manifest.json');
-    if (!existsSync(manifestFile)) return 'build has no manifest.json';
-    const wanted = [
-      ...manifestPaths(JSON.parse(readFileSync(manifestFile, 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
-      ...sourcePaths(tree, head),
-    ];
     // A file in the build: inside the real output root once `..` and symlinks
     // are resolved (Vite copies public/ symlinks as files, but a build plugin
-    // can still leave a link in the output).
+    // can still leave a link in the output), and spelled exactly as on disk,
+    // since a case-insensitive disk would otherwise pass `Icon.png` for
+    // `icon.png`, which a case-sensitive install does not load.
     const root = realpathSync(out);
+    const spelled = (p) => {
+      let dir = out;
+      for (const part of p.split('/').filter((s) => s && s !== '.')) {
+        if (!existsSync(dir) || !statSync(dir).isDirectory() || !readdirSync(dir).includes(part)) return false;
+        dir = join(dir, part);
+      }
+      return true;
+    };
     const inBuild = (p) => {
       const file = resolve(out, p);
-      if (!existsSync(file)) return false;
+      if (!existsSync(file) || !spelled(p)) return false;
       const real = realpathSync(file);
       return real.startsWith(`${root}${sep}`) && statSync(real).isFile();
     };
+    if (!inBuild('manifest.json')) return 'build has no manifest.json';
+    const wanted = [
+      ...manifestPaths(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
+      ...sourcePaths(tree, head),
+    ];
     const missing = wanted.filter(({ p }) => !inBuild(p));
     if (missing.length) return `not in the build: ${missing.map(({ p, from }) => `${p} (from ${from})`).join(', ')}`;
     console.error(`build ok: ${wanted.length} paths resolve`);
