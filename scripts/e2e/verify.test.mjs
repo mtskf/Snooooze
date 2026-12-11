@@ -2,7 +2,7 @@
 // from the worktree root) against a throwaway git repo holding a tiny
 // extension. Its node_modules links to this checkout's, so the real Vite builds it.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,11 @@ function verify(head, body = '') {
   return { status: r.status, out: r.stdout + r.stderr };
 }
 
+const manifest = (extra) => JSON.stringify({
+  manifest_version: 3, name: 't', version: '1.0',
+  icons: { 16: 'icon.png' }, action: { default_popup: 'index.html' }, ...extra,
+});
+
 const marker = (sha) => `## Test plan\n- Browser-check: ${sha} — popup opened: renders the list, no console errors\n`;
 
 beforeEach(() => {
@@ -56,7 +61,8 @@ beforeEach(() => {
     '.gitignore': 'node_modules\n',
     'README.md': 'fixture\n',
     'index.html': '<!doctype html><script type="module" src="./src/popup/main.js"></script>\n',
-    'src/popup/main.js': "document.title = 'popup';\n",
+    'src/popup/main.js': "import './style.css';\ndocument.title = 'popup';\n",
+    'src/popup/style.css': 'body { color: red; }\n',
     'public/icon.png': 'png\n',
     'public/manifest.json': JSON.stringify({
       manifest_version: 3, name: 't', version: '1.0',
@@ -156,5 +162,69 @@ describe('verify.mjs admission', () => {
     const { status, out } = verify(head);
     expect(out).toContain('VERIFY FAIL: not in the build: src/options/index.html (from src/background/sw.js)');
     expect(status).toBe(1);
+  });
+
+  it('fails when a runtime path in src/ without a known prefix is not in the build', () => {
+    for (const page of ['options/index.html', 'options/index.html?welcome', 'options/index.html#settings']) {
+      const head = commit({ 'src/background/sw.js': `export const PAGE = '${page}';\n` });
+      const { status, out } = verify(head);
+      expect(out, page).toContain('VERIFY FAIL: not in the build: options/index.html (from src/background/sw.js)');
+      expect(status, page).toBe(1);
+    }
+  });
+
+  it('does not treat manifest metadata with dots as a path', () => {
+    const head = commit({ 'public/manifest.json': manifest({ version_name: '0.3.7.rc1', homepage_url: 'https://example.com/a.html' }) });
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
+  it('fails when a manifest resource whose name has a space is not in the build', () => {
+    const head = commit({ 'public/manifest.json': manifest({ icons: { 16: 'icon.png', 32: 'new icon.png' } }) });
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('VERIFY FAIL: not in the build: new icon.png (from manifest.json)');
+    expect(status).toBe(1);
+  });
+
+  it('fails when the default locale has no messages file', () => {
+    const head = commit({ 'public/manifest.json': manifest({ default_locale: 'en' }) });
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('VERIFY FAIL: not in the build: _locales/en/messages.json (from manifest.json)');
+    expect(status).toBe(1);
+  });
+
+  it('builds a change to a root build config alone and reports its failure', () => {
+    const head = commit({ 'postcss.config.cjs': "throw new Error('broken postcss config');\n" });
+    const { status, out } = verify(head);
+    expect(out).toContain('verify: building');
+    expect(out).toContain('VERIFY FAIL: build failed');
+    expect(status).toBe(1);
+  });
+
+  it('fails a dependency change when the installed dependencies are for another lockfile', () => {
+    const head = commit({ 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n# not what is installed\n" });
+    const { status, out } = verify(head);
+    expect(out).toMatch(/VERIFY FAIL: .*pnpm-lock\.yaml.*reinstall/);
+    expect(status).toBe(1);
+  });
+
+  it('builds a dependency change when the installed dependencies match its lockfile', () => {
+    const installed = readFileSync(join(nodeModules, '.pnpm', 'lock.yaml'), 'utf8');
+    const head = commit({ 'pnpm-lock.yaml': installed });
+    const { status, out } = verify(head);
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
+  it('rejects a Browser-check split across lines or with the state glued to the SHA', () => {
+    const head = commit({ 'src/popup/main.js': "document.title = 'new';\n" });
+    for (const body of [`Browser-check:\n${head} popup opened: renders`, `Browser-check: ${head}popup opened: renders`,
+      `Browser-check: \`${head}\`popup opened: renders`]) {
+      const { status, out } = verify(head, `${body}\n`);
+      expect(out, body).toMatch(/VERIFY FAIL: .*Browser-check/);
+      expect(status, body).toBe(1);
+    }
+    expect(verify(head, `- Browser-check: \`${head}\` popup opened: renders\n`).status).toBe(0);
   });
 });

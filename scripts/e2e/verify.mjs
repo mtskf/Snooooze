@@ -9,8 +9,10 @@
 //   in the PR description, for this exact head;
 // - a change to a SHIPPED path builds the head's committed tree (git archive,
 //   so untracked or edited worktree files cannot fill a gap) in a temp dir and
-//   checks that every path in the built manifest and every extension-local path
-//   literal in src/ is a file in that build;
+//   checks that every resource path in the built manifest and every
+//   extension-local path literal in src/ is a file in that build. A change to
+//   package.json or pnpm-lock.yaml first needs the installed dependencies to be
+//   the head's lockfile;
 // - anything else (tests, docs, scripts) passes at once.
 // Unit tests and typecheck run where they always have; this does not run them.
 // It builds with the worktree's node_modules and leaves the worktree as it was.
@@ -27,7 +29,11 @@ const isTest = (file) => /\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('
 // What the user sees in the popup or options page.
 const BROWSER = [/^src\/(popup|options|components|assets)\//, /^src\/index\.css$/, /^public\//];
 // Everything that ends up in, or decides, the build.
-const SHIPPED = [/^src\//, /^public\//, /^(vite\.config\.ts|package\.json|pnpm-lock\.yaml|tsconfig\.json)$/];
+// Root build config includes the files Vite finds on its own (postcss.config.*,
+// .postcssrc*, .browserslistrc, .env*), not only the ones it is pointed at.
+const DEPENDENCIES = /^(package\.json|pnpm-lock\.yaml)$/;
+const SHIPPED = [/^src\//, /^public\//, DEPENDENCIES, /^[^/]+\.config\.[cm]?[jt]s$/, /^tsconfig(\.[\w-]+)?\.json$/,
+  /^\.postcssrc/, /^\.browserslistrc$/, /^\.env(\.|$)/];
 const matches = (patterns) => (file) => !isTest(file) && patterns.some((p) => p.test(file));
 
 function git(...args) {
@@ -37,7 +43,8 @@ function git(...args) {
 }
 
 function checkBrowserEvidence(body, head) {
-  const marker = /^[\s>*-]*Browser-check:\s*`?([0-9a-f]{40}(?:[0-9a-f]{24})?)`?(.*)$/gm;
+  // One physical line; the SHA (optionally in backticks) is followed by a space or tab.
+  const marker = /^[ \t>*-]*Browser-check:[ \t]*`?([0-9a-f]{40}(?:[0-9a-f]{24})?)`?([ \t].*)$/gm;
   const found = [...body.matchAll(marker)];
   // After the SHA: "<state checked>: <what was observed>", both nonblank.
   const current = found.find(([, sha, rest]) => sha === head && /^[^:]*[^\s:][^:]*:\s*\S/.test(rest.replace(/^[\s—–-]+/, '')));
@@ -47,33 +54,59 @@ function checkBrowserEvidence(body, head) {
     (seen ? ` (found only: ${seen}, stale or with no observation)` : '');
 }
 
-// Path-like strings: a relative file path with a letter-led extension. Query
-// strings and fragments are dropped, so `index.html?x` means `index.html`.
-const localPath = (value) => {
-  const path = value.split(/[?#]/)[0].replace(/^\.?\//, '');
-  return /^[\w./-]+\.[a-z][a-z0-9]*$/i.test(path) ? path : null;
-};
+// A path relative to the build root; query strings and fragments are dropped,
+// so `index.html?x` means `index.html`.
+const relative = (value) => value.split(/[?#]/)[0].replace(/^\.?\//, '');
 
+// The manifest fields that name a file in the extension, by key, so metadata
+// such as version_name is never mistaken for a path. Globs are not checked.
 function manifestPaths(manifest) {
   const paths = [];
-  const walk = (v) => {
-    if (typeof v === 'string') { const p = localPath(v); if (p) paths.push(p); }
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  const add = (v) => {
+    if (typeof v === 'string') { if (!v.includes('*')) paths.push(relative(v)); }
+    else if (Array.isArray(v)) v.forEach(add);
+    else if (v && typeof v === 'object') Object.values(v).forEach(add);
   };
-  walk(manifest);
+  const { action, browser_action: browserAction, page_action: pageAction, background, options_ui: optionsUi } = manifest;
+  add(manifest.icons);
+  for (const a of [action, browserAction, pageAction]) { add(a?.default_icon); add(a?.default_popup); }
+  add(background?.service_worker); add(background?.page); add(background?.scripts);
+  add(manifest.options_page); add(optionsUi?.page);
+  add(manifest.devtools_page); add(manifest.side_panel?.default_path);
+  add(manifest.chrome_url_overrides); add(manifest.sandbox?.pages);
+  for (const c of manifest.content_scripts ?? []) { add(c.js); add(c.css); }
+  for (const w of manifest.web_accessible_resources ?? []) add(typeof w === 'string' ? w : w.resources);
   if (manifest.default_locale) paths.push(`_locales/${manifest.default_locale}/messages.json`);
   return paths;
 }
 
+// Extension-local path literals in src/: a whole string literal that names a
+// file with a resource extension, whatever its first segment (runtime.getURL
+// and iconUrl take these, usually through a constant). Relative imports
+// (`./x.css`, `../assets/logo.svg`) and URLs with a scheme are not matched.
+const RESOURCE_LITERAL = /['"`]([\w-][\w./-]*\.(?:html|png|svg|jpe?g|gif|webp|ico|json|js|css))(?:[?#][^'"`\s]*)?['"`]/g;
+
 function sourcePaths(tree, head) {
   const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
-  const literal = /['"`]((?:src|assets|_locales)\/[^'"`\s?#]+)/g;
-  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(literal)]
-    .map(([, p]) => localPath(p)).filter(Boolean).map((p) => ({ p, from: f })));
+  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(RESOURCE_LITERAL)]
+    .map(([, p]) => ({ p, from: f })));
 }
 
-function checkBuild(head) {
+// The build links the worktree's node_modules. When the change is to the
+// dependencies, that install must be the head's: pnpm keeps a copy of the
+// lockfile it installed in node_modules/.pnpm/lock.yaml.
+function checkInstalledDependencies(tree) {
+  const installed = resolve('node_modules/.pnpm/lock.yaml');
+  const wanted = join(tree, 'pnpm-lock.yaml');
+  if (!existsSync(wanted)) return 'the head has no pnpm-lock.yaml to build its dependencies from';
+  if (!existsSync(installed) || readFileSync(installed, 'utf8') !== readFileSync(wanted, 'utf8')) {
+    return "the installed dependencies are not the head's pnpm-lock.yaml: reinstall in this worktree (pnpm install --frozen-lockfile) and rerun";
+  }
+  return null;
+}
+
+function checkBuild(head, dependenciesChanged) {
   const vite = resolve('node_modules/vite/bin/vite.js');
   if (!existsSync(vite)) return `cannot build: ${vite} is missing (dependencies are not installed in this worktree)`;
   const tmp = mkdtempSync(join(tmpdir(), 'snooooze-verify-'));
@@ -85,6 +118,10 @@ function checkBuild(head) {
     mkdirSync(tree);
     const untar = spawnSync('tar', ['-xf', tar, '-C', tree], { encoding: 'utf8' });
     if (untar.status !== 0) return `cannot unpack ${head}: ${(untar.stderr || untar.error?.message || '').trim()}`;
+    if (dependenciesChanged) {
+      const stale = checkInstalledDependencies(tree);
+      if (stale) return stale;
+    }
     symlinkSync(resolve('node_modules'), join(tree, 'node_modules'));
     const build = spawnSync(process.execPath, [vite, 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'],
       { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
@@ -120,7 +157,7 @@ function main([base, head, bodyFile]) {
     if (missing) return missing;
   }
   console.error(`verify: building ${head} for: ${shipped.join(', ')}`);
-  return checkBuild(head);
+  return checkBuild(head, shipped.some((f) => DEPENDENCIES.test(f)));
 }
 
 let failure;
