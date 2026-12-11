@@ -9,7 +9,7 @@
 //   in the PR description, for this exact head;
 // - a change to a SHIPPED path builds the head's committed tree (git archive,
 //   so untracked or edited worktree files cannot fill a gap) in a temp dir and
-//   checks that every resource path in the built manifest and every runtime
+//   checks that every manifest path manifestPaths reads and every runtime
 //   path in src/ (getURL / iconUrl arguments, read with TypeScript) is a file
 //   in that build. A change to
 //   package.json or pnpm-lock.yaml first needs the installed dependencies to be
@@ -62,7 +62,8 @@ function checkBrowserEvidence(body, head) {
 const relative = (value) => value.split(/[?#]/)[0].replace(/^\.?\/+/, '');
 
 // The manifest fields that name a file in the extension, by key, so metadata
-// such as version_name is never mistaken for a path. Globs, which only
+// such as version_name is never mistaken for a path. Admission checks only
+// the paths read here, not every resource path in the built manifest. Globs, which only
 // web_accessible_resources allows, are not checked.
 function manifestPaths(manifest) {
   const paths = [];

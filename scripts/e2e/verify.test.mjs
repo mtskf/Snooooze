@@ -239,8 +239,10 @@ describe('verify.mjs admission', () => {
 
   it('resolves a typed const exported from a .ts module through its import binding', () => {
     const files = {
+      // The `@/` alias comes from the head's tsconfig, as Popup.tsx imports it.
+      'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*'] } } }),
       'src/utils/constants.ts': "export const PAGE: string = 'assets/ts-typed.png' as const;\nconst UNRELATED = 'assets/other.png';\n",
-      'src/background/sw.ts': "import { PAGE } from '../utils/constants';\nchrome.runtime.getURL(PAGE);\n",
+      'src/background/sw.ts': "import { PAGE } from '@/utils/constants';\nchrome.runtime.getURL(PAGE);\n",
     };
     const missing = commit(files);
     const r = verify(missing);
