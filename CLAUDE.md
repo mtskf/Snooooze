@@ -44,7 +44,9 @@ Unit tests run on mocks, so they can pin a wrong path or API assumption and stay
 - `pnpm e2e` (`scripts/e2e/run.mjs`) builds to a temp dir, loads it into a headless Chrome for Testing and runs `scripts/e2e/scenarios.mjs`; it exits 0 only if every scenario passes and prints the HEAD it tested. Run it on the head that will be reviewed, and again after any later push. Chrome for Testing is taken from `~/.cache/puppeteer/chrome` (newest first) or `CHROME_FOR_TESTING=<binary>`; if none is found it fails, and must not be installed by a worker. Add a task's checks as scenarios; do not write ad-hoc CDP scripts.
 - What the user approved (2026-12-08) for unattended runs, and what the runner keeps to: it drives only a Chrome it launched itself; with a new temp profile; over a pipe or loopback only (it uses `--remote-debugging-pipe`); scenarios open only the extension's own pages and fixtures started for that run; it prints the tested SHA. `curl`, `wget` and `nc` stay denied. A change to the runner's launch or connect code (`run.mjs`) must pass review before any worker relies on it.
 - Record which checks ran, and their results, in the PR description.
+- Review admission enforces a floor of this: `scripts/e2e/verify.mjs` (declared as `verify:` below) runs before any review of a PR head. From the diff it builds and path-checks the head, and for the browser-sensitive paths listed there it requires a PR-description line `Browser-check: <full head SHA> <state checked>: <what was observed>` for that exact head, so redo the check and the line after every push. Visible or real-Chrome changes outside its list still need the check by the rules above.
 
 <!-- skill-paths
 worktree-disposable: node_modules/, dist/, coverage/
+verify: node scripts/e2e/verify.mjs
 -->
