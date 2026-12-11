@@ -39,3 +39,6 @@
   - 2026-12-11: `CHROME_FOR_TESTING=<Edge の実行ファイル> pnpm e2e` で Edge 158.0.4370.61 (macOS, headless) を 4 回（`19ee36c` で 2 回、`836dd3a` と `b330028` で各 1 回）走らせ、5 シナリオ（ポップアップ表示・オプションページとタブ切替・ポップアップからスヌーズと手動復元・カレンダーで選んだ日時の確認と手動復元・外観）がすべて PASS。復元はどれも Options から手動で行うもので、期限でのアラーム復元ではない。runner が Edge 内蔵拡張の service worker を拾う問題は同じ PR（#244）で修正。通知とアラームの発火は e2e のシナリオが扱っておらず、Edge では未確認のまま
 ### 💡 Low
 
+- [ ] ⏸ 💡 🧪 [S] **E2E の admission verifier（`scripts/e2e/verify.mjs`）が意図して見ていない入力の穴を、実際に現れたら塞ぐ** - 範囲は `verify.mjs` の `sourcePaths` 冒頭のコメント（frozen scope）で凍結済み。現在わかっている穴: F2 — `node_modules` を経由するコミット済みのリンクは symlink のチェックをすり抜けうる。F6 — percent-encoded な `getURL` / `iconUrl` のパス（例: `getURL('help%20page.html')`）はデコードせず書かれたまま照合する。codex:F2（PR #246 cycle 1）— `tsconfig(\.[\w-]+)?\.json` は dot が 1 つまでなので、`tsconfig.json` が extends する `tsconfig.build.base.json` だけを変えた PR は「no shipped path changed」で build されずに通る
+  - 再開条件: Snooooze の build 入力に symlink された asset、encoded なパス、build plugin が作るリンク、または dot が 2 つ以上の tsconfig が実際に現れた時
+  - Done when: 現れた入力の種類が verifier で検査され、その入力で失敗するテストがあり、`verify.mjs` の frozen-scope コメントから外されている

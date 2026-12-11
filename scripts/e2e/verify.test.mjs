@@ -343,6 +343,16 @@ export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.r
     expect(status).toBe(0);
   });
 
+  it('checks a file_handlers action page', () => {
+    const handlers = { file_handlers: [{ action: 'open.html', name: 'x', accept: { 'text/plain': ['.txt'] } }] };
+    const missing = commit({ 'public/manifest.json': manifest(handlers) });
+    expect(verify(missing, marker(missing)).out).toContain('VERIFY FAIL: not in the build: open.html (from manifest.json)');
+    const present = commit({ 'public/open.html': 'x\n' });
+    const { status, out } = verify(present, marker(present));
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
   it('does not treat manifest metadata with dots as a path', () => {
     const head = commit({ 'public/manifest.json': manifest({ version_name: '0.3.7.rc1', homepage_url: 'https://example.com/a.html' }) });
     const { status, out } = verify(head, marker(head));

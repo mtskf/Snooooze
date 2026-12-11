@@ -80,6 +80,7 @@ function manifestPaths(manifest) {
   add(manifest.chrome_url_overrides); add(manifest.sandbox?.pages); add(manifest.storage?.managed_schema);
   for (const r of manifest.declarative_net_request?.rule_resources ?? []) add(r.path);
   for (const c of manifest.content_scripts ?? []) { add(c.js); add(c.css); }
+  for (const h of manifest.file_handlers ?? []) add(h.action);
   for (const w of manifest.web_accessible_resources ?? []) {
     add([typeof w === 'string' ? w : w.resources].flat().filter((r) => typeof r !== 'string' || !relative(r).includes('*')));
   }
