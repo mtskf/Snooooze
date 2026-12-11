@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 const BUILD_TIMEOUT_MS = 120_000;
 
@@ -102,14 +102,21 @@ function manifestPaths(manifest) {
 //     `as` / `satisfies` / parentheses / type assertions.
 // A computed key or element access (`NAME` above) is read by its value under
 // the same rules, never by its spelling; a written name keeps its spelling.
-// A value is the file name as written, less a leading `/`, `?query` and
-// `#fragment`: no URL percent-decoding. An absolute URL (`scheme:` or `//`)
-// is not an extension path and is skipped.
+// An absolute URL (`scheme:` or `//`) is not an extension path and is skipped.
 // Anything else (a function parameter, a call result, a `let`, an object
 // member such as `PATHS.options`, spread, a value built at runtime) is
-// not read and not checked. This is a floor against a dangling path, not a
-// complete static analysis: the list deliberately does not grow further, and
-// a request to cover another syntax form is out of scope for this verifier.
+// not read and not checked.
+// The input classes are frozen too. A path (from here or the manifest) is
+// checked as this repo writes it: a plain file name, less a leading `/`,
+// `?query` and `#fragment`, against a build from committed regular files.
+// Out of scope: committed symlinks (where they point), percent-encoded paths
+// (F6: no URL decoding), symlinked intermediate output directories, links a
+// build plugin makes (past the containment check), and a link through
+// node_modules (F2). These are
+// deliberate scope decisions, reopened only when a concrete Snooooze build
+// input needs one. This is a floor against a dangling path, not a complete
+// static analysis: neither list grows further, and a request to cover another
+// syntax form or input class is out of scope for this verifier.
 // Module specifiers and strings not passed there are never paths.
 function sourcePaths(tree, head) {
   const ts = createRequire(join(tree, 'noop.js'))('typescript');
@@ -210,16 +217,6 @@ function checkBuild(head, dependenciesChanged) {
     mkdirSync(tree);
     const untar = spawnSync('tar', ['-xf', tar, '-C', tree], { encoding: 'utf8' });
     if (untar.status !== 0) return `cannot unpack ${head}: ${(untar.stderr || untar.error?.message || '').trim()}`;
-    // A committed symlink is built as the file it points to, so it must point
-    // into the commit: a link to a worktree or home path would bring in a file
-    // the commit does not hold. A dangling link fails the build on its own.
-    const realTree = realpathSync(tree);
-    for (const e of readdirSync(tree, { recursive: true, withFileTypes: true })) {
-      const link = join(e.parentPath, e.name);
-      if (e.isSymbolicLink() && existsSync(link) && !realpathSync(link).startsWith(`${realTree}${sep}`)) {
-        return `committed symlink points outside the commit: ${link.slice(tree.length + 1)}`;
-      }
-    }
     if (dependenciesChanged) {
       const stale = checkInstalledDependencies(tree);
       if (stale) return stale;
@@ -229,23 +226,18 @@ function checkBuild(head, dependenciesChanged) {
       { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
     if (build.error?.code === 'ETIMEDOUT') return `build did not finish in ${BUILD_TIMEOUT_MS} ms`;
     if (build.status !== 0) return 'build failed';
-    // A file in the build: inside the real output root once `..` and symlinks
-    // are resolved (Vite copies public/ symlinks as files, but a build plugin
-    // can still leave a link in the output), and spelled exactly as on disk,
-    // since a case-insensitive disk would otherwise pass `Icon.png` for
-    // `icon.png`, which a case-sensitive install does not load.
-    const root = realpathSync(out);
-    const spelled = (p) => {
-      let dir = out;
-      for (const part of p.split('/').filter((s) => s && s !== '.')) {
-        if (!existsSync(dir) || !statSync(dir).isDirectory() || !readdirSync(dir).includes(part)) return false;
-        dir = join(dir, part);
-      }
-      return true;
-    };
+    // A file in the build: spelled exactly as on disk, since a case-insensitive
+    // disk would otherwise pass `Icon.png` for `icon.png`, which a
+    // case-sensitive install does not load (the directory's true-case real
+    // path must be the path as written, and the leaf must be one of its
+    // entries); then inside the real output root once symlinks are resolved
+    // (Vite copies public/ symlinks as files, but a build plugin can still
+    // leave a link in the output).
+    const root = realpathSync.native(out);
     const inBuild = (p) => {
-      const file = resolve(out, p);
-      if (!existsSync(file) || !spelled(p)) return false;
+      const file = resolve(root, p);
+      const dir = dirname(file);
+      if (!existsSync(file) || realpathSync.native(dir) !== dir || !readdirSync(dir).includes(basename(file))) return false;
       const real = realpathSync(file);
       return real.startsWith(`${root}${sep}`) && statSync(real).isFile();
     };

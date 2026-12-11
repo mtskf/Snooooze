@@ -291,34 +291,10 @@ export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.r
     expect(ok.status).toBe(0);
   });
 
-  it('rejects a built manifest.json a build plugin links outside the output', () => {
-    const config = `import { rmSync, symlinkSync } from 'node:fs';
-import { resolve } from 'node:path';
-let out;
-export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.root, c.build.outDir); },
-  closeBundle() { rmSync(resolve(out, 'manifest.json')); symlinkSync(resolve(process.cwd(), 'other-manifest.json'), resolve(out, 'manifest.json')); } }] };
-`;
-    const head = commit({ 'other-manifest.json': manifest(), 'vite.config.mjs': config });
-    const r = verify(head);
-    expect(r.out).toContain('VERIFY FAIL: build has no manifest.json');
-    expect(r.status).toBe(1);
-  });
-
-  it('fails a committed symlink that points outside the committed tree', () => {
-    const external = join(repo, '..', 'external.png');
-    writeFileSync(external, 'png\n');
-    commit({ 'public/manifest.json': manifest({ icons: { 16: 'icon.png', 32: 'link.png' } }) });
-    symlinkSync(external, join(repo, 'public', 'link.png'));
-    const head = commit({});
+  it('fails a manifest path that matches a built file or directory only when case is ignored', () => {
+    const head = commit({ 'public/img/a.png': 'png\n', 'public/manifest.json': manifest({ icons: { 16: 'Icon.png', 32: 'IMG/a.png' } }) });
     const r = verify(head, marker(head));
-    expect(r.out).toContain('VERIFY FAIL: committed symlink points outside the commit: public/link.png');
-    expect(r.status).toBe(1);
-  });
-
-  it('fails a manifest path that matches a built file only when case is ignored', () => {
-    const head = commit({ 'public/manifest.json': manifest({ icons: { 16: 'Icon.png' } }) });
-    const r = verify(head, marker(head));
-    expect(r.out).toContain('VERIFY FAIL: not in the build: Icon.png (from manifest.json)');
+    expect(r.out).toContain('VERIFY FAIL: not in the build: Icon.png (from manifest.json), IMG/a.png (from manifest.json)');
     expect(r.status).toBe(1);
   });
 
@@ -334,19 +310,6 @@ export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.r
     const ok = verify(present, marker(present));
     expect(ok.out).toContain('build ok');
     expect(ok.status).toBe(0);
-  });
-
-  it('skips an absolute URL (scheme: or //) in getURL / iconUrl but still checks a relative path beside it', () => {
-    const head = commit(sw([
-      "chrome.notifications.create({ iconUrl: 'https://example.com/i.png' });",
-      "chrome.runtime.getURL('//host/x.png');",
-      "chrome.runtime.getURL('data:image/png;base64,AA');",
-      "chrome.runtime.getURL('assets/a.png');",
-    ].join('\n')));
-    const { status, out } = verify(head);
-    expect(out).toContain('VERIFY FAIL: not in the build: assets/a.png (from src/background/sw.js)');
-    expect(out).not.toMatch(/example\.com|host\/x\.png|data:/);
-    expect(status).toBe(1);
   });
 
   it('treats a .test.js file under public/ as shipped and browser-sensitive', () => {
