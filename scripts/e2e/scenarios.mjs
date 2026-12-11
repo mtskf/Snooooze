@@ -242,8 +242,8 @@ export default [
     // only for reopening: which window it lands in follows the last-focused
     // window, which headless does not fix. Both go through the `snooze` message
     // the popup sends (Popup.tsx performSnooze; the group with a groupId, as
-    // Window scope does), due a few seconds out: no popup control picks a time
-    // that close. It polls up to 120 s for the restore. That nothing opens at or
+    // Window scope does), due 20 s out: no popup control picks a time that
+    // close. It polls up to 120 s for the restore. That nothing opens at or
     // before popTime is pinned by the unit test "popCheck - opens nothing at or
     // before popTime" (src/background/snoozeLogic.test.ts:222), not here.
     name: 'due snoozes reopen on the alarm, without Restore',
@@ -273,14 +273,11 @@ export default [
 
         const originalIds = await options.evaluate(`${tabsOpen}.then((ts) => ts.map(([t]) => t.id))`);
 
-        // If the next popCheck tick is under 15 s away, the snooze is due 20 s
-        // after that tick, so it holds even if the tick arrives up to 20 s late
-        // and is restored by the tick after. Otherwise it is due in 3 s and the
-        // next tick is at least 15 s away. Either way the checks below get
-        // about 15 s before any tick can restore the tabs.
-        await options.evaluate(`Promise.all([${tabsOpen}, chrome.alarms.get('popCheck')]).then(([ts, alarm]) => {
-          const now = Date.now();
-          const popTime = alarm.scheduledTime - now < 15000 ? alarm.scheduledTime + 20000 : now + 3000;
+        // Due 20 s out whatever the alarm phase: no tick can restore the tabs
+        // before then, and the checks below must finish within those 20 s.
+        // The first tick after popTime restores them, at most 60 s later.
+        await options.evaluate(`${tabsOpen}.then((ts) => {
+          const popTime = Date.now() + 20000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
             action: 'snooze',
             tab: { id: tab.id, url: tab.url, title: tab.title, favIconUrl: tab.favIconUrl, index: tab.index },
@@ -291,11 +288,12 @@ export default [
         })`);
         // Saved and closed (by tab ID, not URL: a tab navigated away would pass
         // a URL check), and the group is listed with its Restore button.
-        await options.waitFor(`chrome.tabs.query({}).then((ts) => !ts.some((t) => ${JSON.stringify(originalIds)}.includes(t.id)))`);
-        await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`);
-        await options.waitFor(has('button[aria-label^="Restore "]'));
+        const setupEnd = Date.now() + 15000;
+        await options.waitFor(`chrome.tabs.query({}).then((ts) => !ts.some((t) => ${JSON.stringify(originalIds)}.includes(t.id)))`, setupEnd - Date.now());
+        await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`, setupEnd - Date.now());
+        await options.waitFor(has('button[aria-label^="Restore "]'), setupEnd - Date.now());
 
-        // Timeout: one alarm period (60 s) after popTime, plus margin.
+        // Polling timeout: popTime (20 s) plus one alarm period (60 s), plus margin.
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 1))`, 120_000);
         const groupWindow = await options.evaluate(`${tabsOpen}.then((ts) => ts[1][0].windowId)`);
         if (windowsBefore.includes(groupWindow)) {
