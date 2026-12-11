@@ -181,8 +181,14 @@ describe('verify.mjs admission', () => {
       const { status, out } = verify(head);
       expect(out, page).toContain('VERIFY FAIL: not in the build: options/index.html (from src/background/sw.js)');
       expect(status, page).toBe(1);
+      // The normalized path (no prefix, query or fragment) is what must exist.
+      const present = commit({ 'public/options/index.html': 'x\n' });
+      const ok = verify(present, marker(present));
+      expect(ok.out, page).toContain('build ok');
+      expect(ok.status, page).toBe(0);
+      commit({ 'public/options/index.html': null });
     }
-  });
+  }, 30_000); // six real builds; the 5 s default fits two
 
   it.each([
     ["chrome.runtime.getURL('/assets/icon128.png');", 'assets/icon128.png'],
@@ -193,6 +199,9 @@ describe('verify.mjs admission', () => {
     ["const iconUrl = 'assets/short.png';\nchrome.notifications.create({ iconUrl });", 'assets/short.png'],
     ["chrome.runtime['getURL']('assets/bracket.png');", 'assets/bracket.png'],
     ["chrome.notifications.create({ 'iconUrl': 'assets/quoted.png' });", 'assets/quoted.png'],
+    // A computed key or element access is read by its value, not its spelling.
+    ["const KEY = 'iconUrl';\nchrome.notifications.create({ [KEY]: 'assets/computed.png' });", 'assets/computed.png'],
+    ["const METHOD = 'getURL';\nchrome.runtime[METHOD]('assets/element.png');", 'assets/element.png'],
   ])('checks the runtime path in %s, missing and present', (code, want) => {
     const missing = commit(sw(`${code}\n`));
     const r = verify(missing);
@@ -202,6 +211,18 @@ describe('verify.mjs admission', () => {
     const ok = verify(present, marker(present));
     expect(ok.out).toContain('build ok');
     expect(ok.status).toBe(0);
+  });
+
+  it('does not take a computed key or element access spelled iconUrl / getURL but holding another name for a runtime path', () => {
+    const head = commit(sw([
+      "const iconUrl = 'title';\nchrome.notifications.create({ [iconUrl]: 'assets/not-an-icon.png' });",
+      "const getURL = 'getManifest';\nchrome.runtime[getURL]('assets/not-a-url.png');",
+    ].join('\n')));
+    const { status, out } = verify(head);
+    expect(out).not.toContain('assets/not-an-icon.png');
+    expect(out).not.toContain('assets/not-a-url.png');
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
   });
 
   it('resolves a typed const exported from a .ts module through its import binding', () => {

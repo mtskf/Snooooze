@@ -90,8 +90,21 @@ function manifestPaths(manifest) {
 // initialiser is one of those, followed through imports. TypeScript (already a
 // devDependency) parses the files and resolves the bindings, so formatting,
 // type annotations and aliases (`@/...` via the head's tsconfig) do not matter.
-// A function parameter or computed value cannot be read statically and is not
-// checked. Module specifiers and strings not passed there are never paths.
+//
+// Frozen scope. The forms recognised are exactly:
+//   - callee: `getURL(…)`, `x.getURL(…)`, `x['getURL'](…)`, `x[NAME](…)`;
+//   - property: `iconUrl: …`, `'iconUrl': …`, `[NAME]: …`, shorthand `{ iconUrl }`;
+//   - value: a string or no-substitution template, a template whose parts all
+//     resolve, or a `const` with such an initialiser, through imports and
+//     `as` / `satisfies` / parentheses / type assertions.
+// A computed key or element access (`NAME` above) is read by its value under
+// the same rules, never by its spelling; a written name keeps its spelling.
+// Anything else (a function parameter, a call result, a `let`, an object
+// member such as `PATHS.options`, spread, a value built at runtime) is
+// not read and not checked. This is a floor against a dangling path, not a
+// complete static analysis: the list deliberately does not grow further, and
+// a request to cover another syntax form is out of scope for this verifier.
+// Module specifiers and strings not passed there are never paths.
 function sourcePaths(tree, head) {
   const ts = createRequire(join(tree, 'noop.js'))('typescript');
   const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
@@ -128,22 +141,23 @@ function sourcePaths(tree, head) {
     if (ts.isIdentifier(n)) return valueOfSymbol(checker.getSymbolAtLocation(n), seen);
     return null;
   };
-  // A name written statically: `getURL`, `['getURL']`, `iconUrl`, `'iconUrl'`.
-  const staticName = (n) => {
+  // A property or callee name. A written name keeps its spelling (`getURL`,
+  // `iconUrl`, `'iconUrl'`); a computed key or element access is its value.
+  const nameOf = (n) => {
     if (!n) return null;
-    if (ts.isComputedPropertyName(n)) return staticName(n.expression);
+    if (ts.isComputedPropertyName(n)) return value(n.expression);
     return ts.isIdentifier(n) || ts.isPrivateIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)
       ? n.text : null;
   };
-  const calleeName = (e) => (ts.isPropertyAccessExpression(e) ? staticName(e.name)
-    : ts.isElementAccessExpression(e) ? staticName(e.argumentExpression) : staticName(e));
+  const calleeName = (e) => (ts.isPropertyAccessExpression(e) ? nameOf(e.name)
+    : ts.isElementAccessExpression(e) ? value(e.argumentExpression) : nameOf(e));
   const found = [];
   for (const f of files) {
     const visit = (node) => {
       let v = null;
       if (ts.isCallExpression(node) && node.arguments.length) {
         if (calleeName(unwrap(node.expression)) === 'getURL') v = value(node.arguments[0]);
-      } else if (ts.isPropertyAssignment(node) && staticName(node.name) === 'iconUrl') {
+      } else if (ts.isPropertyAssignment(node) && nameOf(node.name) === 'iconUrl') {
         v = value(node.initializer);
       } else if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'iconUrl') {
         v = valueOfSymbol(checker.getShorthandAssignmentValueSymbol(node), new Set());
