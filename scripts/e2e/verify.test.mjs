@@ -159,29 +159,81 @@ describe('verify.mjs admission', () => {
     expect(status).toBe(1);
   });
 
-  it('fails when a runtime path literal in src/ is not in the build', () => {
-    const head = commit({ 'src/background/sw.js': "export const PAGE = 'src/options/index.html';\n" });
+  // Runtime paths are what src/ passes to runtime.getURL or iconUrl, as a
+  // literal, a const, or a template led by a const.
+  const sw = (code) => ({ 'src/background/sw.js': code });
+
+  it('fails when a runtime path in src/ is not in the build', () => {
+    const head = commit(sw("chrome.runtime.getURL('src/options/index.html');\n"));
     const { status, out } = verify(head);
     expect(out).toContain('VERIFY FAIL: not in the build: src/options/index.html (from src/background/sw.js)');
     expect(status).toBe(1);
   });
 
-  it('fails when a runtime path in src/ without a known prefix is not in the build', () => {
+  it('resolves a const passed to getURL, with a query or fragment, whatever its prefix', () => {
     for (const page of ['options/index.html', 'options/index.html?welcome', 'options/index.html#settings']) {
-      const head = commit({ 'src/background/sw.js': `export const PAGE = '${page}';\n` });
+      const head = commit({
+        'src/utils/constants.js': `export const OPTIONS_PAGE_PATH = '${page}';\n`,
+        ...sw("import { OPTIONS_PAGE_PATH } from '../utils/constants.js';\nchrome.runtime.getURL(`${OPTIONS_PAGE_PATH}?welcome`);\n"),
+      });
       const { status, out } = verify(head);
       expect(out, page).toContain('VERIFY FAIL: not in the build: options/index.html (from src/background/sw.js)');
       expect(status, page).toBe(1);
     }
   });
 
-  it('fails when a root-relative or unlisted-extension runtime path in src/ is not in the build', () => {
-    for (const [page, want] of [['/assets/icon128.png', 'assets/icon128.png'], ['assets/help.txt', 'assets/help.txt']]) {
-      const head = commit({ 'src/background/sw.js': `export const PAGE = '${page}';\n` });
-      const { status, out } = verify(head);
-      expect(out, page).toContain(`VERIFY FAIL: not in the build: ${want} (from src/background/sw.js)`);
-      expect(status, page).toBe(1);
+  it('checks root-relative, unlisted-extension and spaced runtime paths, missing and present', () => {
+    const cases = [
+      ["chrome.runtime.getURL('/assets/icon128.png');", 'assets/icon128.png'],
+      ["const HELP = '/help.txt';\nchrome.runtime.getURL(HELP);", 'help.txt'],
+      ["chrome.notifications.create({ iconUrl: 'assets/help page.html' });", 'assets/help page.html'],
+    ];
+    for (const [code, want] of cases) {
+      const missing = commit(sw(`${code}\n`));
+      const r = verify(missing);
+      expect(r.out, code).toContain(`VERIFY FAIL: not in the build: ${want} (from src/background/sw.js)`);
+      expect(r.status, code).toBe(1);
+      const present = commit({ [`public/${want}`]: 'x\n' });
+      const ok = verify(present, marker(present));
+      expect(ok.out, code).toContain('build ok');
+      expect(ok.status, code).toBe(0);
+      commit({ [`public/${want}`]: null });
     }
+  });
+
+  it('does not take a module specifier or an unused string for a runtime path', () => {
+    const head = commit(sw("export const m = 'react-dom/server.browser';\nexport const n = 'assets/not-a-resource.txt';\n"));
+    const { status, out } = verify(head);
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
+  it('fails when a manifest path points outside the build output', () => {
+    const head = commit({ 'public/manifest.json': manifest({ icons: { 16: '../tree/public/icon.png' } }) });
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('VERIFY FAIL: not in the build: ../tree/public/icon.png (from manifest.json)');
+    expect(status).toBe(1);
+  });
+
+  it('treats a .test.js file under public/ as shipped and browser-sensitive', () => {
+    base = commit({
+      'public/content.test.js': 'console.log(1);\n',
+      'public/manifest.json': manifest({ content_scripts: [{ matches: ['<all_urls>'], js: ['content.test.js'] }] }),
+    });
+    const head = commit({ 'public/content.test.js': null });
+    expect(verify(head).out).toMatch(/VERIFY FAIL: .*Browser-check/);
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('VERIFY FAIL: not in the build: content.test.js (from manifest.json)');
+    expect(status).toBe(1);
+  });
+
+  it('checks a storage.managed_schema file', () => {
+    const missing = commit({ 'public/manifest.json': manifest({ storage: { managed_schema: 'schema.json' } }) });
+    expect(verify(missing, marker(missing)).out).toContain('VERIFY FAIL: not in the build: schema.json (from manifest.json)');
+    const present = commit({ 'public/schema.json': '{}\n' });
+    const { status, out } = verify(present, marker(present));
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
   });
 
   it('checks declarative_net_request rulesets', () => {
@@ -230,10 +282,12 @@ describe('verify.mjs admission', () => {
     expect(status).toBe(1);
   });
 
-  it('fails a package.json change that its lockfile does not satisfy, even with the installed lockfile', () => {
+  it('fails a package.json-only change that its lockfile does not satisfy, with the installed lockfile unchanged', () => {
+    base = commit({ 'pnpm-lock.yaml': installedLock(), 'package.json': realPackageJson() });
     const pkg = realPackageJson().replace(/"react": "[^"]*"/, '"react": "^17.0.0"');
     expect(pkg).toContain('"react": "^17.0.0"');
-    const head = commit({ 'pnpm-lock.yaml': installedLock(), 'package.json': pkg });
+    const head = commit({ 'package.json': pkg });
+    expect(git('diff', '--name-only', base, head)).toBe('package.json');
     const { status, out } = verify(head);
     expect(out).toMatch(/VERIFY FAIL: .*package\.json.*pnpm-lock\.yaml/);
     expect(status).toBe(1);

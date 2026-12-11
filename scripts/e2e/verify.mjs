@@ -9,8 +9,8 @@
 //   in the PR description, for this exact head;
 // - a change to a SHIPPED path builds the head's committed tree (git archive,
 //   so untracked or edited worktree files cannot fill a gap) in a temp dir and
-//   checks that every resource path in the built manifest and every
-//   extension-local path literal in src/ is a file in that build. A change to
+//   checks that every resource path in the built manifest and every runtime
+//   path in src/ (getURL / iconUrl arguments) is a file in that build. A change to
 //   package.json or pnpm-lock.yaml first needs the installed dependencies to be
 //   the head's lockfile;
 // - anything else (tests, docs, scripts) passes at once.
@@ -19,13 +19,14 @@
 // The failure reason is the last line printed.
 // No dependencies: Node built-ins only.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 const BUILD_TIMEOUT_MS = 120_000;
 
-const isTest = (file) => /\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('src/test/');
+// Unit tests live in src/ only; public/ is copied into the build as is, whatever the name.
+const isTest = (file) => file.startsWith('src/') && (/\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('src/test/'));
 // What the user sees in the popup or options page.
 const BROWSER = [/^src\/(popup|options|components|assets)\//, /^src\/index\.css$/, /^public\//];
 // Everything that ends up in, or decides, the build.
@@ -56,7 +57,7 @@ function checkBrowserEvidence(body, head) {
 
 // A path relative to the build root; query strings and fragments are dropped,
 // so `index.html?x` means `index.html`.
-const relative = (value) => value.split(/[?#]/)[0].replace(/^\.?\//, '');
+const relative = (value) => value.split(/[?#]/)[0].replace(/^\.?\/+/, '');
 
 // The manifest fields that name a file in the extension, by key, so metadata
 // such as version_name is never mistaken for a path. Globs are not checked.
@@ -81,21 +82,37 @@ function manifestPaths(manifest) {
   return paths;
 }
 
-// Extension-local path literals in src/ (runtime.getURL and iconUrl take these,
-// usually through a constant): a whole string literal, optionally led by one
-// `/`, ending in a file extension, ignoring a `?query` or `#fragment`. It
-// counts when it names a directory (`assets/help.txt`, `/assets/icon.png`) or
-// has a resource extension (`icon.png`). Relative imports (`./x.css`,
-// `../assets/logo.svg`), `//host` and scheme URLs are not matched.
-const PATH_LITERAL = /['"`](\/?[\w-][\w./-]*\.[a-z][a-z0-9]*)(?:[?#][^'"`\s]*)?['"`]/gi;
-const RESOURCE_EXT = /\.(html|png|svg|jpe?g|gif|webp|ico|json|js|css)$/i;
-const isResourcePath = (p) => relative(p).includes('/') || RESOURCE_EXT.test(p);
+// Runtime paths in src/: the argument of every runtime.getURL(...) call and
+// every `iconUrl:` value, when it is a string literal, a template literal led
+// by a const (`${OPTIONS_PAGE_PATH}?welcome`), or a const, each const resolved
+// to its string literal anywhere in src/. Anything else (a function parameter,
+// a computed value) cannot be read statically and is not checked. Module
+// specifiers and strings not passed there are never taken for a path.
+const STRING = String.raw`'[^'\n]*'|"[^"\n]*"|` + '`[^`\\n]*`';
+const ARG = String.raw`(${STRING}|[A-Za-z_$][\w$]*)`;
+const RUNTIME_USE = new RegExp(String.raw`\bgetURL\(\s*${ARG}\s*\)|\biconUrl\s*:\s*${ARG}\s*[,}\n]`, 'g');
+const CONST = new RegExp(String.raw`\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(${STRING})`, 'g');
 
 function sourcePaths(tree, head) {
   const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
-    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
-  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(PATH_LITERAL)]
-    .map(([, p]) => p).filter(isResourcePath).map((p) => ({ p: relative(p), from: f })));
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f))
+    .map((f) => ({ f, text: readFileSync(join(tree, f), 'utf8') }));
+  const consts = new Map();
+  for (const { text } of files) for (const [, name, lit] of text.matchAll(CONST)) consts.set(name, lit.slice(1, -1));
+  const value = (arg) => {
+    if (/^['"]/.test(arg)) return arg.slice(1, -1);
+    if (arg.startsWith('`')) {
+      const body = arg.slice(1, -1);
+      const lead = /^\$\{([A-Za-z_$][\w$]*)\}/.exec(body);
+      if (lead) return consts.has(lead[1]) ? consts.get(lead[1]) + body.slice(lead[0].length) : null;
+      return body.includes('${') ? null : body;
+    }
+    return consts.get(arg) ?? null;
+  };
+  return files.flatMap(({ f, text }) => [...text.matchAll(RUNTIME_USE)]
+    .map(([, a, b]) => value(a ?? b))
+    .filter((v) => v && !/^[a-z][\w+.-]*:|^\/\//i.test(v))
+    .map((v) => ({ p: relative(v), from: f })));
 }
 
 // The build links the worktree's node_modules. When the change is to the
@@ -147,7 +164,15 @@ function checkBuild(head, dependenciesChanged) {
       ...manifestPaths(JSON.parse(readFileSync(manifestFile, 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
       ...sourcePaths(tree, head),
     ];
-    const missing = wanted.filter(({ p }) => !(existsSync(join(out, p)) && statSync(join(out, p)).isFile()));
+    // A file in the build: inside the output root after resolving `..` and symlinks.
+    const root = realpathSync(out);
+    const inBuild = (p) => {
+      const file = resolve(out, p);
+      if (!existsSync(file)) return false;
+      const real = realpathSync(file);
+      return real.startsWith(`${root}${sep}`) && statSync(real).isFile();
+    };
+    const missing = wanted.filter(({ p }) => !inBuild(p));
     if (missing.length) return `not in the build: ${missing.map(({ p, from }) => `${p} (from ${from})`).join(', ')}`;
     console.error(`build ok: ${wanted.length} paths resolve`);
     return null;
