@@ -7,17 +7,19 @@
 // - a change to a BROWSER path (the automatic floor, not the whole rule) needs
 //   a line `Browser-check: <full head SHA> <state checked>: <what was observed>`
 //   in the PR description, for this exact head;
-// - a change to a SHIPPED path builds the head to a temp dir and checks that
-//   every path in the built manifest and every extension-local path literal in
-//   src/ is a file in that build;
+// - a change to a SHIPPED path builds the head's committed tree (git archive,
+//   so untracked or edited worktree files cannot fill a gap) in a temp dir and
+//   checks that every path in the built manifest and every extension-local path
+//   literal in src/ is a file in that build;
 // - anything else (tests, docs, scripts) passes at once.
 // Unit tests and typecheck run where they always have; this does not run them.
-// It leaves the worktree as it was. The failure reason is the last line printed.
+// It builds with the worktree's node_modules and leaves the worktree as it was.
+// The failure reason is the last line printed.
 // No dependencies: Node built-ins only.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const BUILD_TIMEOUT_MS = 120_000;
 
@@ -37,7 +39,8 @@ function git(...args) {
 function checkBrowserEvidence(body, head) {
   const marker = /^[\s>*-]*Browser-check:\s*`?([0-9a-f]{40}(?:[0-9a-f]{24})?)`?(.*)$/gm;
   const found = [...body.matchAll(marker)];
-  const current = found.find(([, sha, rest]) => sha === head && rest.replace(/^[\s:—–-]+/, '').trim());
+  // After the SHA: "<state checked>: <what was observed>", both nonblank.
+  const current = found.find(([, sha, rest]) => sha === head && /^[^:]*[^\s:][^:]*:\s*\S/.test(rest.replace(/^[\s—–-]+/, '')));
   if (current) return null;
   const seen = found.map(([, sha]) => sha.slice(0, 12)).join(', ');
   return `the PR description needs "Browser-check: ${head} <state checked>: <what was observed>" for this head` +
@@ -62,34 +65,43 @@ function manifestPaths(manifest) {
   return paths;
 }
 
-function sourcePaths() {
-  const files = git('ls-files', '-z', 'src').split('\0').filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
+function sourcePaths(tree, head) {
+  const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
   const literal = /['"`]((?:src|assets|_locales)\/[^'"`\s?#]+)/g;
-  return files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(literal)]
+  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(literal)]
     .map(([, p]) => localPath(p)).filter(Boolean).map((p) => ({ p, from: f })));
 }
 
-function checkBuild() {
-  const vite = 'node_modules/vite/bin/vite.js';
+function checkBuild(head) {
+  const vite = resolve('node_modules/vite/bin/vite.js');
   if (!existsSync(vite)) return `cannot build: ${vite} is missing (dependencies are not installed in this worktree)`;
-  const out = mkdtempSync(join(tmpdir(), 'snooooze-verify-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'snooooze-verify-'));
+  const tree = join(tmp, 'tree');
+  const out = join(tmp, 'out');
   try {
+    const tar = join(tmp, 'head.tar');
+    git('archive', '--format=tar', '-o', tar, head);
+    mkdirSync(tree);
+    const untar = spawnSync('tar', ['-xf', tar, '-C', tree], { encoding: 'utf8' });
+    if (untar.status !== 0) return `cannot unpack ${head}: ${(untar.stderr || untar.error?.message || '').trim()}`;
+    symlinkSync(resolve('node_modules'), join(tree, 'node_modules'));
     const build = spawnSync(process.execPath, [vite, 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'warn'],
-      { stdio: ['ignore', 'inherit', 'inherit'], timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+      { cwd: tree, stdio: ['ignore', 'inherit', 'inherit'], timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
     if (build.error?.code === 'ETIMEDOUT') return `build did not finish in ${BUILD_TIMEOUT_MS} ms`;
     if (build.status !== 0) return 'build failed';
     const manifestFile = join(out, 'manifest.json');
     if (!existsSync(manifestFile)) return 'build has no manifest.json';
     const wanted = [
       ...manifestPaths(JSON.parse(readFileSync(manifestFile, 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
-      ...sourcePaths(),
+      ...sourcePaths(tree, head),
     ];
     const missing = wanted.filter(({ p }) => !(existsSync(join(out, p)) && statSync(join(out, p)).isFile()));
     if (missing.length) return `not in the build: ${missing.map(({ p, from }) => `${p} (from ${from})`).join(', ')}`;
     console.error(`build ok: ${wanted.length} paths resolve`);
     return null;
   } finally {
-    rmSync(out, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true });
   }
 }
 
@@ -102,16 +114,13 @@ function main([base, head, bodyFile]) {
     console.error('verify: no shipped path changed; no E2E evidence needed');
     return null;
   }
-  // The build reads the worktree, so it is that head only if HEAD is the head and nothing tracked changed.
-  if (git('rev-parse', '--verify', 'HEAD').trim() !== head) return `the worktree HEAD is not ${head}`;
-  if (git('status', '--porcelain', '--untracked-files=no') !== '') return 'the worktree has uncommitted changes';
   if (browser.length) {
     console.error(`verify: browser-sensitive: ${browser.join(', ')}`);
     const missing = checkBrowserEvidence(readFileSync(bodyFile, 'utf8'), head);
     if (missing) return missing;
   }
   console.error(`verify: building ${head} for: ${shipped.join(', ')}`);
-  return checkBuild();
+  return checkBuild(head);
 }
 
 let failure;

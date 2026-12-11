@@ -99,6 +99,15 @@ describe('verify.mjs admission', () => {
     expect(status).toBe(1);
   });
 
+  it('fails a Browser-check for this head without the "<state checked>: <observed>" shape', () => {
+    const head = commit({ 'src/popup/main.js': "document.title = 'new';\n" });
+    for (const rest of ['popup', 'TODO', ': renders the list', 'popup opened:']) {
+      const { status, out } = verify(head, `Browser-check: ${head} ${rest}\n`);
+      expect(out, rest).toMatch(/VERIFY FAIL: .*Browser-check/);
+      expect(status, rest).toBe(1);
+    }
+  });
+
   it('passes a browser-sensitive change with a Browser-check for this head and a good build', () => {
     const head = commit({ 'src/popup/main.js': "document.title = 'new';\n" });
     const { status, out } = verify(head, marker(head));
@@ -113,14 +122,25 @@ describe('verify.mjs admission', () => {
     expect(status).toBe(1);
   });
 
-  it('fails rather than build something other than the head', () => {
+  it('builds the committed head, not the worktree', () => {
     const head = commit({ 'src/popup/main.js': "document.title = 'new';\n" });
-    commit({ 'README.md': 'later\n' });
-    expect(verify(head, marker(head)).out).toContain(`VERIFY FAIL: the worktree HEAD is not ${head}`);
+    commit({ 'src/popup/main.js': "import './missing.js';\n" });
+    expect(verify(head, marker(head)).out).toContain('build ok');
     git('checkout', '-q', head);
-    put({ 'src/popup/main.js': "document.title = 'edited';\n" });
+    put({ 'src/popup/main.js': "import './missing.js';\n" });
     const { status, out } = verify(head, marker(head));
-    expect(out).toContain('VERIFY FAIL: the worktree has uncommitted changes');
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
+  it('fails when a manifest path exists only as an untracked file', () => {
+    const head = commit({ 'public/manifest.json': JSON.stringify({
+      manifest_version: 3, name: 't', version: '1.0',
+      icons: { 16: 'icon.png', 32: 'icon32.png' }, action: { default_popup: 'index.html' },
+    }) });
+    put({ 'public/icon32.png': 'png\n' });
+    const { status, out } = verify(head, marker(head));
+    expect(out).toContain('VERIFY FAIL: not in the build: icon32.png (from manifest.json)');
     expect(status).toBe(1);
   });
 
