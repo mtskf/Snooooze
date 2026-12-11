@@ -14,7 +14,7 @@
 //   in that build. A change to
 //   package.json or pnpm-lock.yaml first needs the installed dependencies to be
 //   the head's lockfile;
-// - anything else (tests, docs, scripts) passes at once.
+// - anything else (tests, Markdown, files under other directories) passes at once.
 // Unit tests and typecheck run where they always have; this does not run them.
 // It builds with the worktree's node_modules and leaves the worktree as it was.
 // The failure reason is the last line printed.
@@ -31,12 +31,12 @@ const BUILD_TIMEOUT_MS = 120_000;
 const isTest = (file) => file.startsWith('src/') && (/\.test\.[cm]?[jt]sx?$/.test(file) || file.startsWith('src/test/'));
 // What the user sees in the popup or options page.
 const BROWSER = [/^src\/(popup|options|components|assets)\//, /^src\/index\.css$/, /^public\//];
-// Everything that ends up in, or decides, the build.
-// Root build config includes the files Vite finds on its own (postcss.config.*,
-// .postcssrc*, .browserslistrc, .env*), not only the ones it is pointed at.
+// Everything that ends up in, or decides, the build: src/, public/, and every
+// root-level file except Markdown. Vite and its plugins find root files on
+// their own (configs, .env*, .browserslistrc, tsconfig variants), so the root
+// is taken whole rather than by name.
 const DEPENDENCIES = /^(package\.json|pnpm-lock\.yaml)$/;
-const SHIPPED = [/^src\//, /^public\//, DEPENDENCIES, /^[^/]+\.config\.[cm]?[jt]s$/, /^tsconfig(\.[\w-]+)?\.json$/,
-  /^\.postcssrc/, /^\.browserslistrc$/, /^\.env(\.|$)/];
+const SHIPPED = [/^src\//, /^public\//, /^(?![^/]*\.md$)[^/]+$/i];
 const matches = (patterns) => (file) => !isTest(file) && patterns.some((p) => p.test(file));
 
 function git(...args) {
@@ -81,6 +81,7 @@ function manifestPaths(manifest) {
   for (const r of manifest.declarative_net_request?.rule_resources ?? []) add(r.path);
   for (const c of manifest.content_scripts ?? []) { add(c.js); add(c.css); }
   for (const h of manifest.file_handlers ?? []) add(h.action);
+  for (const i of manifest.input_components ?? []) { add(i.input_view); add(i.options_page); }
   for (const w of manifest.web_accessible_resources ?? []) {
     add([typeof w === 'string' ? w : w.resources].flat().filter((r) => typeof r !== 'string' || !relative(r).includes('*')));
   }
@@ -113,7 +114,8 @@ function manifestPaths(manifest) {
 // Out of scope: committed symlinks (where they point), percent-encoded paths
 // (F6: no URL decoding), symlinked intermediate output directories, links a
 // build plugin makes (past the containment check), and a link through
-// node_modules (F2). These are
+// node_modules (F2). The manifest keys checked are exactly the ones
+// manifestPaths reads; any other key is out of scope. These are
 // deliberate scope decisions, reopened only when a concrete Snooooze build
 // input needs one. This is a floor against a dangling path, not a complete
 // static analysis: neither list grows further, and a request to cover another

@@ -19,8 +19,12 @@ const realPackageJson = () => readFileSync(resolve(here, '../../package.json'), 
 let repo;
 let base;
 
+// Inherited GIT_* variables (GIT_DIR, GIT_INDEX_FILE, ... from a hook or a
+// worktree) would point git, here and in the verifier, at another repository.
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+
 const git = (...args) => {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, encoding: 'utf8' });
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, encoding: 'utf8', env });
   if (r.status !== 0) throw new Error(r.stderr);
   return r.stdout.trim();
 };
@@ -44,7 +48,7 @@ function commit(files) {
 function verify(head, body = '') {
   const bodyFile = join(repo, '..', 'body.md');
   writeFileSync(bodyFile, body);
-  const r = spawnSync(process.execPath, [verifier, base, head, bodyFile], { cwd: repo, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [verifier, base, head, bodyFile], { cwd: repo, encoding: 'utf8', env });
   return { status: r.status, out: r.stdout + r.stderr };
 }
 
@@ -94,6 +98,14 @@ describe('verify.mjs admission', () => {
     expect(out).toMatch(/VERIFY FAIL: .*Browser-check/);
     expect(status).toBe(1);
   });
+
+  it.each(['src/popup/a.js', 'src/options/a.js', 'src/components/a.js', 'src/assets/a.svg', 'src/index.css', 'public/a.txt'])(
+    'fails a change to browser-sensitive %s with no Browser-check', (path) => {
+      const head = commit({ [path]: 'x\n' });
+      const { status, out } = verify(head);
+      expect(out).toMatch(/VERIFY FAIL: .*Browser-check/);
+      expect(status).toBe(1);
+    });
 
   it('fails a browser-sensitive change whose Browser-check is for another head', () => {
     const head = commit({ 'src/popup/main.js': "document.title = 'new';\n" });
@@ -353,6 +365,16 @@ export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.r
     expect(status).toBe(0);
   });
 
+  it('checks input_components pages', () => {
+    const ime = { input_components: [{ name: 'x', type: 'ime', id: 'x', input_view: 'view.html', options_page: 'ime.html' }] };
+    const missing = commit({ 'public/manifest.json': manifest(ime) });
+    expect(verify(missing, marker(missing)).out).toContain('VERIFY FAIL: not in the build: view.html (from manifest.json), ime.html (from manifest.json)');
+    const present = commit({ 'public/view.html': 'x\n', 'public/ime.html': 'x\n' });
+    const { status, out } = verify(present, marker(present));
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
   it('does not treat manifest metadata with dots as a path', () => {
     const head = commit({ 'public/manifest.json': manifest({ version_name: '0.3.7.rc1', homepage_url: 'https://example.com/a.html' }) });
     const { status, out } = verify(head, marker(head));
@@ -380,6 +402,13 @@ export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.r
     expect(out).toContain('verify: building');
     expect(out).toContain('VERIFY FAIL: build failed');
     expect(status).toBe(1);
+  });
+
+  it('builds a change to a root tsconfig variant alone', () => {
+    const head = commit({ 'tsconfig.build.base.json': '{}\n' });
+    const { status, out } = verify(head);
+    expect(out).toContain('verify: building');
+    expect(status).toBe(0);
   });
 
   it('fails a dependency change when the installed dependencies are for another lockfile', () => {
