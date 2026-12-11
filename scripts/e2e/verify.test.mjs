@@ -187,6 +187,9 @@ describe('verify.mjs admission', () => {
       ["chrome.runtime.getURL('/assets/icon128.png');", 'assets/icon128.png'],
       ["const HELP = '/help.txt';\nchrome.runtime.getURL(HELP);", 'help.txt'],
       ["chrome.notifications.create({ iconUrl: 'assets/help page.html' });", 'assets/help page.html'],
+      ["chrome.runtime.getURL('assets/trailing.png',);", 'assets/trailing.png'],
+      ["/** @type {string} */\nconst TYPED = 'assets/typed.png';\nchrome.runtime.getURL(TYPED);", 'assets/typed.png'],
+      ["const iconUrl = 'assets/short.png';\nchrome.notifications.create({ iconUrl });", 'assets/short.png'],
     ];
     for (const [code, want] of cases) {
       const missing = commit(sw(`${code}\n`));
@@ -201,9 +204,26 @@ describe('verify.mjs admission', () => {
     }
   });
 
-  it('does not take a module specifier or an unused string for a runtime path', () => {
-    const head = commit(sw("export const m = 'react-dom/server.browser';\nexport const n = 'assets/not-a-resource.txt';\n"));
-    const { status, out } = verify(head);
+  it('resolves a typed const exported from a .ts module through its import binding', () => {
+    const files = {
+      'src/utils/constants.ts': "export const PAGE: string = 'assets/ts-typed.png' as const;\nconst UNRELATED = 'assets/other.png';\n",
+      'src/background/sw.ts': "import { PAGE } from '../utils/constants';\nchrome.runtime.getURL(PAGE);\n",
+    };
+    const missing = commit(files);
+    const r = verify(missing);
+    expect(r.out).toContain('VERIFY FAIL: not in the build: assets/ts-typed.png (from src/background/sw.ts)');
+    expect(r.out).not.toContain('assets/other.png');
+    expect(r.status).toBe(1);
+    const present = commit({ 'public/assets/ts-typed.png': 'x\n' });
+    expect(verify(present, marker(present)).status).toBe(0);
+  });
+
+  it('does not take a bundled package subpath import or an unused string for a runtime path', () => {
+    const head = commit({
+      'src/popup/main.js': "import { renderToString } from 'react-dom/server.browser';\ndocument.title = typeof renderToString;\n",
+      ...sw("export const n = 'assets/not-a-resource.txt';\n"),
+    });
+    const { status, out } = verify(head, marker(head));
     expect(out).toContain('build ok');
     expect(status).toBe(0);
   });
@@ -213,6 +233,23 @@ describe('verify.mjs admission', () => {
     const { status, out } = verify(head, marker(head));
     expect(out).toContain('VERIFY FAIL: not in the build: ../tree/public/icon.png (from manifest.json)');
     expect(status).toBe(1);
+  });
+
+  it('builds a public/ symlink as the file it points to, and fails a dangling one', () => {
+    // The output holds no symlinks, so containment is a path check (see inBuild).
+    commit({ 'public/manifest.json': manifest({ icons: { 16: 'icon.png', 32: 'link.png' } }), 'outside.png': 'png\n' });
+    symlinkSync('../outside.png', join(repo, 'public', 'link.png'));
+    const head = commit({});
+    expect(git('ls-tree', head, 'public/link.png')).toMatch(/^120000 /);
+    const ok = verify(head, marker(head));
+    expect(ok.out).toContain('build ok');
+    expect(ok.status).toBe(0);
+    rmSync(join(repo, 'public', 'link.png'));
+    symlinkSync('../no-such.png', join(repo, 'public', 'link.png'));
+    const dangling = commit({});
+    const r = verify(dangling, marker(dangling));
+    expect(r.out).toContain('VERIFY FAIL: build failed');
+    expect(r.status).toBe(1);
   });
 
   it('treats a .test.js file under public/ as shipped and browser-sensitive', () => {

@@ -10,16 +10,18 @@
 // - a change to a SHIPPED path builds the head's committed tree (git archive,
 //   so untracked or edited worktree files cannot fill a gap) in a temp dir and
 //   checks that every resource path in the built manifest and every runtime
-//   path in src/ (getURL / iconUrl arguments) is a file in that build. A change to
+//   path in src/ (getURL / iconUrl arguments, read with TypeScript) is a file
+//   in that build. A change to
 //   package.json or pnpm-lock.yaml first needs the installed dependencies to be
 //   the head's lockfile;
 // - anything else (tests, docs, scripts) passes at once.
 // Unit tests and typecheck run where they always have; this does not run them.
 // It builds with the worktree's node_modules and leaves the worktree as it was.
 // The failure reason is the last line printed.
-// No dependencies: Node built-ins only.
+// No new dependencies: Node built-ins, plus the repo's own TypeScript to read src/.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
@@ -82,37 +84,68 @@ function manifestPaths(manifest) {
   return paths;
 }
 
-// Runtime paths in src/: the argument of every runtime.getURL(...) call and
-// every `iconUrl:` value, when it is a string literal, a template literal led
-// by a const (`${OPTIONS_PAGE_PATH}?welcome`), or a const, each const resolved
-// to its string literal anywhere in src/. Anything else (a function parameter,
-// a computed value) cannot be read statically and is not checked. Module
-// specifiers and strings not passed there are never taken for a path.
-const STRING = String.raw`'[^'\n]*'|"[^"\n]*"|` + '`[^`\\n]*`';
-const ARG = String.raw`(${STRING}|[A-Za-z_$][\w$]*)`;
-const RUNTIME_USE = new RegExp(String.raw`\bgetURL\(\s*${ARG}\s*\)|\biconUrl\s*:\s*${ARG}\s*[,}\n]`, 'g');
-const CONST = new RegExp(String.raw`\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(${STRING})`, 'g');
-
+// Runtime paths in src/: the first argument of every getURL(...) call and
+// every `iconUrl` property, when it is a string, a template whose parts are
+// all resolvable (`${OPTIONS_PAGE_PATH}?welcome`), or a const binding whose
+// initialiser is one of those, followed through imports. TypeScript (already a
+// devDependency) parses the files and resolves the bindings, so formatting,
+// type annotations and aliases (`@/...` via the head's tsconfig) do not matter.
+// A function parameter or computed value cannot be read statically and is not
+// checked. Module specifiers and strings not passed there are never paths.
 function sourcePaths(tree, head) {
+  const ts = createRequire(join(tree, 'noop.js'))('typescript');
   const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
-    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f))
-    .map((f) => ({ f, text: readFileSync(join(tree, f), 'utf8') }));
-  const consts = new Map();
-  for (const { text } of files) for (const [, name, lit] of text.matchAll(CONST)) consts.set(name, lit.slice(1, -1));
-  const value = (arg) => {
-    if (/^['"]/.test(arg)) return arg.slice(1, -1);
-    if (arg.startsWith('`')) {
-      const body = arg.slice(1, -1);
-      const lead = /^\$\{([A-Za-z_$][\w$]*)\}/.exec(body);
-      if (lead) return consts.has(lead[1]) ? consts.get(lead[1]) + body.slice(lead[0].length) : null;
-      return body.includes('${') ? null : body;
-    }
-    return consts.get(arg) ?? null;
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
+  const config = join(tree, 'tsconfig.json');
+  const parsed = existsSync(config)
+    ? ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, tree).options
+    : { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.Preserve };
+  const program = ts.createProgram(files.map((f) => join(tree, f)),
+    { ...parsed, allowJs: true, checkJs: false, noEmit: true, noLib: true, types: [], skipLibCheck: true });
+  const checker = program.getTypeChecker();
+  const unwrap = (n) => (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isParenthesizedExpression(n)
+    || ts.isTypeAssertionExpression(n) ? unwrap(n.expression) : n);
+  const valueOfSymbol = (sym, seen) => {
+    if (!sym) return null;
+    if (sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    const decl = sym.valueDeclaration;
+    if (!decl || !ts.isVariableDeclaration(decl) || !decl.initializer || seen.has(decl)) return null;
+    if (!(ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const)) return null;
+    return value(decl.initializer, new Set(seen).add(decl));
   };
-  return files.flatMap(({ f, text }) => [...text.matchAll(RUNTIME_USE)]
-    .map(([, a, b]) => value(a ?? b))
-    .filter((v) => v && !/^[a-z][\w+.-]*:|^\/\//i.test(v))
-    .map((v) => ({ p: relative(v), from: f })));
+  const value = (node, seen = new Set()) => {
+    const n = unwrap(node);
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+    if (ts.isTemplateExpression(n)) {
+      let text = n.head.text;
+      for (const span of n.templateSpans) {
+        const part = value(span.expression, seen);
+        if (part === null) return null;
+        text += part + span.literal.text;
+      }
+      return text;
+    }
+    if (ts.isIdentifier(n)) return valueOfSymbol(checker.getSymbolAtLocation(n), seen);
+    return null;
+  };
+  const found = [];
+  for (const f of files) {
+    const visit = (node) => {
+      let v = null;
+      if (ts.isCallExpression(node) && node.arguments.length) {
+        const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
+        if (ts.isIdentifier(callee) && callee.text === 'getURL') v = value(node.arguments[0]);
+      } else if (ts.isPropertyAssignment(node) && node.name.getText() === 'iconUrl') {
+        v = value(node.initializer);
+      } else if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'iconUrl') {
+        v = valueOfSymbol(checker.getShorthandAssignmentValueSymbol(node), new Set());
+      }
+      if (v && !/^[a-z][\w+.-]*:|^\/\//i.test(v)) found.push({ p: relative(v), from: f });
+      ts.forEachChild(node, visit);
+    };
+    visit(program.getSourceFile(join(tree, f)));
+  }
+  return found;
 }
 
 // The build links the worktree's node_modules. When the change is to the
@@ -164,13 +197,11 @@ function checkBuild(head, dependenciesChanged) {
       ...manifestPaths(JSON.parse(readFileSync(manifestFile, 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
       ...sourcePaths(tree, head),
     ];
-    // A file in the build: inside the output root after resolving `..` and symlinks.
-    const root = realpathSync(out);
+    // A file in the build: inside the output root once `..` is resolved. Vite
+    // copies public/ symlinks as regular files, so the output holds no symlinks.
     const inBuild = (p) => {
       const file = resolve(out, p);
-      if (!existsSync(file)) return false;
-      const real = realpathSync(file);
-      return real.startsWith(`${root}${sep}`) && statSync(real).isFile();
+      return file.startsWith(`${out}${sep}`) && existsSync(file) && statSync(file).isFile();
     };
     const missing = wanted.filter(({ p }) => !inBuild(p));
     if (missing.length) return `not in the build: ${missing.map(({ p, from }) => `${p} (from ${from})`).join(', ')}`;
