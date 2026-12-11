@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const verifier = join(here, 'verify.mjs');
+// VERIFY_UNDER_TEST runs this suite against another copy of the verifier
+// (an older revision or a mutation), to show which tests it turns red.
+const verifier = process.env.VERIFY_UNDER_TEST ?? join(here, 'verify.mjs');
 const nodeModules = resolve(here, '../../node_modules');
 const installedLock = () => readFileSync(join(nodeModules, '.pnpm', 'lock.yaml'), 'utf8');
 const realPackageJson = () => readFileSync(resolve(here, '../../package.json'), 'utf8');
@@ -182,26 +184,24 @@ describe('verify.mjs admission', () => {
     }
   });
 
-  it('checks root-relative, unlisted-extension and spaced runtime paths, missing and present', () => {
-    const cases = [
-      ["chrome.runtime.getURL('/assets/icon128.png');", 'assets/icon128.png'],
-      ["const HELP = '/help.txt';\nchrome.runtime.getURL(HELP);", 'help.txt'],
-      ["chrome.notifications.create({ iconUrl: 'assets/help page.html' });", 'assets/help page.html'],
-      ["chrome.runtime.getURL('assets/trailing.png',);", 'assets/trailing.png'],
-      ["/** @type {string} */\nconst TYPED = 'assets/typed.png';\nchrome.runtime.getURL(TYPED);", 'assets/typed.png'],
-      ["const iconUrl = 'assets/short.png';\nchrome.notifications.create({ iconUrl });", 'assets/short.png'],
-    ];
-    for (const [code, want] of cases) {
-      const missing = commit(sw(`${code}\n`));
-      const r = verify(missing);
-      expect(r.out, code).toContain(`VERIFY FAIL: not in the build: ${want} (from src/background/sw.js)`);
-      expect(r.status, code).toBe(1);
-      const present = commit({ [`public/${want}`]: 'x\n' });
-      const ok = verify(present, marker(present));
-      expect(ok.out, code).toContain('build ok');
-      expect(ok.status, code).toBe(0);
-      commit({ [`public/${want}`]: null });
-    }
+  it.each([
+    ["chrome.runtime.getURL('/assets/icon128.png');", 'assets/icon128.png'],
+    ["const HELP = '/help.txt';\nchrome.runtime.getURL(HELP);", 'help.txt'],
+    ["chrome.notifications.create({ iconUrl: 'assets/help page.html' });", 'assets/help page.html'],
+    ["chrome.runtime.getURL('assets/trailing.png',);", 'assets/trailing.png'],
+    ["/** @type {string} */\nconst TYPED = 'assets/typed.png';\nchrome.runtime.getURL(TYPED);", 'assets/typed.png'],
+    ["const iconUrl = 'assets/short.png';\nchrome.notifications.create({ iconUrl });", 'assets/short.png'],
+    ["chrome.runtime['getURL']('assets/bracket.png');", 'assets/bracket.png'],
+    ["chrome.notifications.create({ 'iconUrl': 'assets/quoted.png' });", 'assets/quoted.png'],
+  ])('checks the runtime path in %s, missing and present', (code, want) => {
+    const missing = commit(sw(`${code}\n`));
+    const r = verify(missing);
+    expect(r.out).toContain(`VERIFY FAIL: not in the build: ${want} (from src/background/sw.js)`);
+    expect(r.status).toBe(1);
+    const present = commit({ [`public/${want}`]: 'x\n' });
+    const ok = verify(present, marker(present));
+    expect(ok.out).toContain('build ok');
+    expect(ok.status).toBe(0);
   });
 
   it('resolves a typed const exported from a .ts module through its import binding', () => {
@@ -236,7 +236,6 @@ describe('verify.mjs admission', () => {
   });
 
   it('builds a public/ symlink as the file it points to, and fails a dangling one', () => {
-    // The output holds no symlinks, so containment is a path check (see inBuild).
     commit({ 'public/manifest.json': manifest({ icons: { 16: 'icon.png', 32: 'link.png' } }), 'outside.png': 'png\n' });
     symlinkSync('../outside.png', join(repo, 'public', 'link.png'));
     const head = commit({});
@@ -250,6 +249,25 @@ describe('verify.mjs admission', () => {
     const r = verify(dangling, marker(dangling));
     expect(r.out).toContain('VERIFY FAIL: build failed');
     expect(r.status).toBe(1);
+  });
+
+  it('rejects an output symlink a build plugin points outside the output, and accepts one inside it', () => {
+    // The plugin links <out>/link.png to TARGET after the bundle is written.
+    const config = (target) => `import { symlinkSync } from 'node:fs';
+import { resolve } from 'node:path';
+let out;
+export default { plugins: [{ name: 'link', configResolved(c) { out = resolve(c.root, c.build.outDir); },
+  closeBundle() { symlinkSync(${target}, resolve(out, 'link.png')); } }] };
+`;
+    commit({ 'public/manifest.json': manifest({ icons: { 16: 'icon.png', 32: 'link.png' } }), 'outside.png': 'png\n' });
+    const outside = commit({ 'vite.config.mjs': config("resolve(process.cwd(), 'outside.png')") });
+    const r = verify(outside, marker(outside));
+    expect(r.out).toContain('VERIFY FAIL: not in the build: link.png (from manifest.json)');
+    expect(r.status).toBe(1);
+    const inside = commit({ 'vite.config.mjs': config("'icon.png'") });
+    const ok = verify(inside, marker(inside));
+    expect(ok.out).toContain('build ok');
+    expect(ok.status).toBe(0);
   });
 
   it('treats a .test.js file under public/ as shipped and browser-sensitive', () => {

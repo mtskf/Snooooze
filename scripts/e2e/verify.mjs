@@ -20,7 +20,7 @@
 // The failure reason is the last line printed.
 // No new dependencies: Node built-ins, plus the repo's own TypeScript to read src/.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -128,14 +128,22 @@ function sourcePaths(tree, head) {
     if (ts.isIdentifier(n)) return valueOfSymbol(checker.getSymbolAtLocation(n), seen);
     return null;
   };
+  // A name written statically: `getURL`, `['getURL']`, `iconUrl`, `'iconUrl'`.
+  const staticName = (n) => {
+    if (!n) return null;
+    if (ts.isComputedPropertyName(n)) return staticName(n.expression);
+    return ts.isIdentifier(n) || ts.isPrivateIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)
+      ? n.text : null;
+  };
+  const calleeName = (e) => (ts.isPropertyAccessExpression(e) ? staticName(e.name)
+    : ts.isElementAccessExpression(e) ? staticName(e.argumentExpression) : staticName(e));
   const found = [];
   for (const f of files) {
     const visit = (node) => {
       let v = null;
       if (ts.isCallExpression(node) && node.arguments.length) {
-        const callee = ts.isPropertyAccessExpression(node.expression) ? node.expression.name : node.expression;
-        if (ts.isIdentifier(callee) && callee.text === 'getURL') v = value(node.arguments[0]);
-      } else if (ts.isPropertyAssignment(node) && node.name.getText() === 'iconUrl') {
+        if (calleeName(unwrap(node.expression)) === 'getURL') v = value(node.arguments[0]);
+      } else if (ts.isPropertyAssignment(node) && staticName(node.name) === 'iconUrl') {
         v = value(node.initializer);
       } else if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'iconUrl') {
         v = valueOfSymbol(checker.getShorthandAssignmentValueSymbol(node), new Set());
@@ -197,11 +205,15 @@ function checkBuild(head, dependenciesChanged) {
       ...manifestPaths(JSON.parse(readFileSync(manifestFile, 'utf8'))).map((p) => ({ p, from: 'manifest.json' })),
       ...sourcePaths(tree, head),
     ];
-    // A file in the build: inside the output root once `..` is resolved. Vite
-    // copies public/ symlinks as regular files, so the output holds no symlinks.
+    // A file in the build: inside the real output root once `..` and symlinks
+    // are resolved (Vite copies public/ symlinks as files, but a build plugin
+    // can still leave a link in the output).
+    const root = realpathSync(out);
     const inBuild = (p) => {
       const file = resolve(out, p);
-      return file.startsWith(`${out}${sep}`) && existsSync(file) && statSync(file).isFile();
+      if (!existsSync(file)) return false;
+      const real = realpathSync(file);
+      return real.startsWith(`${root}${sep}`) && statSync(real).isFile();
     };
     const missing = wanted.filter(({ p }) => !inBuild(p));
     if (missing.length) return `not in the build: ${missing.map(({ p, from }) => `${p} (from ${from})`).join(', ')}`;
