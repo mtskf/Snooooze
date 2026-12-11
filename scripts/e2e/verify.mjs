@@ -73,34 +73,48 @@ function manifestPaths(manifest) {
   add(background?.service_worker); add(background?.page); add(background?.scripts);
   add(manifest.options_page); add(optionsUi?.page);
   add(manifest.devtools_page); add(manifest.side_panel?.default_path);
-  add(manifest.chrome_url_overrides); add(manifest.sandbox?.pages);
+  add(manifest.chrome_url_overrides); add(manifest.sandbox?.pages); add(manifest.storage?.managed_schema);
+  for (const r of manifest.declarative_net_request?.rule_resources ?? []) add(r.path);
   for (const c of manifest.content_scripts ?? []) { add(c.js); add(c.css); }
   for (const w of manifest.web_accessible_resources ?? []) add(typeof w === 'string' ? w : w.resources);
   if (manifest.default_locale) paths.push(`_locales/${manifest.default_locale}/messages.json`);
   return paths;
 }
 
-// Extension-local path literals in src/: a whole string literal that names a
-// file with a resource extension, whatever its first segment (runtime.getURL
-// and iconUrl take these, usually through a constant). Relative imports
-// (`./x.css`, `../assets/logo.svg`) and URLs with a scheme are not matched.
-const RESOURCE_LITERAL = /['"`]([\w-][\w./-]*\.(?:html|png|svg|jpe?g|gif|webp|ico|json|js|css))(?:[?#][^'"`\s]*)?['"`]/g;
+// Extension-local path literals in src/ (runtime.getURL and iconUrl take these,
+// usually through a constant): a whole string literal, optionally led by one
+// `/`, ending in a file extension, ignoring a `?query` or `#fragment`. It
+// counts when it names a directory (`assets/help.txt`, `/assets/icon.png`) or
+// has a resource extension (`icon.png`). Relative imports (`./x.css`,
+// `../assets/logo.svg`), `//host` and scheme URLs are not matched.
+const PATH_LITERAL = /['"`](\/?[\w-][\w./-]*\.[a-z][a-z0-9]*)(?:[?#][^'"`\s]*)?['"`]/gi;
+const RESOURCE_EXT = /\.(html|png|svg|jpe?g|gif|webp|ico|json|js|css)$/i;
+const isResourcePath = (p) => relative(p).includes('/') || RESOURCE_EXT.test(p);
 
 function sourcePaths(tree, head) {
   const files = git('ls-tree', '-r', '-z', '--name-only', head, '--', 'src').split('\0')
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !isTest(f));
-  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(RESOURCE_LITERAL)]
-    .map(([, p]) => ({ p, from: f })));
+  return files.flatMap((f) => [...readFileSync(join(tree, f), 'utf8').matchAll(PATH_LITERAL)]
+    .map(([, p]) => p).filter(isResourcePath).map((p) => ({ p: relative(p), from: f })));
 }
 
 // The build links the worktree's node_modules. When the change is to the
-// dependencies, that install must be the head's: pnpm keeps a copy of the
-// lockfile it installed in node_modules/.pnpm/lock.yaml.
+// dependencies, that install must be the head's: the head's package.json must
+// be satisfied by its pnpm-lock.yaml (pnpm's own frozen check, offline, writing
+// nothing but into the temp tree), and that lockfile must be the one installed
+// (pnpm keeps a copy in node_modules/.pnpm/lock.yaml).
 function checkInstalledDependencies(tree) {
   const installed = resolve('node_modules/.pnpm/lock.yaml');
   const wanted = join(tree, 'pnpm-lock.yaml');
   if (!existsSync(wanted)) return 'the head has no pnpm-lock.yaml to build its dependencies from';
-  if (!existsSync(installed) || readFileSync(installed, 'utf8') !== readFileSync(wanted, 'utf8')) {
+  const headLock = readFileSync(wanted, 'utf8');
+  const frozen = spawnSync('pnpm', ['install', '--frozen-lockfile', '--lockfile-only', '--offline', '--ignore-scripts'],
+    { cwd: tree, encoding: 'utf8', timeout: BUILD_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  if (frozen.status !== 0) {
+    const why = `${frozen.stdout ?? ''}${frozen.stderr ?? ''}`.trim().split('\n').slice(-3).join(' ') || frozen.error?.message || '';
+    return `the head's package.json does not match its pnpm-lock.yaml (pnpm install --frozen-lockfile): ${why}`;
+  }
+  if (!existsSync(installed) || readFileSync(installed, 'utf8') !== headLock) {
     return "the installed dependencies are not the head's pnpm-lock.yaml: reinstall in this worktree (pnpm install --frozen-lockfile) and rerun";
   }
   return null;

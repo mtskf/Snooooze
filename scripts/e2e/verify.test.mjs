@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const here = dirname(fileURLToPath(import.meta.url));
 const verifier = join(here, 'verify.mjs');
 const nodeModules = resolve(here, '../../node_modules');
+const installedLock = () => readFileSync(join(nodeModules, '.pnpm', 'lock.yaml'), 'utf8');
+const realPackageJson = () => readFileSync(resolve(here, '../../package.json'), 'utf8');
 
 let repo;
 let base;
@@ -173,6 +175,25 @@ describe('verify.mjs admission', () => {
     }
   });
 
+  it('fails when a root-relative or unlisted-extension runtime path in src/ is not in the build', () => {
+    for (const [page, want] of [['/assets/icon128.png', 'assets/icon128.png'], ['assets/help.txt', 'assets/help.txt']]) {
+      const head = commit({ 'src/background/sw.js': `export const PAGE = '${page}';\n` });
+      const { status, out } = verify(head);
+      expect(out, page).toContain(`VERIFY FAIL: not in the build: ${want} (from src/background/sw.js)`);
+      expect(status, page).toBe(1);
+    }
+  });
+
+  it('checks declarative_net_request rulesets', () => {
+    const rules = { declarative_net_request: { rule_resources: [{ id: 'r', enabled: true, path: 'rules.json' }] } };
+    const missing = commit({ 'public/manifest.json': manifest(rules) });
+    expect(verify(missing, marker(missing)).out).toContain('VERIFY FAIL: not in the build: rules.json (from manifest.json)');
+    const present = commit({ 'public/rules.json': '[]\n' });
+    const { status, out } = verify(present, marker(present));
+    expect(out).toContain('build ok');
+    expect(status).toBe(0);
+  });
+
   it('does not treat manifest metadata with dots as a path', () => {
     const head = commit({ 'public/manifest.json': manifest({ version_name: '0.3.7.rc1', homepage_url: 'https://example.com/a.html' }) });
     const { status, out } = verify(head, marker(head));
@@ -203,15 +224,23 @@ describe('verify.mjs admission', () => {
   });
 
   it('fails a dependency change when the installed dependencies are for another lockfile', () => {
-    const head = commit({ 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n# not what is installed\n" });
+    const head = commit({ 'pnpm-lock.yaml': `${installedLock()}# not what is installed\n`, 'package.json': realPackageJson() });
     const { status, out } = verify(head);
     expect(out).toMatch(/VERIFY FAIL: .*pnpm-lock\.yaml.*reinstall/);
     expect(status).toBe(1);
   });
 
+  it('fails a package.json change that its lockfile does not satisfy, even with the installed lockfile', () => {
+    const pkg = realPackageJson().replace(/"react": "[^"]*"/, '"react": "^17.0.0"');
+    expect(pkg).toContain('"react": "^17.0.0"');
+    const head = commit({ 'pnpm-lock.yaml': installedLock(), 'package.json': pkg });
+    const { status, out } = verify(head);
+    expect(out).toMatch(/VERIFY FAIL: .*package\.json.*pnpm-lock\.yaml/);
+    expect(status).toBe(1);
+  });
+
   it('builds a dependency change when the installed dependencies match its lockfile', () => {
-    const installed = readFileSync(join(nodeModules, '.pnpm', 'lock.yaml'), 'utf8');
-    const head = commit({ 'pnpm-lock.yaml': installed });
+    const head = commit({ 'pnpm-lock.yaml': installedLock(), 'package.json': realPackageJson() });
     const { status, out } = verify(head);
     expect(out).toContain('build ok');
     expect(status).toBe(0);
