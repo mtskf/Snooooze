@@ -261,9 +261,8 @@ export default [
           document.addEventListener('click', (e) => {
             if (e.target.closest?.('button[aria-label^="Restore "]')) window.restoreClicks++;
           }, true)`);
-        if (!(await options.evaluate(`chrome.alarms.get('popCheck').then((a) => a?.periodInMinutes)`))) {
-          throw new Error('popCheck alarm is not scheduled');
-        }
+        const period = await options.evaluate(`chrome.alarms.get('popCheck').then((a) => a?.periodInMinutes ?? null)`);
+        if (period !== 1) throw new Error(`popCheck alarm period is ${period} min, expected 1`);
         await options.evaluate(`Promise.all(${JSON.stringify(urls)}
           .map((url) => chrome.tabs.create({ url, active: false })))`);
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t[0]?.status === 'complete'))`);
@@ -290,7 +289,7 @@ export default [
         await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`);
         await options.waitFor(has('button[aria-label^="Restore "]'));
 
-        // At most one alarm period (60 s) after popTime, plus margin.
+        // Timeout: one alarm period (60 s) after popTime, plus margin.
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 1))`, 120_000);
         const groupWindow = await options.evaluate(`${tabsOpen}.then((ts) => ts[1][0].windowId)`);
         if (windowsBefore.includes(groupWindow)) {
