@@ -273,10 +273,12 @@ export default [
 
         const originalIds = await options.evaluate(`${tabsOpen}.then((ts) => ts.map(([t]) => t.id))`);
 
-        // Due 20 s out whatever the alarm phase: no tick can restore the tabs
-        // before then, and the checks below must finish within those 20 s.
-        // The first tick after popTime restores them, at most 60 s later.
-        await options.evaluate(`${tabsOpen}.then((ts) => {
+        // Due 20 s after one time sample taken before sending: no popCheck tick
+        // can restore the tabs before then, whatever the alarm phase. The sends
+        // and the setup checks below share that budget and must all finish
+        // before popTime, which is checked after the last one, so every
+        // observation predates any restore.
+        const popTime = await options.evaluate(`${tabsOpen}.then((ts) => {
           const popTime = Date.now() + 20000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
             action: 'snooze',
@@ -284,16 +286,18 @@ export default [
             popTime,
             groupId,
           }, (r) => (r?.success ? resolve() : reject(new Error(JSON.stringify(r))))));
-          return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]);
+          return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]).then(() => popTime);
         })`);
+        const setupEnd = popTime - 1000;
         // Saved and closed (by tab ID, not URL: a tab navigated away would pass
         // a URL check), and the group is listed with its Restore button.
-        const setupEnd = Date.now() + 15000;
         await options.waitFor(`chrome.tabs.query({}).then((ts) => !ts.some((t) => ${JSON.stringify(originalIds)}.includes(t.id)))`, setupEnd - Date.now());
         await options.waitFor(`${snoozedUrls}.then((u) => u.length === 2)`, setupEnd - Date.now());
         await options.waitFor(has('button[aria-label^="Restore "]'), setupEnd - Date.now());
+        if (Date.now() > setupEnd) throw new Error(`setup ran ${Date.now() - setupEnd} ms past its budget, so it may have raced the alarm`);
 
-        // Polling timeout: popTime (20 s) plus one alarm period (60 s), plus margin.
+        // Polling timeout for the restore. The alarm is set to a 60 s period,
+        // but Chrome may deliver it late, so this is a bound on the test only.
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 1))`, 120_000);
         const groupWindow = await options.evaluate(`${tabsOpen}.then((ts) => ts[1][0].windowId)`);
         if (windowsBefore.includes(groupWindow)) {
