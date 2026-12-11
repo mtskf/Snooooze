@@ -34,7 +34,8 @@
 - [ ] ⏸ ⚠️ ✨ [S] **Reddit と Show HN にローンチ投稿を出す** - Product Hunt は投稿済み（ユーザー、2026-12-04 時点）。残りは Reddit（r/chrome_extensions、r/productivity）と Show HN。下書きは `dev-docs/launch-posts.md`。各コミュニティの自己宣伝ルールを先に読み、v0.3.6 のストアページが公開されてから出す。投稿はユーザーのアカウントで行うので、投稿前に文面を見せて GO を待つ
   - Done when: Reddit と Show HN に投稿され、URL が `dev-docs/launch-posts.md` に記録されている
 
-- [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge では 2026-12-04 に Edge 158 (macOS) でビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移までは確認済み。ポップアップ・スヌーズと復元・通知・アラームは未確認なので、Partner Center への初回提出の前に Edge で確かめる
+- [ ] ⏸ ⚠️ ✨ [S] **Edge 版の掲載後にサイトと README から Edge へ案内する** - Edge Add-ons の掲載 URL は登録・審査を通るまで決まらないため、Edge 準備の entry では足していない。対応: 掲載後に `docs/index.html` / `docs/ja/index.html` / README に「Get it for Edge」リンクを足し、サイトの「Chrome 拡張機能」などの文言をブラウザ中立にする（ADR-033。privacy は Edge 準備の PR で対応済み）。Edge 158 (macOS) では、ビルドの読み込みとショートカット設定ページ（`edge://extensions/shortcuts`）への遷移（2026-12-04）、ポップアップ・オプションページ・ポップアップからのスヌーズ・Options からの手動復元・カレンダーで選んだ日時がスヌーズに入ること（2026-12-11、`pnpm e2e` の headless 実行）まで確認済み。Partner Center への初回提出の前に残るのは、ショートカットの割り当て、アラームが実際にタブを再オープンすること、通知の表示、privacy policy の問い合わせ（README のリリース手順）
   - Done when: 提出前の Edge での動作確認の結果が記録されており、サイト・README に Edge の掲載リンクがあり、サイトが Chrome 限定の言い方をしていない
+  - 2026-12-11: `CHROME_FOR_TESTING=<Edge の実行ファイル> pnpm e2e` で Edge 158.0.4370.61 (macOS, headless) を 4 回（`19ee36c` で 2 回、`836dd3a` と `b330028` で各 1 回）走らせ、5 シナリオ（ポップアップ表示・オプションページとタブ切替・ポップアップからスヌーズと手動復元・カレンダーで選んだ日時の確認と手動復元・外観）がすべて PASS。復元はどれも Options から手動で行うもので、期限でのアラーム復元ではない。runner が Edge 内蔵拡張の service worker を拾う問題は同じ PR（#244）で修正。通知とアラームの発火は e2e のシナリオが扱っておらず、Edge では未確認のまま
 ### 💡 Low
 
