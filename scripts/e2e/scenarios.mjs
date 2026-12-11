@@ -237,13 +237,15 @@ export default [
   },
   {
     // Due snoozes reopen on the service worker's own 1-minute popCheck alarm,
-    // with no Restore click: one lone tab (reopened with tabs.create) and one
-    // window group (reopened with windows.create; Options offers Restore only
-    // for groups). Both go through the `snooze` message the popup sends
-    // (Popup.tsx performSnooze; the group with a groupId, as Window scope
-    // does), due a few seconds out: no popup control picks a time that close.
-    // The alarm restores only items strictly past their popTime, so this waits
-    // up to one alarm period.
+    // with no Restore click: one window group, which must reopen in a new
+    // window (Options offers Restore only for groups), and one lone tab, checked
+    // only for reopening: which window it lands in follows the last-focused
+    // window, which headless does not fix. Both go through the `snooze` message
+    // the popup sends (Popup.tsx performSnooze; the group with a groupId, as
+    // Window scope does), due a few seconds out: no popup control picks a time
+    // that close. This waits up to one alarm period. That nothing opens at or
+    // before popTime is pinned by the unit test "popCheck - opens nothing at or
+    // before popTime" (src/background/snoozeLogic.test.ts:222), not here.
     name: 'due snoozes reopen on the alarm, without Restore',
     timeout: 150_000,
     async run({ manifest, open }) {
@@ -266,7 +268,11 @@ export default [
           .map((url) => chrome.tabs.create({ url, active: false })))`);
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t[0]?.status === 'complete'))`);
 
-        const popTime = await options.evaluate(`${tabsOpen}.then((ts) => {
+        // Taken before the snooze, so the alarm cannot have opened the group yet.
+        const windowsBefore = await options.evaluate(
+          `chrome.windows.getAll().then((ws) => ws.map((w) => w.id))`);
+
+        await options.evaluate(`${tabsOpen}.then((ts) => {
           const popTime = Date.now() + 3000;
           const send = ([tab], groupId) => new Promise((resolve, reject) => chrome.runtime.sendMessage({
             action: 'snooze',
@@ -274,7 +280,7 @@ export default [
             popTime,
             groupId,
           }, (r) => (r?.success ? resolve() : reject(new Error(JSON.stringify(r))))));
-          return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]).then(() => popTime);
+          return Promise.all([send(ts[0], null), send(ts[1], 'e2e-alarm-group')]);
         })`);
         // Saved and closed, and the group is listed with its Restore button.
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 0))`);
@@ -283,8 +289,10 @@ export default [
 
         // At most one alarm period (60 s) after popTime, plus margin.
         await options.waitFor(`${tabsOpen}.then((ts) => ts.every((t) => t.length === 1))`, 120_000);
-        const reopenedAt = await options.evaluate('Date.now()');
-        if (reopenedAt < popTime) throw new Error(`reopened ${popTime - reopenedAt} ms before popTime`);
+        const groupWindow = await options.evaluate(`${tabsOpen}.then((ts) => ts[1][0].windowId)`);
+        if (windowsBefore.includes(groupWindow)) {
+          throw new Error(`the group reopened in existing window ${groupWindow}, not a new one`);
+        }
         await options.waitFor(`${snoozedUrls}.then((u) => u.length === 0)`);
         await options.waitFor(`!(${has('button[aria-label^="Restore "]')})`);
         const clicks = await options.evaluate('window.restoreClicks');

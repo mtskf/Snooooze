@@ -219,6 +219,21 @@ describe('snoozeLogic.js (V2)', () => {
         expect(verifyCall.snoooze_v2.items[id]).toBeUndefined();
     });
 
+    test('popCheck - opens nothing at or before popTime', async () => {
+        // The alarm restores only items strictly past their popTime
+        const items = { now: createItem('now', MOCK_TIME), later: createItem('later', MOCK_TIME + 1000) };
+        chromeMock.storage.local.get.mockResolvedValue(createV2Data(
+            items,
+            { [MOCK_TIME]: ['now'], [MOCK_TIME + 1000]: ['later'] }
+        ));
+        chromeMock.windows.getLastFocused.mockResolvedValue({ id: 999 });
+
+        await popCheck();
+
+        expect(chromeMock.tabs.create).not.toHaveBeenCalled();
+        expect(chromeMock.windows.create).not.toHaveBeenCalled();
+    });
+
     test('popCheck - returns early when offline', async () => {
         vi.stubGlobal('navigator', { onLine: false });
 
