@@ -3,6 +3,9 @@
 Completed / superseded entries moved out of the active TODO file. Newest first.
 
 ## ✅ Completed
+- [x] ⚠️ 🧪 [M] **code review の eval を再開し、REVIEW.md の要否を決める** - 過去の PR で `/code-review` の精度を測る eval セット（`/eval-builder`、`.claude/code-review/eval/`）。バグ PR 20 件と健全な PR 16 件 (PR #251)
+  - 2026-12-22 の結果: 変更なしの実行が 2 回完了（2026-12-22T05-19-47Z、2026-12-22T06-12-36Z。差は偶然の範囲内）。REVIEW.md は足さない。理由: 多いノイズは既存バグと nit で、`/code-review` の説明では普段のレビュー（Opus 5.5 以降、max 以外）は元から省く。Astra も同じ結論。eval セットは次の比較で使えるよう main に入れた
+  - Done when: 変更なしの実行が 2 回完了し、REVIEW.md を足すかどうかの判断と理由が記録され、eval セットをコミットするかが決まっている
 - [x] 🖼 [S] **CWS のスクリーンショットを v0.3.7 のものに差し替える** - v0.3.7 の撮り直し分（各行に復元時刻が出る UI）は PR #239 で `docs/store/screenshot-*.png` に入れた。CWS の画像はまだ v0.3.6 時点のまま。対応: CWS のスクリーンショットを v0.3.7 のものに差し替えて提出する（既存画像を消す前にユーザーへ伝える。ストアの言語設定は変えない） (CWS, v0.3.7 公開 2026-12-12)
   - Done when: CWS に上がって提出されている
 - [x] 💡 📦 [S] **jsdom を 31 に上げる（Node 24.15+ に上げた後）** - jsdom 30 / 31 は engines が `^22.22.2 || ^24.15.0 || >=26.0.0` で、手元の Node 24.12 では範囲外。そのため vite 8 / vitest 5 の bump では engines を満たす最新の jsdom 29 に止めた。Node を 24.15 以上にしてから（ユーザーの環境の更新。worker はしない）jsdom を最新に上げ、移行ガイドの破壊的変更だけ直す (PR #241; 31.0.1 (pnpm の minimum-release-age 7 日で 31.1.0 は対象外だった))

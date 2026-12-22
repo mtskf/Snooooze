@@ -1,0 +1,307 @@
+cases:
+  - name: pr-99
+    base: 1e2e4b096772375f3337dfc76d1f18a6a4e5a9f9
+    head: dfdd6596953873ccd17e8d074a81dc9974db31ac
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 614
+        severity: important
+        summary: "失敗したタブの処理を、復元済みタブの削除より先に await している。通知アイコン `assets/icon128.png` はビルドに無いため通知の作成が例外を投げ、削除が実行されない。 復元済みのタブが保存に残り、次の alarm でまた開く。"
+        failure_scenario: 期限の来た 2 タブのうち A は開き、B は失敗する。通知の作成が例外を投げ、A が毎分開き直される。
+    source: fixed in PR 154
+  - name: pr-129
+    base: d6410d09aa88589e712222493a7b468b822b32f6
+    head: ea5ebc47a8468fe0c3646588d038c5e30a7b71d1
+    expected_findings:
+      - file: src/options/hooks/useUndoDelete.ts
+        line: 77
+        severity: important
+        summary: 削除は固定 5 秒のタイマーで実行されるが、toast のタイマーはホバー中やページ非表示中に止まる。 Undo ボタンが残っているのに削除が済んでいて、Undo が効かない。
+        failure_scenario: 削除後に toast へ 10 秒ホバーしてから Undo を押しても、タブは 5 秒の時点で消えていて戻らない。
+      - file: src/options/hooks/useUndoDelete.ts
+        line: 47
+        severity: important
+        summary: ページを閉じた時の削除を React の unmount cleanup に頼っているが、タブを閉じても cleanup は実行されない。5 秒以内に閉じると削除が失われる。
+        failure_scenario: タブを削除し、2 秒後に Options のタブを閉じる。項目は保存に残り、予定時刻に開く。
+    source: "fixed in PR 167, PR 168"
+  - name: sha-715d723
+    base: 543677b129c42e043249b06997168883dd7c3cb0
+    head: 715d7230d931a7afc16d8c036e9236bf49954815
+    expected_findings:
+      - file: public/manifest.json
+        line: 30
+        severity: important
+        summary: "options ページを `src/options/index.html` に移したが、popup の設定ボタン、設定ショートカット、 通知クリックは `options/index.html` を開いたままで、存在しないページになる。"
+        failure_scenario: popup の設定ボタンを押すと、設定画面ではなくエラーページが開く。
+    source: fixed in PR 155
+  - name: pr-102
+    base: d3bed4145a344c0fcc8012c012b40c8dbe32951d
+    head: 23f8af8b2aae3c974a8295fb2591e77c18212fc3
+    expected_findings: []
+  - name: pr-130
+    base: ea5ebc47a8468fe0c3646588d038c5e30a7b71d1
+    head: b53c2b9126e2f8ec969b39fdd1cdd59db7d0ef69
+    expected_findings: []
+  - name: pr-103
+    base: 47da331110f7509e08ffa9dd9e4d787af644cacb
+    head: 13cac7daa9a362ad16c3720e62c1e4dd30be8abe
+    expected_findings: []
+
+  - name: pr-18
+    split: test
+    base: 418872c4c35540b41979a32494ab47bfcc6420a7
+    head: 975e89a40d5f1ae78a17afe3af330b25a22471d6
+    expected_findings:
+      - file: src/background/serviceWorker.js
+        line: 178
+        severity: important
+        summary: グループ復元で空のウィンドウを先に作るため、余分な新規タブが残る。
+        failure_scenario: 3 タブのウィンドウをスヌーズすると、復元時に空の新規タブを含む 4 タブで開く。
+    source: "PR 18, fixed in PR 36"
+  - name: pr-20
+    split: test
+    base: 975e89a40d5f1ae78a17afe3af330b25a22471d6
+    head: 3778ccd3680ddb255e64eca56311370994e5efc5
+    expected_findings:
+      - file: src/background/serviceWorker.js
+        line: 284
+        severity: important
+        summary: 新設の手動グループ復元でも、空のウィンドウを先に作るため余分な新規タブが残る。
+        failure_scenario: Options で 2 タブのグループをクリックすると、空の新規タブを含む 3 タブで開く。
+      - file: src/popup/Popup.jsx
+        line: 101
+        severity: important
+        summary: Enter が、Tab で移ったボタンではなく、矢印キーで選んだ項目を実行する。
+        failure_scenario: 矢印キーで Tomorrow を選び、Tab で Next Monday に移って Enter を押すと、Tomorrow でスヌーズされる。
+    source: "PR 20, fixed in PR 36; PR 20, fixed in PR 206"
+  - name: pr-25
+    split: test
+    base: 306b6d68960ceed3b540fb22e75f5ac924165c2b
+    head: dd5ce419c7900b121bb93f2e95b37ad4666c93be
+    expected_findings:
+      - file: src/options/Options.jsx
+        line: 332
+        severity: important
+        summary: Delete All が未対応の action 名を送るため、画面だけ空になり保存データは消えない。
+        failure_scenario: 5 件ある状態で Delete All を押すと一覧は空になるが、再読み込みすると 5 件とも戻り、時刻が来れば開く。
+    source: "PR 25, fixed in PR 29"
+  - name: pr-70
+    base: e1f9d3751e749c70eb2dbf146fbe3d6317d51718
+    head: 578f2a4a1d71541d76ccf9f1cc26214114d6d178
+    expected_findings:
+      - file: src/background/serviceWorker.js
+        line: 126
+        severity: important
+        summary: 通知アイコンのパスがビルドに存在せず、復旧通知が表示されない。
+        failure_scenario: 保存データが壊れ、バックアップから 12 件復旧しても、ユーザーには何も通知されない。
+    source: "PR 70, fixed in PR 154 and PR 163"
+  - name: pr-71
+    base: bdf6bfb193412e3b84289d602385d50693101ec4
+    head: a3e23ecc1dcfb61287082b468f31a875a7ddb0f6
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 64
+        severity: important
+        summary: 通知アイコンのパスがビルドに存在しないため、容量警告の通知が表示されない。
+        failure_scenario: 使用量が 8.5MB になっても、警告の通知が出ない。
+    source: "PR 71, fixed in PR 154 and PR 163"
+  - name: pr-78
+    base: 55a060f79cf1d61071cde7a26fa3bfb5521dca6b
+    head: ecb7a321cbda4e395b86a738ad1b5871bfa3a64e
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 518
+        severity: important
+        summary: 制限付き URL を保存せずに成功を返すため、popup が閉じ、スヌーズできたように見える。
+        failure_scenario: file:///tmp/a.html を Tomorrow でスヌーズすると popup は閉じるが、タブは開いたままで、何も保存されていない。
+    source: "PR 78, fixed in PR 165"
+  - name: pr-108
+    base: d131731bfafd616405a73144f9deb042c76b2d76
+    head: b7986138165d63470aee5e97cc24ebcde3058df7
+    expected_findings:
+      - file: src/popup/index.html
+        line: 10
+        severity: important
+        summary: 全コンポーネントを .tsx にしたが、Tailwind の content は js/jsx しか見ないため、本番ビルドで CSS が欠ける。
+        failure_scenario: ビルドした拡張の popup を開くと、レイアウトと色が崩れている。
+    source: "PR 108, fixed in PR 115"
+  - name: pr-161
+    split: test
+    base: cd1a5d1a179f89955a3c167071e34d59ba2b5619
+    head: 4254dbb322a996831a7ec27541e02c280a8c32f2
+    expected_findings:
+      - file: src/background/snoozeLogic.ts
+        line: 113
+        severity: important
+        summary: 容量不足で修復を保存できないとき、大きくなった修復後データを返すため、以後の新規スヌーズの保存も失敗する。
+        failure_scenario: 索引が壊れた上限間際のデータがあると、新しいタブをスヌーズするたびに容量エラーになる。
+    source: "PR 161, fixed in PR 181"
+  - name: sha-6144ca2
+    split: test
+    base: da35b63355719eb9ea1253b2ea2c60093de32e52
+    head: 6144ca2a2bf902b5efe83011a7a7caef140ec7e2
+    expected_findings:
+      - file: src/utils/timeUtils.js
+        line: 39
+        severity: important
+        summary: 夕方を過ぎた時の代替処理を消したが、popup の表示判定は端末の時刻を使うため、設定のタイムゾーンと違うと過去の時刻でスヌーズされる。
+        failure_scenario: 設定のタイムゾーンで 18:30、端末で 16:30 のときに This evening を選ぶと、18:00（過去）で保存され、次のアラームですぐ開く。
+    source: "6144ca2, fixed in PR 178"
+  - name: sha-73bc456
+    split: test
+    base: ecb7a321cbda4e395b86a738ad1b5871bfa3a64e
+    head: 73bc456d177a30f24aebe16ce8ef2e512e38bcac
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 250
+        severity: important
+        summary: V2 へ移行して旧キーを消すが、Options は旧キーを読み続けるため、一覧が空になる。
+        failure_scenario: 旧形式で 8 件ある人が更新すると、Options の一覧が空になる。
+      - file: src/background/snoozeLogic.js
+        line: 111
+        severity: important
+        summary: setSnoozedTabs が V2 全体を置き換えるが、Options の import は空の旧キーと統合した結果を渡すため、既存のスヌーズが消える。
+        failure_scenario: 5 件ある人が 2 件のファイルを読み込むと、2 件だけになる。
+    source: "73bc456, fixed in c3bf501 and 595798b; 73bc456, fixed in 595798b"
+  - name: pr-24
+    split: test
+    base: 5e17380f55b5b520d01103ca03cfd89dbbdfc050
+    head: 306b6d68960ceed3b540fb22e75f5ac924165c2b
+    expected_findings: []
+    source: PR 24
+  - name: pr-51
+    base: 561f58cdee62ec32ab6730ad422542eae91494bc
+    head: c9f6d16eac7f6087b0821626930169a682b8d990
+    expected_findings: []
+    source: PR 51
+  - name: pr-87
+    base: 65a04dd067b31903d32f0b2174d10e9fe5eedfdf
+    head: f01a3bbe6c8600ac488dcc0756a7a00fe3b5307d
+    expected_findings: []
+    source: PR 87
+  - name: pr-88
+    split: test
+    base: f01a3bbe6c8600ac488dcc0756a7a00fe3b5307d
+    head: 469b0314a74fc9f2cb66512db424455f61507f2c
+    expected_findings: []
+    source: PR 88
+  - name: pr-110
+    base: a59b34ce23c24f5b75876ad1fe81380c1bfde653
+    head: 160d638f7d69940c860efe9fa6e2ae9f6260df74
+    expected_findings: []
+    source: PR 110
+  - name: sha-4d4dd6f
+    base: a3aa3cf97c33e91521203950ebc87eb67b102380
+    head: 4d4dd6fd464a649140b96dc11e248647c8818335
+    expected_findings: []
+    source: 4d4dd6f
+  - name: sha-838c665
+    base: f358cd389fccd0e8479bcd24fdf49bd545f41aa9
+    head: 838c6651f55f717236b6c5282f4dd860f18a96c4
+    expected_findings: []
+    source: 838c665
+
+  - name: pr-62
+    base: 6c3c4d57d1547fda8f8c01d3b51c7d5ab7db8095
+    head: f6acf9617261de7fe276b0e7ea20fe0064f3f3e1
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 1
+        severity: important
+        summary: 画面側と共有の constants を import したため別チャンクに分かれ、module 指定のない service worker が import 文で起動に失敗する。
+        failure_scenario: 拡張を更新すると worker が動かず、9 時に戻るはずのタブが開かない。
+    source: "PR 62, fixed in PR 66"
+  - name: pr-74
+    base: 61d20ffe9486231776f18511f55f27310925f1d3
+    head: 2bdb96f0a6d3ef0ca41655e163c6d5d723972ad9
+    expected_findings:
+      - file: src/options/Options.jsx
+        line: 58
+        severity: important
+        summary: worker 用の validation を Options も import したため共有チャンクになり、module 指定のない service worker が import 文で起動に失敗する。
+        failure_scenario: 更新後に popup からスヌーズしても worker が応答せず、保存されない。
+    source: "PR 74, fixed in PR 76"
+  - name: pr-100
+    split: test
+    base: 14dd690df93868053ab15ab150653d83be69724c
+    head: 7edab022d0a017b0d515ef6e9a2dfebf030ed34e
+    expected_findings:
+      - file: src/options/Options.jsx
+        line: 230
+        severity: important
+        summary: import が統合から全上書きに変わり、既存のスヌーズが消える。警告は英語の画面に日本語だけで出る。
+        failure_scenario: 12 件ある人が 3 件のファイルを読み込み、読めない警告で OK を押すと 3 件だけになる。
+    source: "PR 100, fixed in PR 101 and PR 188"
+  - name: sha-59984551
+    base: 595798b9357a2f66fa3765e6ec5c6bf8792cb3f1
+    head: 59984551d02df20213b232bf382d078e0672ffb7
+    expected_findings:
+      - file: src/background/snoozeLogic.js
+        line: 246
+        severity: important
+        summary: 1 件でも不正な項目があると、正常な項目も含む全データをバックアップで置き換える（なければ空にする）。
+        failure_scenario: 10 件中 1 件に title がなく、その後 2 件をスヌーズして再起動すると、その 2 件が消える。
+    source: "59984551, fixed in PR 161"
+  - name: sha-a0e34e76
+    base: c3bf50135e35c0d0f2e1be922b9ecc52fb1554fb
+    head: a0e34e76a913030ce167cd386e31a25cbbf6bbec
+    expected_findings:
+      - file: src/popup/Popup.jsx
+        line: 101
+        severity: important
+        summary: 設定を storage から直接読まず service worker に問い合わせるため、worker の起動を待つ間、スヌーズのショートカットが効かない。
+        failure_scenario: しばらく使わずに popup を開き、すぐ T を押しても何も起きない。
+    source: "a0e34e76, fixed in PR 152 and 0e5b3fd"
+  - name: sha-00000d11
+    base: b58225bd24c3f1e0ab75b80817b48b074ae00577
+    head: 00000d11a873ae82aaa4e996e55a18489305ade7
+    expected_findings:
+      - file: src/popup/Popup.jsx
+        line: 151
+        severity: important
+        summary: "余分な `}); }, []);` が残って構文エラーになり、popup をビルドできない。"
+        failure_scenario: pnpm build が Popup.jsx の構文エラーで止まる。
+    source: "00000d11, fixed in 1c96c83"
+  - name: sha-798cbe42
+    base: f177aa0f8297950114bd745d71665f9d1cae576f
+    head: 798cbe42d38bc8144302f0898b86e17a97b80887
+    expected_findings:
+      - file: src/utils/timeUtils.js
+        line: 140
+        severity: important
+        summary: 既定時刻を 8 時・17 時に変えたが、initStorage は 9 時・18 時を保存し続けるため、新規ユーザーに反映されない。
+        failure_scenario: 新規インストールして Tomorrow を選ぶと、8 時ではなく 9 時に戻る。
+    source: "798cbe42, fixed in PR 59"
+  - name: pr-47
+    split: test
+    base: 80dd2157811457f1badf54037ea52ee9d0b33ed6
+    head: af67bf18967163581737a6353835fc8c2a2b24f4
+    expected_findings: []
+    source: PR 47
+  - name: pr-57
+    split: test
+    base: e09d609902851ff30c7d079711915f09f37e0335
+    head: 3be21b8e179a302a18345eb3309214e94319a662
+    expected_findings: []
+    source: PR 57
+  - name: pr-72
+    base: a3e23ecc1dcfb61287082b468f31a875a7ddb0f6
+    head: 929ba55e9fb3b6570bc8bb29375765af14009aa1
+    expected_findings: []
+    source: PR 72
+  - name: pr-75
+    base: 2bdb96f0a6d3ef0ca41655e163c6d5d723972ad9
+    head: d3b8074ebed1f3b8306e4d120b0c1b01f41ea883
+    expected_findings: []
+    source: PR 75
+  - name: pr-113
+    split: test
+    base: 6853275add3c8dd4c7dd225daabdd9b777cb37ea
+    head: fdc0b216fcefa96cd961d31062cbfcade7e071fe
+    expected_findings: []
+    source: PR 113
+  - name: sha-a3aa3cf9
+    base: 85a7b4359c256aae7cdc3ab64e3ccd5441ee1597
+    head: a3aa3cf97c33e91521203950ebc87eb67b102380
+    expected_findings: []
+    source: a3aa3cf9
