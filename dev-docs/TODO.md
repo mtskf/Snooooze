@@ -48,6 +48,10 @@
 
 ### 💡 Low
 
+- [ ] 💡 🐛 [S] **復元に失敗したタブの一覧が上書きされ、再試行と通知が止まらない** - コードを読んで確認。実ブラウザでは未検証。`handleFailedTabs`（`src/background/snoozeLogic.ts:918-967`）の 2 点: (1) `failedRestoreTabs` を失敗のたびに丸ごと書き換える（:948-955）。通知も同じ ID なので、タブ A の失敗を見る前に B が失敗すると、ダイアログ（`src/options/Options.tsx:193`）には B しか出ない。後の再試行で開けたタブも一覧から消えない。(2) 失敗回数を持たず、毎回 5 分後に再スケジュールして通知する（:919、:960）。開けないままのタブがあると、5 分ごとの再試行と通知がずっと続く。開けない URL は保存時に弾いているので、起きる頻度は低い見込み
+  - 対応: (1) 失敗を ID で既存の一覧に足し、復元か削除が済んだタブは外す (2) 続けて失敗した時に通知と自動の再試行をどう止めるかを決める（タブは消さず、手動で復元できるまま残す）
+  - Done when: A の後に B が失敗すると両方がダイアログに出て、復元済みのタブは出ない。失敗が続いても通知が無限に出ない。どちらも修正前のコードで落ちるテストがあり、`dev-docs/SPEC.md` の再試行の説明が合っている
+
 - [ ] ⏸ 💡 🧪 [S] **E2E の admission verifier（`scripts/e2e/verify.mjs`）が意図して見ていない入力の穴を、実際に現れたら塞ぐ** - 範囲は `verify.mjs` の `sourcePaths` 冒頭のコメント（frozen scope）で凍結済み。現在わかっている穴: F2 — `node_modules` を経由するコミット済みのリンクは symlink のチェックをすり抜けうる。F6 — percent-encoded な `getURL` / `iconUrl` のパス（例: `getURL('help%20page.html')`）はデコードせず書かれたまま照合する。manifest のキー — `manifestPaths` が読むキーだけを検査し、それ以外（例: `theme.images`、`file_handlers[].icons`）のパスは見ない
   - 再開条件: Snooooze の build 入力に symlink された asset、encoded なパス、build plugin が作るリンク、または `manifestPaths` の外の manifest キーが実際に現れた時
   - Done when: 現れた入力の種類が verifier で検査され、その入力で失敗するテストがあり、`verify.mjs` の frozen-scope コメントから外されている
